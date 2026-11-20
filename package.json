@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --env dev",
+    "dev:local": "node scripts/dev-local.mjs",
     "types": "wrangler types",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json && tsc -p public/tsconfig.json",

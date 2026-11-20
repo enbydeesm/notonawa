@@ -163,6 +163,9 @@ different users' rows.
 - **Commands:**
   - `npm run dev` runs the app on localhost against the dev environment's
     database and photos bucket.
+  - `npm run dev:local` runs it with nothing on Cloudflare: wrangler's
+    local D1, R2 and rate limits, its data kept in `.wrangler/state`
+    across runs (`scripts/dev-local.mjs`).
   - `npm run check` runs lint, type check and tests, and checks that the
     generated files (privacy page, release notes, vendored libraries) are
     up to date.

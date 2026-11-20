@@ -1124,6 +1124,16 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   database and photos bucket (`--env dev`; apply new migrations there
   first; accounts made locally sign in only on localhost). `npm run types`: regenerate
   `worker-configuration.d.ts` after changing `wrangler.jsonc`.
+- `npm run dev:local [-- --port N]` (`scripts/dev-local.mjs`): the app on
+  localhost with nothing on Cloudflare: wrangler's local D1, R2, rate
+  limits and email, from production's bindings made local by
+  `scripts/local-config.mjs` (shared with the walkthrough), written to
+  `.wrangler/local/wrangler.json`. Its data stays in `.wrangler/state`
+  (the scripts' local default, so `node scripts/invite.mjs` makes its
+  invite codes); it applies new migrations at start, copying an existing
+  database to `backups/local-state-<time>/` first. No backups or push
+  notifications; crons only with `curl localhost:8787/cdn-cgi/local/
+  scheduled`. Delete `.wrangler/state` to start again.
 
 ### Data rules
 

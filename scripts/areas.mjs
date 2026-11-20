@@ -74,7 +74,8 @@ export const SHARED = [
 export const TESTS = ["test/"];
 
 /** The walkthrough's own machinery: a change runs every chunk. */
-export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scripts/ui/seed.mjs", "scripts/ui/idle.mjs"];
+export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scripts/ui/seed.mjs", "scripts/ui/idle.mjs",
+  "scripts/local-config.mjs"];
 
 /** Files no check covers (notes for people, editor settings). */
 export const IGNORED = [
@@ -329,7 +330,7 @@ export const AREAS = [
   },
   {
     name: "tooling",
-    files: ["scripts/areas.mjs", "scripts/check-changed.mjs"],
+    files: ["scripts/areas.mjs", "scripts/check-changed.mjs", "scripts/dev-local.mjs"],
     ui: [],
   },
 ];
