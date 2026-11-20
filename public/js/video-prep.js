@@ -13,13 +13,15 @@
 // 4K original is fine; only the 480p result is held in memory.
 //
 // A browser that can't encode the picture (H.264) can't prepare videos at
-// all. One that can't encode the sound (AAC) asks first (withoutSound):
-// the clip can go up silent, or not at all.
+// all. One that can't encode the sound (AAC) itself uses our own encoder
+// (aac-support.js); only if that can't be loaded either does it ask
+// (withoutSound): the clip can go up silent, or not at all.
 
 import {
   Input, ALL_FORMATS, BlobSource, Output, Mp4OutputFormat, BufferTarget, Conversion, CanvasSink, Quality,
-  canEncodeVideo, canEncodeAudio,
+  canEncodeVideo,
 } from "./vendor/mediabunny.js";
+import { canEncodeAac } from "./aac-support.js";
 import {
   AUDIO_BITRATE, MAX_FPS, MAX_OUTPUT_BYTES, THUMB_EDGE, THUMB_QUALITY, TOO_BIG, VIDEO_BITRATE,
   durationProblem, videoProblem, videoSize,
@@ -76,7 +78,7 @@ export async function prepareVideo(file, { onProgress = () => {}, withoutSound =
       return false;
     };
     // Checked for this clip's own sound (its channels and sample rate).
-    let keepSound = !!sound && ((await canEncodeAudio("aac", {
+    let keepSound = !!sound && ((await canEncodeAac({
       numberOfChannels: await sound.getNumberOfChannels(), sampleRate: await sound.getSampleRate(), bitrate: AUDIO_BITRATE,
     })) || (await silent()));
 

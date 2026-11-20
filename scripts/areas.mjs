@@ -234,7 +234,7 @@ export const AREAS = [
     files: ["src/media/", "public/js/crypto/media.js", "public/js/photo-fit.js", "public/js/photo-prep.js",
       "public/js/store/v1/media.js", "public/js/photo-urls.js", "public/js/photos-ui.js",
       "public/js/drag-order.js", "public/js/tile-drag.js", "public/js/video-fit.js", "public/js/video-prep.js", "public/js/vendor/",
-      "scripts/vendor.mjs"],
+      "public/js/aac-support.js", "scripts/vendor.mjs", "scripts/vendor/aac-worker-start.mjs", "scripts/vendor/aac-encoder.d.ts"],
     ui: ["photos", "data", "education"],
     generated: ["vendor"],
   },

@@ -719,7 +719,7 @@ migration: `media.kind` already allowed `video`.
   asks "Upload without sound?": yes uploads it silent, Cancel leaves it
   out with a message (`SilentRefused`). An import asks once for all its
   videos. (First built as a refusal; the user preferred being asked.)
-  Firefox and older Safari may hit this.
+  Since 2026-11-20 that's rare: see "AAC without the browser's encoder".
 - **Sealed in 1 MB pieces** (format v2, `sealPieces`/`openPieces` in
   `crypto/media.js`): each piece has its own IV, and its additional data
   holds the piece's number and whether it's the last
@@ -2696,6 +2696,35 @@ Built 2026-10-26 (no migration). What changed from the plan above, and why:
   way the page says so and offers **Add another copy** (asked 2026-10-26).
 - **Photos and videos** aren't shared yet (phase 6); the dialog says so
   when the item has some.
+
+### AAC without the browser's encoder
+
+Built 2026-11-20. Chrome on Linux (and some other browsers) has no AAC
+encoder in WebCodecs, so every clip with sound asked "Upload without
+sound?" there, and the walkthrough skipped its video checks on Linux.
+
+- **@mediabunny/aac-encoder** (MPL-2.0; FFmpeg's AAC encoder, LGPL, as
+  WebAssembly; pinned 1.66.2, a dev dependency vendored like mediabunny)
+  registers as a mediabunny custom encoder. `aac-support.js` asks WebCodecs
+  directly first (mediabunny remembers `canEncodeAudio`'s answers, a "no"
+  from before registering too) and loads ours (about 1 MB) only when the
+  browser can't, so browsers with their own AAC never fetch it.
+- **Why not the package as published:** its bundle starts its Worker
+  from a `blob:` URL, which `worker-src 'self'` and Trusted Types refuse,
+  and its TypeScript sources import monorepo files it doesn't publish.
+  `scripts/vendor.mjs` splits the published bundle: the Worker's code
+  becomes its own file, and the page's side starts it from there through
+  the `aac-encoder` Trusted Types policy, which lets only that URL through.
+- **WebAssembly, for one file only:** a Worker takes its CSP from its own
+  response, so `public/_headers` gives `/js/vendor/aac-encoder-worker.js`
+  the page's policy plus `'wasm-unsafe-eval'` (replacing, with `!`, not
+  adding a second policy, which would still refuse it). The page and every
+  other script can't compile WebAssembly; a unit test keeps it that way.
+  Weighed: allowing it for the whole app (simpler, but any script could
+  then compile WebAssembly), and leaving those browsers to upload silently
+  (the user chose to keep the sound with the polyfill).
+- **"Upload without sound?" stays** for sound neither can encode (FFmpeg's
+  encoder takes the usual sample rates only) or when ours can't be loaded.
 
 ### Photos and videos in shares as built
 

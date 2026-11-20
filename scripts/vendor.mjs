@@ -15,6 +15,16 @@
 // covering just those parts. hpke is bundled the same way, from
 // hpke-entry.mjs (with the @noble libraries it uses), typed by hpke.d.ts.
 //
+// @mediabunny/aac-encoder, FFmpeg's AAC encoder as WebAssembly, encodes a
+// video's sound where the browser can't (Chrome on Linux; video-prep.js
+// loads it only then). The package's bundle is split in two files: the
+// page's side, aac-encoder.js, using our mediabunny.js (so it registers
+// with the copy the app uses) and starting its Worker with
+// scripts/vendor/aac-worker-start.mjs, and that Worker,
+// aac-encoder-worker.js, the only script public/_headers lets compile
+// WebAssembly. The package's bundle starts it from a blob: URL, which the
+// CSP refuses. Typed by aac-encoder.d.ts.
+//
 //   node scripts/vendor.mjs           copy them again (after updating a package)
 //   node scripts/vendor.mjs --check   fail if a copy differs (npm run check)
 
@@ -43,6 +53,9 @@ const FILES = [
   // (noble-curves and noble-post-quantum do), so the bundle starts with one.
   { to: "hpke.js", make: () => bundle("hpke-entry.mjs", hpkeNotice()) },
   { to: "hpke.d.ts", make: () => readFileSync(new URL("./vendor/hpke.d.ts", import.meta.url), "utf8") },
+  { to: "aac-encoder.js", make: aacPage },
+  { to: "aac-encoder-worker.js", make: aacWorker },
+  { to: "aac-encoder.d.ts", make: () => readFileSync(new URL("./vendor/aac-encoder.d.ts", import.meta.url), "utf8") },
 ];
 
 /**
@@ -60,6 +73,60 @@ function bundle(entry, banner) {
     ...(banner ? { banner: { js: banner } } : {}),
   });
   return result.outputFiles[0].text;
+}
+
+const AAC_BUNDLE = fileURLToPath(new URL("../node_modules/@mediabunny/aac-encoder/dist/bundles/mediabunny-aac-encoder.mjs", import.meta.url));
+// Where the package's bundle starts its Worker: the Worker's whole code as a
+// template literal, given to a function that makes a blob: URL of it.
+const AAC_WORKER = /function Worker2\(\) \{\n\s*return inlineWorker\(`([\s\S]*?)`, cache\);\n\}/;
+
+/**
+ * The package's bundle split in two (its sources import files it doesn't
+ * publish, so they can't be built here): the Worker's code, taken out of the
+ * literal it's kept in, and the page's side, with that literal's function
+ * starting our file instead (aac-worker-start.mjs) and mediabunny left as an
+ * import of our own mediabunny.js, so the encoder registers with the copy the
+ * app uses.
+ */
+function splitAac() {
+  const text = readFileSync(AAC_BUNDLE, "utf8");
+  const found = AAC_WORKER.exec(text);
+  if (!found) throw new Error("@mediabunny/aac-encoder's bundle has changed: its Worker wasn't found.");
+  // The literal's escapes undone exactly as the browser would: it's a plain
+  // template literal (no ${}), so this only reads it, at build time.
+  if (/(^|[^\\])\$\{/.test(found[1])) throw new Error("@mediabunny/aac-encoder's Worker literal has substitutions.");
+  const worker = /** @type {string} */ (new Function(`return \`${found[1]}\`;`)());
+  if (!text.includes('from "mediabunny";')) throw new Error("@mediabunny/aac-encoder's bundle has changed: no mediabunny import.");
+  const page = text.replace(found[0], "function Worker2() {\n  return createWorker();\n}")
+    .replaceAll('from "mediabunny";', 'from "./mediabunny.js";')
+    .replace(/^/, `import createWorker from ${JSON.stringify(fileURLToPath(new URL("./vendor/aac-worker-start.mjs", import.meta.url)))};\n`);
+  return { worker, page };
+}
+
+const aac = splitAac();
+
+/** The encoder's page side, minified, its mediabunny import pointed at ours. */
+function aacPage() {
+  const result = buildSync({
+    stdin: { contents: aac.page, loader: "js", resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
+    bundle: true, minify: true, format: "esm", target: "es2022", write: false, legalComments: "inline",
+    external: ["./mediabunny.js"], logLevel: "error",
+    banner: { js: aacNotice() },
+  });
+  return result.outputFiles[0].text;
+}
+
+/** The encoder's Worker, a classic script, already minified by the package. */
+function aacWorker() {
+  return `${aacNotice()}\n${aac.worker}`;
+}
+
+/** The encoder's MPL-2.0 notice, and FFmpeg's LGPL one (its WebAssembly). */
+function aacNotice() {
+  const { version } = JSON.parse(readFileSync(new URL("../node_modules/@mediabunny/aac-encoder/package.json", import.meta.url), "utf8"));
+  return `/*! @mediabunny/aac-encoder ${version} - MPL-2.0 (c) Vanilagy and contributors, https://mozilla.org/MPL/2.0/ - `
+    + "source: https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder */\n"
+    + "/*! Includes FFmpeg's AAC encoder (https://ffmpeg.org/), LGPL-2.1-or-later, built as WebAssembly by the package above */";
 }
 
 /** The MIT notices of hpke and the @noble libraries, with their versions. */

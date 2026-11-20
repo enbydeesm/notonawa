@@ -655,7 +655,13 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `video-fit.js` (pure: which videos, up to 3 minutes, 480p and bitrates)
   and `video-prep.js` (re-encoding a video with `vendor/mediabunny.js`:
   nothing of the original copied, no tags or track names; loaded only once
-  a video is chosen), `drag-order.js` (pure: dragging photos into order),
+  a video is chosen), `aac-support.js` (`canEncodeAac`: a clip's sound by
+  the browser's own AAC encoder, asked of WebCodecs directly, or else by
+  `vendor/aac-encoder.js`, FFmpeg as WebAssembly (@mediabunny/aac-encoder),
+  loaded and registered with mediabunny once, only then; its Worker,
+  `vendor/aac-encoder-worker.js`, started through the `aac-encoder` Trusted
+  Types policy, is the one script `public/_headers` gives
+  `'wasm-unsafe-eval'`), `drag-order.js` (pure: dragging photos into order),
   `photo-urls.js` (every `blob:` URL for a decrypted photo, revoked on
   lock), `visuals-ui.js` (a form's Visuals section, on ties, plans and workshops:
   photos and videos, drawings and poses in one grid and one order, each
@@ -1030,8 +1036,11 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   animations or view change pending, and no change for 150 ms), at most
   ms; `wait(ms)` is a fixed time, for polling loops and work the tracker
   can't see. `skip(what, why)` leaves out checks a machine can't run (not
-  a failure, and said in the summary): only the videos, on Claude's cloud
-  machine (`CLAUDE_CODE_REMOTE`), whose Chrome can't encode AAC sound.
+  a failure, and said in the summary); none use it now (the videos did,
+  until Chrome without AAC got the app's own encoder). On Linux, set
+  `CHROME_PATH` to a Chrome that isn't a snap (Google's .deb): a snap's
+  private `/tmp` hides the downloads the walkthrough checks, and its
+  confinement stops the walkthrough closing its browsers.
 - `scripts/areas.mjs` (pure; `test/unit/areas.test.js`): the app as feature
   areas, each with its files and walkthrough chunks, and the shared
   files that run every chunk (every Vitest test always runs). `scripts/check-changed.mjs` uses it.
@@ -1069,8 +1078,10 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   rebuild `public/js/world-shapes.js`, the Analytics map's country
   outlines, from Natural Earth's 1:110m countries (downloaded; not kept).
 - `node scripts/vendor.mjs`: copy `public/js/vendor/` again from
-  node_modules after updating a vendored package (mediabunny, three, uqr), or
-  after changing `scripts/vendor/three-entry.mjs` or `three.d.ts`; `--check`
+  node_modules after updating a vendored package (mediabunny, three, uqr,
+  hpke, @mediabunny/aac-encoder: its bundle split into the page's side and
+  its Worker, the Worker started by `scripts/vendor/aac-worker-start.mjs`),
+  or after changing `scripts/vendor/three-entry.mjs` or `three.d.ts`; `--check`
   (in `npm run check`) fails if a copy differs.
 - `node scripts/feedback.mjs [--since YYYY-MM-DD] [--kind bug|idea]
   [--remote | --dev]`: the bug reports and ideas sent from the app, newest first.
@@ -1324,7 +1335,8 @@ change affects what's collected, stored, readable or kept, update it too.
   Ids, dates and page numbers are fine in URLs.
 - **The CSP is strict** (`public/_headers`): no inline scripts or styles, no
   `style` attributes (use classes in `app.css`), no `eval`, nothing from other
-  sites. Something new (images from `blob:`, a Web Worker) needs its own
+  sites. Only the AAC encoder's Worker file may compile WebAssembly (its
+  own block, `'wasm-unsafe-eval'`; a unit test keeps it the only one). Something new (images from `blob:`, a Web Worker) needs its own
   directive added there, deliberately. `npm run test:ui` fails on any CSP
   violation.
 - **Every input and textarea** (except checkboxes) has `autocomplete="off"`

@@ -237,6 +237,7 @@ policy, see [PRIVACY.md](PRIVACY.md).
 |---|---|---|
 | `@simplewebauthn/server` 14.0.3 | Worker | Checking passkey sign-ups and sign-ins. The only runtime dependency |
 | `mediabunny` 1.61.3 | Browser (vendored) | Reading and re-encoding videos (`video-prep.js`) |
+| `@mediabunny/aac-encoder` 1.66.2 | Browser (vendored, its own Worker) | FFmpeg's AAC encoder as WebAssembly, for a video's sound where the browser has no AAC encoder (Chrome on Linux; `aac-support.js`) |
 | `three` 0.186.1 | Browser (vendored, only the parts used, bundled with esbuild) | Drawing the poser's 3D figure (`pose-scene.js`) |
 | `hpke` 1.1.8 with `@panva/hpke-noble` 1.1.8 | Browser (vendored, bundled with esbuild) | Post-quantum (X-Wing) public-key encryption for contacts and device linking |
 | `uqr` 0.1.3 | Browser (vendored) | Working out a share link's QR code. We draw the squares ourselves (`qr.js`) |
