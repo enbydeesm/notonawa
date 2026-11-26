@@ -3579,6 +3579,13 @@ The threat model's open security threats, gone through one by one on
   ignored and their intro mailbox deleted. Weighed: capping each invite at
   20 contacts with a Decline on the inviter's banner (declined: it keeps
   the impostor route of T7 open for anyone holding the code).
+- **T20, hostile content in a share: size limits on shared drawings and
+  poses.** A share's drawings and poses were checked for their shape only
+  until they were saved, so a huge one could hang the page as it was
+  drawn. `readVisuals` (`share-item.js`) now drops any bigger than the
+  server would save: lines, numbers in a line and in all for a drawing
+  (`MAX_NUMBERS` added to `drawing-format.js`), ropes, points on a rope and
+  in all for a pose.
 - **T14, rolling back a device with no cache: accepted.** A device that
   has synced keeps its high-water mark and refuses older versions and
   deleted ids; a fresh one (new, signed out, site data cleared) has

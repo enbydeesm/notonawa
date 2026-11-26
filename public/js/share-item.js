@@ -21,8 +21,8 @@ import { PLAN_TYPE_NAMES } from "./plans-view.js";
 import { MAX_TAGS, MAX_TAG_LENGTH, tagKey } from "./tags.js";
 import { isWebLink } from "./links.js";
 import { readCost } from "./currency.js";
-import { MAX_DRAWINGS } from "./drawing-format.js";
-import { MAX_POSES } from "./pose-format.js";
+import { MAX_DRAWINGS, MAX_STROKES, MAX_LINE_NUMBERS, MAX_NUMBERS } from "./drawing-format.js";
+import { MAX_POSES, MAX_ROPES, MAX_ROPE_POINTS, MAX_POINTS } from "./pose-format.js";
 import { MAX_CAPTION } from "./crypto/media.js";
 
 export const ITEM_VERSION = 1;
@@ -381,6 +381,42 @@ function readPeople(value, kind) {
 }
 
 /**
+ * Whether a shared drawing is no bigger than one could be saved: no more
+ * lines, numbers in a line, or numbers in all, than the server takes. Its
+ * shape is checked again when it's saved; this keeps a huge one from
+ * hanging the page first (threat-model.md, T20).
+ * @param {Record<string, unknown>} data
+ */
+function drawingFits(data) {
+  const { strokes } = data;
+  if (!Array.isArray(strokes) || strokes.length > MAX_STROKES) return false;
+  let numbers = 0;
+  for (const s of strokes) {
+    const p = s && typeof s === "object" ? /** @type {{ p?: unknown }} */ (s).p : null;
+    if (!Array.isArray(p) || p.length > MAX_LINE_NUMBERS) return false;
+    numbers += p.length;
+  }
+  return numbers <= MAX_NUMBERS;
+}
+
+/**
+ * Whether a shared pose is no bigger than one could be saved: no more
+ * ropes, points on a rope, or points in all, than the server takes.
+ * @param {Record<string, unknown>} data
+ */
+function poseFits(data) {
+  const ropes = data.ropes ?? [];
+  if (!Array.isArray(ropes) || ropes.length > MAX_ROPES) return false;
+  let points = 0;
+  for (const r of ropes) {
+    const p = r && typeof r === "object" ? /** @type {{ p?: unknown }} */ (r).p : null;
+    if (!Array.isArray(p) || p.length > MAX_ROPE_POINTS) return false;
+    points += p.length;
+  }
+  return points <= MAX_POINTS;
+}
+
+/**
  * Drawings and poses with something in them, and photos and videos with a
  * file id and a type they can be stored as, at most as many of each as an
  * item can have.
@@ -411,7 +447,7 @@ function readVisuals(value) {
     const kind = item.kind === "drawing" || item.kind === "pose" ? /** @type {"drawing" | "pose"} */ (item.kind) : null;
     const data = item.data;
     if (!kind || !data || typeof data !== "object" || Array.isArray(data) || counts[kind] >= most[kind]) continue;
-    if (kind === "drawing" && !Array.isArray(data.strokes)) continue;
+    if (kind === "drawing" ? !drawingFits(data) : !poseFits(data)) continue;
     counts[kind]++;
     out.push({ kind, data, caption: text(item.caption, LIMITS.caption) });
   }

@@ -134,6 +134,28 @@ describe("readItemShare", () => {
     expect(read?.people[0].kind).toBe("participant");
   });
 
+  it("drops a drawing or pose bigger than one could be saved, before it can hang the page", () => {
+    const line = (/** @type {number} */ n) => ({ c: "black", w: 1, p: Array(n).fill(1) });
+    const rope = (/** @type {number} */ n) => ({ c: "red", w: 1, p: Array(n).fill(["chest", 0, 0, 0]) });
+    const visuals = [
+      { kind: "drawing", data: { v: 1, strokes: [line(4000)] }, caption: "fits" },
+      { kind: "drawing", data: { v: 1, strokes: Array(2001).fill(line(2)) } },
+      { kind: "drawing", data: { v: 1, strokes: [line(4002)] } },
+      // 26 lines of 4,000 numbers: each fits, all together don't (100,000).
+      { kind: "drawing", data: { v: 1, strokes: Array(26).fill(line(4000)) } },
+      { kind: "drawing", data: { v: 1, strokes: [{ c: "black", w: 1 }] } },
+      { kind: "pose", data: { v: 1, ropes: [rope(200)] }, caption: "fits" },
+      { kind: "pose", data: { v: 1 }, caption: "no ropes" },
+      { kind: "pose", data: { v: 1, ropes: Array(101).fill(rope(2)) } },
+      { kind: "pose", data: { v: 1, ropes: [rope(201)] } },
+      // 16 ropes of 200 points: 3,200, over 3,000.
+      { kind: "pose", data: { v: 1, ropes: Array(16).fill(rope(200)) } },
+      { kind: "pose", data: { v: 1, ropes: "lots" } },
+    ];
+    const read = readItemShare("tie", { v: 1, tie_date: "2026-01-01", tie_type: "floor", visuals });
+    expect(read?.visuals.map((v) => [v.kind, v.caption])).toEqual([["drawing", "fits"], ["pose", "fits"], ["pose", "no ropes"]]);
+  });
+
   it("reads audit as a role on a workshop only", () => {
     const people = [{ name: "Sam", role: "audit", kind: "participant" }, { name: "Alex", role: "audit", kind: "educator" }];
     expect(readItemShare("workshop", { v: 1, title: "W", start_date: "2026-01-02", people })?.people)

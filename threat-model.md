@@ -1020,9 +1020,11 @@ field).
   - Strict readers: allow-lists, lengths, `fatal` UTF-8.
   - `textContent` only, with Trusted Types.
   - Links limited to http(s).
-- **Residual:** until the save, the reader checks only the shape of shared
-  drawing and pose data, not its size.
-- **Status:** Mitigated. The size check is Open (low).
+  - The reader drops a shared drawing or pose that is bigger than the
+    server lets one be (`share-item.js`: the server's limits on lines,
+    points and their totals, kept in step by unit tests). The save checks
+    its shape again.
+- **Status:** Mitigated. The size check fixed (2026-11-25).
 
 **T21. A push notification opens another site.**
 - **Actor:** A2.
@@ -1867,11 +1869,10 @@ security threats:
 - **Fixed in the 2026-11-20 audit:** T4, T5, T9, T10, T12, T13, T16 (for
   shares), T17, T21, T30, T41, T44. Each has a test that would have
   caught it (unit, API or walkthrough).
-- **Fixed since:** T7 (proof of possession) and T39 (only one-person
-  invites connect), 2026-11-25.
+- **Fixed since:** T7 (proof of possession), T39 (only one-person
+  invites connect) and T20's size check, 2026-11-25.
 - **Open, worth doing next:**
   - **T40.** A key reset that also clears format 2's data.
-  - **T20.** Size limits on shared drawings and poses.
 - **Accepted:**
   - T11, T14, T15, T18, T19, T22–T25, T29, T31–T35, T38 and T46, for the
     reasons given.

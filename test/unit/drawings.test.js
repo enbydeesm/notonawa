@@ -17,8 +17,8 @@ describe("the page and the server", () => {
     expect([page.WIDTH, page.HEIGHT]).toEqual([server.WIDTH, server.HEIGHT]);
     expect(page.COLORS).toEqual(server.COLORS);
     expect(Object.keys(page.LINE_UNITS).map(Number)).toEqual(server.WIDTHS);
-    expect([page.MAX_DRAWINGS, page.MAX_STROKES, page.MAX_LINE_NUMBERS])
-      .toEqual([server.MAX_PER_ITEM, server.MAX_STROKES, server.MAX_LINE_NUMBERS]);
+    expect([page.MAX_DRAWINGS, page.MAX_STROKES, page.MAX_LINE_NUMBERS, page.MAX_NUMBERS])
+      .toEqual([server.MAX_PER_ITEM, server.MAX_STROKES, server.MAX_LINE_NUMBERS, server.MAX_NUMBERS]);
   });
 });
 
