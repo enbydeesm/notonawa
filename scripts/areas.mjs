@@ -67,7 +67,7 @@ export const SHARED = [
   "public/js/crypto-worker.js", "public/js/crypto/fields.js", "public/js/crypto/keys.js",
   "public/js/crypto/vault-core.js", "public/js/key-flows.js", ".npmrc", "public/js/store/index.js",
   // The cache and the journal in memory: opened at every unlock (format 2).
-  "public/js/cache/", "public/js/store/v2/journal.js",
+  "public/js/cache/", "public/js/store/v2/journal.js", "public/js/store/v2/identity.js",
 ];
 
 /** The tests and their helpers: Vitest runs them all anyway, so a change runs no chunk. */

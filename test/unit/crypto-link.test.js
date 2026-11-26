@@ -1,7 +1,7 @@
 // What both devices agree on when signing in on a new one (public/js/crypto/link.js).
 import { describe, it, expect } from "vitest";
 import {
-  linkBinding, keyHash, linkNumber, numberChoices, linkAddress, readLinkFragment, sealLinkKey, openLinkKey,
+  linkBinding, keyHash, linkNumber, readNumber, linkCode, readCode, linkAddress, readLinkFragment, sealLinkKey, openLinkKey,
 } from "../../public/js/crypto/link.js";
 import { newIdentity } from "../../public/js/crypto/identity.js";
 import { CantOpen } from "../../public/js/crypto/fields.js";
@@ -31,14 +31,30 @@ describe("link codes", () => {
     }
   });
 
-  it("offers three different numbers, one of them the right one", () => {
-    for (let i = 0; i < 50; i++) {
-      const choices = numberChoices(47);
-      expect(choices).toHaveLength(3);
-      expect(new Set(choices).size).toBe(3);
-      expect(choices).toContain(47);
-      expect(choices.every((n) => n >= 10 && n <= 99)).toBe(true);
-    }
+  it("reads a typed number, 10 to 99, and nothing else", () => {
+    expect(readNumber("47")).toBe(47);
+    expect(readNumber(" 4 7 ")).toBe(47);
+    for (const bad of ["", "7", "07", "100", "4a", "-4"]) expect(readNumber(bad)).toBe(null);
+  });
+
+  it("makes a 6-digit code from the data key, bound to the account and the request", async () => {
+    const key = new Uint8Array(32);
+    const code = await linkCode(key, "user-1", ID);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(await linkCode(key, "user-1", ID)).toBe(code);
+    const others = [
+      await linkCode(Uint8Array.from({ length: 32 }, (_, i) => i), "user-1", ID),
+      await linkCode(key, "user-2", ID),
+      await linkCode(key, "user-1", "0b6e7a52-5e0c-4f8e-9d55-0d1b8c1d2e40"),
+    ];
+    expect(others.every((c) => c !== code)).toBe(true);
+    await expect(linkCode(new Uint8Array(16), "user-1", ID)).rejects.toThrow();
+  });
+
+  it("reads a typed code with or without its space", () => {
+    expect(readCode("042 917")).toBe("042917");
+    expect(readCode("042917")).toBe("042917");
+    for (const bad of ["", "04291", "0429177", "04291a"]) expect(readCode(bad)).toBe(null);
   });
 
   it("reads back the link it makes, and nothing else", () => {

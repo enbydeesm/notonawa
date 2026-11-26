@@ -40,7 +40,7 @@ import { toBase64url, fromBase64url } from "../../crypto/keys.js";
 import { acceptanceBody, readAcceptance, messageBody, readMessage, offerBody } from "../../contacts/messages.js";
 import {
   invitedContact, acceptingContact, contactFromAcceptance, applyMessage, reserveCounter, isNewCounter, isActive, asConnection,
-  updateChoices, needsProfile, verified, waitingShares,
+  updateChoices, needsProfile, verified, waitingShares, inCounterOrder,
 } from "../../contacts/rules.js";
 import { buildProfile } from "../../profile-share.js";
 import { safetyNumber } from "../../crypto/safety-number.js";
@@ -276,21 +276,50 @@ export async function checkMailboxes() {
     /** @type {string[]} */
     const done = [];
     let applied = 0;
+    // One that won't open, or isn't anything we know: dropped. Anything
+    // else (offline): kept, for the next check.
+    const dropped = (/** @type {unknown} */ err) => err instanceof vault.CantOpen || err instanceof Gone;
+    // Acceptances first: each makes the contact later messages are for.
+    /** @type {typeof messages} */
+    const rest = [];
     for (const m of messages) {
-      const contacts = records("contact");
-      const invite = contacts.find((c) => c.body?.state === "invited" && c.body.intro_mailbox === m.mailbox_id);
-      const contact = contacts.find((c) => c.body?.my_mailbox === m.mailbox_id);
+      const invite = records("contact").find((c) => c.body?.state === "invited" && c.body.intro_mailbox === m.mailbox_id);
+      if (!invite) {
+        rest.push(m);
+        continue;
+      }
       try {
-        if (invite) {
-          if (await fromIntro(invite, m)) applied++;
-        } else if (contact && isActive(contact.body)) {
-          if (await fromContact(contact, m)) applied++;
-        }
+        if (await fromIntro(invite, m)) applied++;
         done.push(m.id);
       } catch (err) {
-        // One that won't open, or isn't anything we know: dropped. Anything
-        // else (offline): kept, for the next check.
-        if (err instanceof vault.CantOpen || err instanceof Gone) done.push(m.id);
+        if (dropped(err)) done.push(m.id);
+      }
+    }
+    // Then each contact's messages, opened and applied in counter order: two
+    // sent in the same second, or by two of their devices, can arrive in
+    // either order, and one applied after a later one would be refused.
+    /** @type {{ id: string, mailbox: string, counter: number, contactId: string, message: typeof messages[number], opened: { counter: number, payload: unknown } }[]} */
+    const opened = [];
+    for (const m of rest) {
+      const contact = records("contact").find((c) => c.body?.my_mailbox === m.mailbox_id);
+      if (!contact || !isActive(contact.body)) {
+        done.push(m.id);
+        continue;
+      }
+      try {
+        const o = await vault.openMessage({ pairKey: contact.body?.pair_key, mailboxId: m.mailbox_id, sealed: m.body });
+        opened.push({ id: m.id, mailbox: m.mailbox_id, counter: o.counter, contactId: contact.id, message: m, opened: o });
+      } catch (err) {
+        if (dropped(err)) done.push(m.id);
+      }
+    }
+    for (const o of inCounterOrder(opened)) {
+      const contact = records("contact").find((c) => c.id === o.contactId);
+      try {
+        if (contact && isActive(contact.body) && await fromContact(contact, o.message, o.opened)) applied++;
+        done.push(o.id);
+      } catch (err) {
+        if (dropped(err)) done.push(o.id);
       }
     }
     if (done.length) await api("/api/mailboxes/messages/ack", { method: "POST", body: { ids: done } });
@@ -344,11 +373,12 @@ async function fromIntro(invite, message) {
  * off my card of them if they asked).
  * @param {{ id: string, body: Record<string, any> | null }} contact
  * @param {{ mailbox_id: string, body: string }} message
+ * @param {{ counter: number, payload: unknown }} [opened] the message, opened already
  * @returns {Promise<boolean>} whether anything changed
  */
-async function fromContact(contact, message) {
+async function fromContact(contact, message, opened) {
   const body = /** @type {Record<string, any>} */ (contact.body);
-  const { counter, payload } = await vault.openMessage({ pairKey: body.pair_key, mailboxId: message.mailbox_id, sealed: message.body });
+  const { counter, payload } = opened ?? await vault.openMessage({ pairKey: body.pair_key, mailboxId: message.mailbox_id, sealed: message.body });
   if (!isNewCounter(body, counter)) return false;
   const read = readMessage(payload);
   const now = stamp();
@@ -579,14 +609,14 @@ export async function markVerified(contactId) {
 
 /**
  * A safety number scanned from someone's phone: the contact it's ours
- * with, marked verified; null if it's none of them.
+ * with (not marked yet: the page asks first, as a /verify link can come
+ * from anyone who knows the number), or null if it's none of them.
  * @param {string} number 60 digits
  * @returns {Promise<{ contactId: string, personId: string | null, name: string | null } | null>}
  */
-export async function verifyScanned(number) {
+export async function findScanned(number) {
   for (const c of records("contact")) {
     if (!isActive(c.body) || (await numberOf(/** @type {Record<string, any>} */ (c.body))) !== number) continue;
-    await markVerified(c.id);
     const personId = c.body?.person_id ?? null;
     return { contactId: c.id, personId, name: (personId && record(personId)?.body?.name) || c.body?.name || null };
   }

@@ -224,11 +224,14 @@ it signs in without unlocking), or the recovery code.
   link, asking every 3 seconds. The signed-in device's camera opens the
   link (no scanner in the app, as for shares); `pending-link.js` keeps it in
   memory through signing in and unlocking. The `/link` view checks the
-  server's public key against the hash, asks which of three numbers the new
-  device shows, then for the passkey (`proveIt`, as adding a passkey), and
+  server's public key against the hash, asks for the number the new
+  device shows (typed, since 2026-11-20; first picked from three), then for
+  the passkey (`proveIt`, as adding a passkey), and
   the Worker seals the data key's bytes to the public key with HPKE, bound
-  to `notonawa|link|v1|<user>|<request>`. The new device's next check gets
-  the sealed key and a session; the request is deleted then. It adds a
+  to `notonawa|link|v1|<user>|<request>`, and shows a 6-digit code
+  (`linkCode`). The new device's next check gets
+  the sealed key and a session; the request is deleted then. It asks for
+  the code (the key it opened is trusted only once it matches), then adds a
   passkey (a button press: Safari wants one for `create()`), the Worker
   wraps the key for its PRF output and unlocks, and `register/verify`
   makes the session a full one.
@@ -236,10 +239,18 @@ it signs in without unlocking), or the recovery code.
   bytes, too big for a QR code a phone reads easily. The hash, which
   travels outside the server, stops the server from swapping in a key of
   its own.
-- **Why pick a number:** linked-device QR codes are a known phishing lure
+- **Why type a number:** linked-device QR codes are a known phishing lure
   ("scan this to verify your account": Signal's were used this way in
-  2025). Picking the new device's number means looking at the new device;
-  a wrong pick declines the request. The number isn't a secret (it's in
+  2025). Typing the new device's number means looking at the new device;
+  a wrong one declines the request (picking from three let a blind guess
+  through one time in three; typing, one in a hundred).
+- **Why a code back** (2026-11-20, from the crypto audit): HPKE's base
+  mode doesn't say who sealed, and the server keeps the new device's public
+  key, so it could seal a key of its own (and read everything the new
+  device then wrote), and another account could approve the request with
+  its own key. The code is an HMAC under the real data key, shown only on
+  the user's own approving device; the new device compares it with the key
+  it opened before wrapping or using it. Three wrong codes forget the key. The number isn't a secret (it's in
   the link), so it only makes the person look. The view also says in
   words not to approve a code someone sent.
 - **Why the passkey every time**, even with a fresh session: it hands out
@@ -3480,17 +3491,6 @@ in Claude Docs; this file records each part as it's built.
   says; Chrome let it pass. The cache seals and hashes everything first,
   then opens the transaction and puts without awaiting.
 
-## Encrypt everything: the store (November 2026)
-
-Phase 1 of the migration: every read and write of journal data goes
-through one facade, `public/js/store/index.js`, so the encrypted version
-can be put underneath it without touching the pages. It changes nothing
-anyone sees.
-
-- **Plain text in, opened rows out.** The store seals before sending,
-  opens what it returns, and searches a keyword on the device itself
-  (`findTies({ q })`); pages no longer call `seal`, `sealOne` or `open`
-  for journal rows. The encrypted version does all three differently
 - **Switched to hpke-js** (2026-11-20, the user's choice): `@hpke/core`
   1.10.1 and `@hpke/hybridkem-x-wing` 0.7.1 (MIT, Ajitomi Daisuke; they
   bring `@hpke/common` and `mlkem`, and the `@noble/*` packages left with
@@ -3508,6 +3508,57 @@ anyone sees.
   drops the X25519 half and would have changed every identity key. The
   bundle is 51 KB minified, 14 KB gzipped.
 
+## Crypto audit (November 2026)
+
+A read-only audit of every cryptographic flow (keys and sign-in,
+encryption at rest, flows between accounts and devices), 2026-11-20; the
+threat model is threat-model.md. The primitives and their use held up;
+what was fixed is where the device trusted the server, or other accounts,
+too far:
+
+- **Linking a device** checks the key it's sent with a code typed from the
+  approving device (above, "Linking a device as built"), and the number is
+  typed, not picked from three.
+- **Format 2 sync** refuses a version that isn't a whole number from 1 (a
+  string compares false both ways, which let any older copy back) and a
+  version it holds already, sent again with another key or body
+  (`cache/sync-rules.js`).
+- **Contact messages** are listed in arrival order (`rowid`, not a random
+  id, within a second) and applied in counter order per contact, so one
+  that arrived after a later one isn't refused and lost.
+- **`/verify` asks** before marking a contact verified: a safety number
+  isn't secret, so a link alone could have marked a swapped key verified.
+- **No plain-text fallback for a share's label and link key**
+  (`ENCRYPTED`'s `neverPlain`, `crypto/fields.js`): the server could have
+  put a plain link key of its own there and had the owner hand out its
+  content. Other fields still take plain text: older notes can hold it,
+  and pages pass already-opened values through again (tried strict
+  everywhere first; it broke copies, imports and profile merges).
+- **Smaller:** the identity key is set once (409, so racing devices keep
+  the first and the loser opens it); a contact's account id changing clears
+  verified, as a key change does; a notification opens only this site's
+  paths; the page zeroes PRF output it doesn't hand to the Worker (and on
+  lock); the crypto Worker looks up only its own operations.
+- **Not changed, recorded as open in threat-model.md:** the inviter's side
+  takes the acceptor's claimed key and account id on the invite link's
+  word (a proof of possession would need a protocol change); rollback
+  protection lasts only as long as a device's cache; format 1 fields aren't
+  tied to their row; format 1 fields, captions and share snapshots aren't
+  padded; the data key is also the id key's input; replacing the recovery
+  code doesn't end other sessions; a key reset leaves a format 2 account's
+  records and identity key sealed under the old key.
+
+## Encrypt everything: the store (November 2026)
+
+Phase 1 of the migration: every read and write of journal data goes
+through one facade, `public/js/store/index.js`, so the encrypted version
+can be put underneath it without touching the pages. It changes nothing
+anyone sees.
+
+- **Plain text in, opened rows out.** The store seals before sending,
+  opens what it returns, and searches a keyword on the device itself
+  (`findTies({ q })`); pages no longer call `seal`, `sealOne` or `open`
+  for journal rows. The encrypted version does all three differently
   (whole records from the cache), so this is the line it slots in behind.
 - **One file per feature under `v1/`**, today's API calls moved as they
   were, each in its feature's area so `check:changed` runs only the

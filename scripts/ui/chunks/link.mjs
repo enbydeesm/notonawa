@@ -1,10 +1,11 @@
 // The walkthrough's link chunk: signing in on a new device with one that's
 // signed in (src/link/, link-flows.js). The new device ("laptop", a browser
 // of its own with its own passkey device) shows a code; the signed-in one
-// opens it. Picking the wrong number cancels it; the right one, with the
-// passkey, approves it, and the laptop adds a passkey, opens the journal
-// (notes and all), and unlocks with its own passkey after a reload. A link
-// whose key hash doesn't match the server's key is refused.
+// opens it. Typing the wrong number cancels it; the right one, with the
+// passkey, approves it and shows a 6-digit code. On the laptop a wrong code
+// is refused; the right one lets it add a passkey, open the journal (notes
+// and all), and unlock with its own passkey after a reload. A link whose
+// key hash doesn't match the server's key is refused.
 
 import { check, freshAccount, go, loadPage, resetBrowser, run, sql, useTab } from "../harness.mjs";
 
@@ -41,13 +42,12 @@ export default async function () {
 
   await useTab("main");
   await go(pathOf(first[0]));
-  check("the signed-in device warns, and asks which of three numbers the new device shows", await run(`
-    const numbers = [...document.querySelectorAll(".link-number-choice")].map((b) => b.dataset.number);
+  check("the signed-in device warns, and asks for the number the new device shows", await run(`
     return [location.pathname, location.hash, $("#link-body .warning-note").textContent.startsWith("A new device is asking"),
-      $("#link-ask").textContent, numbers.length, numbers.includes(${JSON.stringify(first[1])})];`),
-  ["/link", "", true, "Which number does the new device show?", 3, true]);
+      $("#link-ask").textContent, !!$("#link-number-typed"), leakyFields()];`),
+  ["/link", "", true, "Which number does the new device show?", true, []]);
   check("…the wrong number cancels it", await run(`
-    [...document.querySelectorAll(".link-number-choice")].find((b) => b.dataset.number !== ${JSON.stringify(first[1])}).click();
+    set("#link-number-typed", ${JSON.stringify(String((Number(first[1]) % 89) + 10))}); $("#link-approve").click();
     for (let i = 0; i < 50 && !$("#link-said"); i++) await wait(100);
     return $("#link-said").textContent.startsWith("That isn't the number");`), true);
 
@@ -59,13 +59,26 @@ export default async function () {
   // Again, with the right number.
   const second = await run(`$("#link-back").click(); await calm(200); ${START}`);
   await useTab("main");
-  check("the right number and the passkey approve it", await run(`${OPEN_AGAIN(pathOf(second[0]))}
-    $(".link-number-choice[data-number='${second[1]}']").click();
-    for (let i = 0; i < 100 && !$("#link-said"); i++) await wait(100);
-    return $("#link-said")?.textContent;`), "Approved. Carry on on the new device: it will ask you to add a passkey there.");
+  const approved = await run(`${OPEN_AGAIN(pathOf(second[0]))}
+    set("#link-number-typed", ${JSON.stringify(second[1])}); $("#link-approve").click();
+    for (let i = 0; i < 100 && !$("#link-code-show"); i++) await wait(100);
+    return [$("#link-body p").textContent, $("#link-code-show")?.textContent];`);
+  check("the right number and the passkey approve it, and it shows a 6-digit code for the new device",
+    [approved[0], /^\d{3} \d{3}$/.test(approved[1] ?? "")],
+    ["Approved. Type this code on the new device to finish signing in there:", true]);
+  const code = (approved[1] ?? "").replace(" ", "");
 
   await useTab("laptop");
-  check("the new device is asked to add a passkey, and is then in the journal", await run(`
+  check("the new device asks for the code, and refuses a wrong one", await run(`
+    for (let i = 0; i < 80 && $("#link-confirm").hidden; i++) await wait(100);
+    const asked = !$("#link-confirm").hidden;
+    set("#link-confirm-code", ${JSON.stringify(String((Number(code) + 1) % 1_000_000).padStart(6, "0"))});
+    $("#link-confirm-form button[type=submit]").click(); await calm(500);
+    return [asked, $("#link-confirm-message").textContent, $("#link-passkey").hidden, leakyFields()];`),
+  [true, "That isn't the code your other device shows. Check it and try again (2 tries left).", true, []]);
+  check("the new device is asked to add a passkey once the right code is typed, and is then in the journal", await run(`
+    set("#link-confirm-code", ${JSON.stringify(`${code.slice(0, 3)} ${code.slice(3)}`)});
+    $("#link-confirm-form button[type=submit]").click();
     for (let i = 0; i < 80 && $("#link-passkey").hidden; i++) await wait(100);
     const asked = !$("#link-passkey").hidden;
     set("#link-passkey-name", "Laptop"); $("#link-passkey-form button[type=submit]").click();

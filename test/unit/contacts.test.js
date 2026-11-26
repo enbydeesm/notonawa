@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { acceptanceBody, readAcceptance, messageBody, readMessage } from "../../public/js/contacts/messages.js";
 import {
-  invitedContact, acceptingContact, contactFromAcceptance, applyMessage, withTheirKey, reserveCounter, isNewCounter, verified,
+  invitedContact, acceptingContact, contactFromAcceptance, applyMessage, withTheirKey, reserveCounter, isNewCounter, verified, inCounterOrder,
   isActive, asConnection, keptChoices, updateChoices, needsProfile, waitingShares, MAX_INBOX,
 } from "../../public/js/contacts/rules.js";
 import { recordProblems } from "../../public/js/records/schema.js";
@@ -92,6 +92,24 @@ describe("the contact record", () => {
     const changed = applyMessage(checked, { type: "profile", public_key: KEY_A, profile: PROFILE }, LATER).body;
     expect(changed).toMatchObject({ their_key: KEY_A, verified: false, key_changed: true });
     expect(verified(changed, LATER)).toMatchObject({ verified: true, key_changed: false });
+  });
+
+  it("an account id that changes clears the verified mark too, as it's in the safety number", () => {
+    const checked = verified({ ...mine, their_user: "user-b" }, LATER);
+    const same = applyMessage(checked, { type: "accepted", public_key: KEY_B, user_id: "user-b", mailbox: MAILBOX }, LATER).body;
+    expect(same).toMatchObject({ verified: true });
+    const moved = applyMessage(checked, { type: "accepted", public_key: KEY_B, user_id: "user-x", mailbox: MAILBOX }, LATER).body;
+    expect(moved).toMatchObject({ their_user: "user-x", verified: false, key_changed: true });
+  });
+
+  it("applies each mailbox's messages in counter order, whatever order they came in", () => {
+    const got = [
+      { mailbox: "b", counter: 2 }, { mailbox: "a", counter: 7 }, { mailbox: "b", counter: 1 }, { mailbox: "a", counter: 5 },
+    ];
+    expect(inCounterOrder(got)).toEqual([
+      { mailbox: "a", counter: 5 }, { mailbox: "a", counter: 7 }, { mailbox: "b", counter: 1 }, { mailbox: "b", counter: 2 },
+    ]);
+    expect(got[0]).toEqual({ mailbox: "b", counter: 2 }); // not changed in place
   });
 
   it("reserves each counter before sending, and takes only new ones from them", () => {

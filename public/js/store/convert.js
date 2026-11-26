@@ -12,12 +12,14 @@
 // saved are skipped (their ids are worked out, the same every time), and
 // files are converted again unless a saved record already lists them.
 
-import { api, ApiError } from "../api.js";
+import { api } from "../api.js";
 import * as vault from "../vault.js";
 import { exportJournal } from "./v1/data.js";
 import { listPosePresets } from "./v1/presets.js";
 import { idRequests, idKey, planConversion, withFileKeys } from "../convert/plan.js";
 import { stamp } from "../records/parse.js";
+// The account's identity key: kept if an earlier run made it.
+import { ensureIdentity } from "./v2/identity.js";
 
 /**
  * @typedef {import("../convert/offer.js").Progress} Progress
@@ -125,16 +127,4 @@ export async function convertJournal({ progress = () => {}, stopAt } = {}) {
   progress({ stage: "finishing", done: 0, total: 1 });
   await api("/api/convert/finish", { method: "POST", body: {} });
   return { records: plan.records.length, files: plan.files.length, unreadable, unconverted: plan.unconverted };
-}
-
-/** The account's identity key: kept if an earlier run made it. */
-async function ensureIdentity() {
-  try {
-    await api("/api/identity");
-    return;
-  } catch (err) {
-    if (!(err instanceof ApiError) || err.status !== 404) throw err;
-  }
-  const { publicKey, sealedSeed } = await vault.makeIdentity();
-  await api("/api/identity", { method: "PUT", body: { public_key: publicKey, sealed_seed: sealedSeed } });
 }

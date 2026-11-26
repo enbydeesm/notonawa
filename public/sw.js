@@ -24,9 +24,24 @@ sw.addEventListener("push", (/** @type {any} */ event) => {
     tag: typeof message.tag === "string" ? message.tag : undefined,
     icon: "/img/icon-192-v4.png",
     badge: "/img/icon-192-v4.png",
-    data: { url: typeof message.url === "string" && message.url.startsWith("/") ? message.url : "/" },
+    data: { url: ownPath(message.url) },
   }));
 });
+
+/**
+ * A path on this site to open, or "/": "//elsewhere.example" starts with
+ * "/" too, but is another site.
+ * @param {unknown} url
+ */
+function ownPath(url) {
+  if (typeof url !== "string" || !url.startsWith("/")) return "/";
+  try {
+    const parsed = new URL(url, sw.location.origin);
+    return parsed.origin === sw.location.origin ? parsed.pathname + parsed.search : "/";
+  } catch {
+    return "/";
+  }
+}
 
 // Tapped: back to the app if it's open, otherwise opened.
 sw.addEventListener("notificationclick", (/** @type {any} */ event) => {

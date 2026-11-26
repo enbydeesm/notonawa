@@ -164,7 +164,13 @@ export function applyMessage(body, message, now) {
   }
   const keyed = withTheirKey(body, message.public_key);
   if (message.type === "accepted") {
-    return { body: { ...keyed, their_user: message.user_id, their_mailbox: message.mailbox, updated_at: now }, clearAbout: false };
+    // Their account id is in the safety number too: a new one is a change to
+    // warn about, as a new key is.
+    const moved = !!keyed.their_user && keyed.their_user !== message.user_id;
+    return {
+      body: { ...keyed, their_user: message.user_id, their_mailbox: message.mailbox, ...(moved ? { key_changed: true, verified: false } : {}), updated_at: now },
+      clearAbout: false,
+    };
   }
   return { body: { ...keyed, pending_profile: message.profile, updated_at: now }, clearAbout: false };
 }
@@ -188,6 +194,18 @@ export function reserveCounter(body) {
  */
 export function isNewCounter(body, counter) {
   return Number.isSafeInteger(counter) && counter > (body.received ?? 0);
+}
+
+/**
+ * Messages opened from my mailboxes, in the order to apply them: each
+ * mailbox's in counter order (the server's order can mix up two sent in the
+ * same second, or by two of a contact's devices), mailboxes kept apart.
+ * @template {{ mailbox: string, counter: number }} T
+ * @param {T[]} opened
+ * @returns {T[]}
+ */
+export function inCounterOrder(opened) {
+  return [...opened].sort((a, b) => (a.mailbox === b.mailbox ? a.counter - b.counter : a.mailbox < b.mailbox ? -1 : 1));
 }
 
 /**

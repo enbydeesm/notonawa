@@ -308,8 +308,18 @@ describe("checking my mailboxes", () => {
       counter: 2, payload: { v: 1, type: "removed", clear_about: true } }) });
     expect(await contacts.checkMailboxes()).toBe(1);
     expect(journal.get(contact.id).body).toMatchObject({ state: "active", their_user: "user-them", their_mailbox: THEIR_BOX, received: 1 });
-    expect(server.acked).toEqual(["m1", "replay", "forged"]);
+    expect([...server.acked].sort()).toEqual(["forged", "m1", "replay"]);
     expect(journal.get("person-0000000001").body.about).toBe("Hi!");
+  });
+
+  it("applies messages that came out of order (the same second, or two of their devices) in counter order", async () => {
+    const contact = connected();
+    const theirs = { v: 1, name: "Jude", pronouns: "they/them" };
+    fromThem(contact, 2, { type: "profile", public_key: THEIR_KEY, profile: theirs });
+    fromThem(contact, 1, { type: "accepted", public_key: THEIR_KEY, user_id: "user-them", mailbox: THEIR_BOX });
+    expect(await contacts.checkMailboxes()).toBe(2);
+    expect(journal.get(contact.id).body).toMatchObject({ their_user: "user-them", received: 2, pending_profile: theirs });
+    expect([...server.acked].sort()).toEqual(["m1", "m2"]);
   });
 
   it("ends the contact quietly when they remove me, taking their About off my card if they asked, and my notes stay", async () => {
@@ -501,13 +511,14 @@ describe("verifying a contact", () => {
     expect(await contacts.contactSafetyNumber("contact-0000000002")).toBeNull();
   });
 
-  it("is marked verified by scanning their number, never by one that's someone else's", async () => {
+  it("is found by scanning their number, never by someone else's, and marked verified only when asked to", async () => {
     const contact = connected();
     expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false, shared: false });
-    expect(await connections.verifyScanned("1".repeat(60))).toBeNull();
-    expect(journal.get(contact.id).body.verified).toBeFalsy();
+    expect(await connections.findScanned("1".repeat(60))).toBeNull();
     const number = await contacts.contactSafetyNumber(contact.id);
-    expect(await connections.verifyScanned(number)).toEqual({ contactId: contact.id, personId: "person-0000000001", name: "Jude" });
+    expect(await connections.findScanned(number)).toEqual({ contactId: contact.id, personId: "person-0000000001", name: "Jude" });
+    expect(journal.get(contact.id).body.verified).toBeFalsy();
+    await connections.markVerified(contact.id);
     expect(connections.contactStatus("person-0000000001")).toMatchObject({ verified: true, keyChanged: false });
   });
 
@@ -523,7 +534,7 @@ describe("verifying a contact", () => {
     const number = await contacts.contactSafetyNumber(contact.id);
     expect(number).toBe(await safetyNumber({ publicKey: fromBase64url("P".repeat(1622)), id: "user-me" },
       { publicKey: fromBase64url(newKey), id: "user-them" }));
-    await connections.verifyScanned(number);
+    await connections.markVerified((await connections.findScanned(number))?.contactId ?? "");
     expect([connections.contactStatus("person-0000000001")?.keyChanged, connections.peopleWithChangedKeys().size]).toEqual([false, 0]);
   });
 });

@@ -13,7 +13,7 @@
 
 import { api } from "./api.js";
 import { signInWithPasskey, recoverySecret, showRecoveryCode, askRecoveryCode, withReauth } from "./auth-flows.js";
-import { createPasskey, prfOutputFor } from "./webauthn.js";
+import { createPasskey, prfOutputFor, wipePrf } from "./webauthn.js";
 import { newRecoveryCode, readRecoveryCode } from "./recovery.js";
 import { fromBase64url } from "./webauthn-json.js";
 import * as vault from "./vault.js";
@@ -33,6 +33,15 @@ import * as vault from "./vault.js";
 
 /** PRF output from the last sign-in, until used. @type {ArrayBuffer | null} */
 let pendingPrf = null;
+
+/**
+ * Keeps PRF output until it's used, zeroing any held before it.
+ * @param {ArrayBuffer | null} prf
+ */
+function holdPrf(prf) {
+  if (pendingPrf !== prf) wipePrf(pendingPrf);
+  pendingPrf = prf;
+}
 /** What the last sign-in left for the unlock view to do. @type {UnlockResult | null} */
 let pendingResult = null;
 
@@ -68,7 +77,7 @@ export function takeSignInResult() {
 /** @returns {Promise<UnlockResult>} */
 async function signInAndTryUnlock() {
   const { prfOutput } = await signInWithPasskey();
-  pendingPrf = prfOutput;
+  holdPrf(prfOutput);
   const keys = await getKeys();
   if (!keys.has_key) return { state: "setup" };
   if (!prfOutput) return { state: "code", reason: "no-prf" };
@@ -137,7 +146,7 @@ export async function setUpKey({ replace = false } = {}) {
     // Starting again needs a recent sign-in; it's also this passkey's chance
     // to give PRF output for the new key.
     const { prfOutput } = await signInWithPasskey();
-    pendingPrf = prfOutput;
+    holdPrf(prfOutput);
   }
   const keys = await getKeys();
   const code = newRecoveryCode();
@@ -168,6 +177,8 @@ export async function proveIt() {
   const { prfOutput } = await signInWithPasskey();
   const keys = await getKeys();
   if (prfOutput && keys.passkey) return { keys, proof: { wrap: keys.passkey, secret: { prf: prfOutput } } };
+  // This passkey's output can't prove it (no wrap for it): not kept.
+  wipePrf(prfOutput);
   if (!keys.recovery) throw new Error("Your journal doesn't have an encryption key yet.");
   const typed = await askRecoveryCode({
     title: "Your recovery code, please",
@@ -277,7 +288,7 @@ export async function finishRecovery(typed, name) {
 
   if (!keys.has_key) {
     // From before encryption: set the key up now, which also replaces the code.
-    pendingPrf = prf;
+    holdPrf(prf);
     await setUpKey();
   } else if (unlocked && proof) {
     await replaceRecoveryCodeWith(keys, proof, "You signed in with your recovery code, so here's a new one.");
@@ -286,8 +297,9 @@ export async function finishRecovery(typed, name) {
   // view offers an older code or a new key.
 }
 
-/** Forgets what's held since sign-in (when the user gives up on unlocking). */
+/** Forgets what's held since sign-in (when the user gives up on unlocking, or on lock). */
 export function forgetPending() {
-  pendingPrf = null;
+  holdPrf(null);
   pendingResult = null;
 }
+vault.onWipe(forgetPending);

@@ -21,13 +21,17 @@ import { RECORD_KINDS, newItemKey, openItemKey, sealBody, openBody } from "./rec
 import { newFileKey, fileKey, sealFile, openPart as openFilePart } from "./files.js";
 import { newIdentity, sealSeed, openSeed } from "./identity.js";
 import { sealAcceptance, openAcceptance, sealMessage, openMessage } from "./pair.js";
-import { keyHash, linkBinding, sealLinkKey, openLinkKey } from "./link.js";
+import { keyHash, linkBinding, sealLinkKey, openLinkKey, linkCode } from "./link.js";
 import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
 import { syncCache } from "../cache/sync.js";
 
 /** @typedef {import("./keys.js").Wrap} Wrap */
 /** @typedef {import("./fields.js").RecordKind} RecordKind */
+
+/** How many wrong codes the new device allows before it forgets the key it was sent. */
+const LINK_CODE_TRIES = 3;
+
 /** @typedef {import("../search-match.js").IndexEntry} IndexEntry */
 /**
  * A secret as sent by the page: a passkey's PRF output, or a recovery code
@@ -66,7 +70,11 @@ export class VaultCore {
   #cache = null;
   /** @type {Uint8Array | null} signing in on a new device: the throwaway key pair's seed */
   #linkSeed = null;
-  /** @type {{ key: CryptoKey, userId: string } | null} the data key it was sent, extractable, until wrapped for a passkey */
+  /**
+   * The data key it was sent, extractable, until wrapped for a passkey; not
+   * trusted until the code shown on the approving device is typed here.
+   * @type {{ key: CryptoKey, userId: string, code: string, confirmed: boolean, tries: number } | null}
+   */
   #linked = null;
 
   /**
@@ -182,7 +190,8 @@ export class VaultCore {
    * the key is the one whose hash the QR code had.
    * @param {{ userId: string, requestId: string, publicKey: string, keyHash: string,
    *   proof: { wrap: Wrap, secret: Secret } }} args
-   * @returns {Promise<string>} the sealed key, base64url
+   * @returns {Promise<{ sealed: string, code: string }>} the sealed key,
+   *   base64url, and the code to type on the new device (linkCode)
    */
   async linkSeal({ userId, requestId, publicKey, keyHash: expected, proof }) {
     const proofBytes = secretBytes(proof.secret);
@@ -192,7 +201,7 @@ export class VaultCore {
       const key = await unwrapDataKey(proof.wrap, { userId, secret: proofBytes }, { extractable: true });
       const raw = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw", key)));
       try {
-        return await sealLinkKey(raw, publicBytes, linkBinding(userId, requestId));
+        return { sealed: await sealLinkKey(raw, publicBytes, linkBinding(userId, requestId)), code: await linkCode(raw, userId, requestId) };
       } finally {
         raw.fill(0);
       }
@@ -203,8 +212,9 @@ export class VaultCore {
 
   /**
    * On the new device, once approved: opens the data key sent to this
-   * Worker's throwaway key, and keeps it until linkTake. Throws CantOpen if
-   * it won't open (not for this account or this request).
+   * Worker's throwaway key, and keeps it, not yet trusted (linkConfirm),
+   * until linkTake. Throws CantOpen if it won't open (not for this account
+   * or this request).
    * @param {{ userId: string, requestId: string, sealed: string }} args
    */
   async linkOpen({ userId, requestId, sealed }) {
@@ -212,23 +222,46 @@ export class VaultCore {
     const raw = await openLinkKey(this.#linkSeed, sealed, linkBinding(userId, requestId));
     try {
       const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+      const code = await linkCode(raw, userId, requestId);
       this.#linkSeed.fill(0);
       this.#linkSeed = null;
-      this.#linked = { key, userId };
+      this.#linked = { key, userId, code, confirmed: false, tries: 0 };
     } finally {
       raw.fill(0);
     }
   }
 
   /**
+   * The code the approving device shows, typed here: the key is trusted only
+   * if it gives the same code, as only the account's own device could show
+   * it. A key sealed by anyone else (the server has this Worker's public
+   * key) or by another account gives another code. Three wrong tries forget
+   * the key.
+   * @param {{ code: string }} args
+   * @returns {Promise<{ ok: boolean, triesLeft: number }>}
+   */
+  async linkConfirm({ code }) {
+    const linked = this.#linked;
+    if (!linked) throw new Error("This sign-in has ended. Start again.");
+    if (code === linked.code) {
+      linked.confirmed = true;
+      return { ok: true, triesLeft: 0 };
+    }
+    linked.tries++;
+    const triesLeft = LINK_CODE_TRIES - linked.tries;
+    if (triesLeft <= 0) this.#forgetLink();
+    return { ok: false, triesLeft: Math.max(0, triesLeft) };
+  }
+
+  /**
    * Then, with the new passkey's PRF output: wraps the key for it (if it
-   * gave any) and unlocks. The key opened by linkOpen is the proof: only
-   * this Worker could open it.
+   * gave any) and unlocks. Only once linkConfirm has trusted it.
    * @param {{ prf?: ArrayBuffer | null }} args
    * @returns {Promise<{ wrap: Wrap | null }>}
    */
   async linkTake({ prf = null }) {
     if (!this.#linked) throw new Error("This sign-in has ended. Start again.");
+    if (!this.#linked.confirmed) throw new Error("Type the code your other device shows first.");
     const { key, userId } = this.#linked;
     /** @type {Wrap | null} */
     let wrap = null;

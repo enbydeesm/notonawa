@@ -425,14 +425,19 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `crypto/media.js` (pure: sealing and opening photos, videos (their full
   size in 1 MB pieces, format v2) and captions, bound to the photo's id),
   `crypto/link.js` (pure: signing in on a new device: the binding, the
-  public key's hash in the QR code, the 2-digit number and its three
-  choices, `/link#<id>.<hash>`, the data key sealed to the new device),
+  public key's hash in the QR code, the 2-digit number (typed on the
+  approving device, `readNumber`), `/link#<id>.<hash>`, the data key
+  sealed to the new device, and `linkCode`: 6 digits, an HMAC under the
+  data key bound to the account and request, shown on the approving device
+  and typed on the new one, which trusts the key it opened only then),
   `link-flows.js` (both devices' steps: `startLink`, `checkLink`,
-  `finishLink`; `linkRequest`, `approveLink` with `proveIt`'s proof,
-  `declineLink`), `pending-link.js` (a scanned `/link#…` held in memory
-  through sign-in, as `pending-share.js`), `views/link.js` (`/link`: the
-  warning, pick the number, then the passkey), the Worker's `linkStart`,
-  `linkSeal`, `linkOpen` and `linkTake`,
+  `confirmLink`, `finishLink`; `linkRequest`, `approveLink` with
+  `proveIt`'s proof (giving the code), `declineLink`), `pending-link.js`
+  (a scanned `/link#…` held in memory through sign-in, as
+  `pending-share.js`), `views/link.js` (`/link`: the warning, type the
+  number, then the passkey, then the code to type on the new device), the
+  Worker's `linkStart`, `linkSeal`, `linkOpen`, `linkConfirm` (three wrong
+  codes forget the key) and `linkTake`,
   `crypto/share.js` (pure: a share's id and key, sealing and opening its
   snapshot, bound to its id and kind, its photos and videos (another key
   from the link's, each bound to the share and the file's id, in
@@ -615,8 +620,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   QR code of `/verify#<number>`, "They match: mark as verified", and the
   warning once their key changed; People marks that card "Key changed")
   and `views/verify.js` (`/verify`: a scanned number, taken out of the
-  address at once, marks the contact it's ours with verified, or warns
-  that it's none of them), `crypto/vault-core.js` (what the crypto Worker does; format 2's
+  address at once, finds the contact it's ours with (`findScanned`) and
+  asks "Verify …?" before marking it (a safety number isn't secret, so a
+  link alone mustn't verify), or warns that it's none of them), `crypto/vault-core.js` (what the crypto Worker does; format 2's
   `openCache`, `syncCache`, `readCache`, `saveRecords` (sealed, then POST
   /api/records, then the cache) and `recordIds`, with `CacheIo`, how it
   reaches the cache and the routes), `crypto-worker.js` (the Worker

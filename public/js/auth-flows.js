@@ -5,7 +5,7 @@
 import { api, ApiError } from "./api.js";
 import { h, privateField } from "./dom.js";
 import { choose } from "./dialog.js";
-import { usePasskey } from "./webauthn.js";
+import { usePasskey, wipePrf } from "./webauthn.js";
 import { readRecoveryCode, loginSecret } from "./recovery.js";
 
 /**
@@ -49,7 +49,8 @@ export async function withReauth(change) {
       choices: [{ label: "Use my passkey", value: "go" }],
     });
     if (!go) throw new Error("Cancelled.", { cause: err });
-    await signInWithPasskey();
+    // Only to freshen the session: this PRF output isn't used.
+    wipePrf((await signInWithPasskey()).prfOutput);
     return change();
   }
 }

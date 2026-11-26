@@ -2,10 +2,9 @@
 // public key travels to others inside an invite, sealed with its link's key,
 // so the server can't swap in its own.
 
-import { NeedsReauth, json, notFound, readJson } from "../http.js";
-import { isFresh } from "../auth/session.js";
+import { json, notFound, readJson } from "../http.js";
 import { parseIdentity } from "./parse.js";
-import { getIdentity, addIdentity, replaceIdentity } from "./db.js";
+import { getIdentity, addIdentity } from "./db.js";
 
 /** @typedef {import("../auth/user.js").User} User */
 
@@ -29,14 +28,13 @@ export async function handleIdentity(request, env, user, url) {
   }
 
   // PUT /api/identity  body { public_key, sealed_seed } -> 201 the first
-  //   time; replacing it needs a fresh sign-in (contacts would then see a
-  //   new key and be warned).
+  //   time, 409 once the account has one: it's set once (contacts pin it,
+  //   and invites already hold it), so two devices making one at once keep
+  //   the first, and the other opens that.
   if (method === "PUT") {
     const identity = parseIdentity(await readJson(request));
     if (await addIdentity(env.DB, user.id, identity)) return json({ ok: true }, 201);
-    if (!isFresh(user.session)) throw new NeedsReauth();
-    await replaceIdentity(env.DB, user.id, identity);
-    return json({ ok: true });
+    return json({ error: "Your account already has an identity key." }, 409);
   }
 
   return null;
