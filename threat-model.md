@@ -1297,9 +1297,15 @@ field).
   records and identity key stay sealed under the old key.
 - **Impact:** records that cannot be opened, and an identity key that cannot
   be replaced.
-- **Mitigation:** none yet. A reset must also delete format 2's records,
-  files and identity key.
-- **Status:** Open.
+- **Mitigation:** the reset's batch also deletes format 2's records
+  (`resetStatements` in `src/records/db.js`). It marks each one deleted
+  with the next seq, so other devices' caches drop it at their next sync.
+  The batch also deletes the files' rows (their objects already go), the
+  identity key, and the mailboxes with their messages. The journal then starts
+  again: a new "Me", settings record and identity key at the next unlock.
+  Contacts sending to the old mailboxes get a 404, as from someone who
+  removed them.
+- **Status:** Fixed (2026-11-25).
 
 **T41. Two devices make an identity key at once.**
 - **Actor:** ordinary use, or A2.
@@ -1870,9 +1876,9 @@ security threats:
   shares), T17, T21, T30, T41, T44. Each has a test that would have
   caught it (unit, API or walkthrough).
 - **Fixed since:** T7 (proof of possession), T39 (only one-person
-  invites connect) and T20's size check, 2026-11-25.
-- **Open, worth doing next:**
-  - **T40.** A key reset that also clears format 2's data.
+  invites connect), T20's size check and T40 (a reset clears format 2),
+  2026-11-25.
+- **Open:** none.
 - **Accepted:**
   - T11, T14, T15, T18, T19, T22–T25, T29, T31–T35, T38 and T46, for the
     reasons given.

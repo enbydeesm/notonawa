@@ -144,3 +144,47 @@ async function staleIds(db, ownerId, ops) {
     return !row || row.owner_id !== ownerId || row.kind !== op.kind || row.version !== op.base_version;
   }).map((op) => op.id);
 }
+
+/**
+ * The account's records, oldest first, for a key reset (resetStatements).
+ * @param {D1Database} db
+ * @param {string} ownerId
+ * @returns {Promise<{ id: string, kind: string }[]>}
+ */
+export async function recordsToReset(db, ownerId) {
+  const { results } = await db.prepare("SELECT id, kind FROM records WHERE owner_id = ? ORDER BY seq").bind(ownerId).all();
+  return /** @type {{ id: string, kind: string }[]} */ (results);
+}
+
+/**
+ * A key reset's statements for format 2 (threat-model.md, T40): everything
+ * sealed under the lost key goes. Each record is deleted and marked
+ * deleted with the next seq, so other devices' caches drop it on their next
+ * sync, as for any deletion; then the files' rows (their objects go with
+ * deleteAllObjects), the identity key (a new one is made at the next
+ * unlock) and the mailboxes, their messages by cascade (contacts sending to
+ * them get a 404, as from someone who removed them). For the reset's batch.
+ * @param {D1Database} db
+ * @param {string} ownerId
+ * @param {{ id: string, kind: string }[]} rows recordsToReset's, read just before
+ * @returns {D1PreparedStatement[]}
+ */
+export function resetStatements(db, ownerId, rows) {
+  const n = rows.length;
+  const json = JSON.stringify(rows);
+  return [
+    ...(n
+      ? [
+        db.prepare("UPDATE users SET sync_seq = sync_seq + ?2 WHERE id = ?1").bind(ownerId, n),
+        db.prepare("DELETE FROM records WHERE owner_id = ?1 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?2))").bind(ownerId, json),
+        // Row i (json_each's key) takes the i-th of the n seqs just reserved. OR IGNORE: one another device deleted meanwhile is marked already.
+        db.prepare(`INSERT OR IGNORE INTO record_deletions (id, owner_id, kind, seq)
+                    SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.kind'), (SELECT sync_seq FROM users WHERE id = ?1) - ?3 + key + 1
+                    FROM json_each(?2)`).bind(ownerId, json, n),
+      ]
+      : []),
+    db.prepare("DELETE FROM files WHERE owner_id = ?").bind(ownerId),
+    db.prepare("DELETE FROM identity_keys WHERE user_id = ?").bind(ownerId),
+    db.prepare("DELETE FROM mailboxes WHERE owner_id = ?").bind(ownerId),
+  ];
+}

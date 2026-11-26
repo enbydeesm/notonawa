@@ -11,6 +11,7 @@ import { emptyEncryptedStatements } from "../encryption/db.js";
 import { deleteAllMediaStatement } from "../media/db.js";
 import { deleteAllSharesStatement } from "../shares/db.js";
 import { deleteAllObjects } from "../media/storage.js";
+import { recordsToReset, resetStatements } from "../records/db.js";
 import {
   getWraps, hasKey, recoveryWrapStatements, passkeyWrapStatements, deleteWrapsStatement, insertWrapStatement,
 } from "./db.js";
@@ -57,7 +58,9 @@ export async function handleKeys(request, env, user, url) {
   //   an account whose key can't be unlocked any more) and emptying every
   //   encrypted field, which the new key couldn't read (deleting profile
   //   notes, which are only a description) and deleting every photo and
-  //   share (the shares' names couldn't be read either). 409
+  //   share (the shares' names couldn't be read either), and format 2's
+  //   records (marked deleted, so other devices' caches drop them), files,
+  //   identity key and mailboxes. 409
   //   if the account already has a key and replace isn't set.
   if (url.pathname === "/api/keys/setup" && request.method === "POST") {
     if (!isFresh(user.session)) throw new NeedsReauth();
@@ -69,10 +72,11 @@ export async function handleKeys(request, env, user, url) {
     const passkeyId = user.session.passkey_id;
     if (passkeyWrap && !passkeyId) throw new BadInput("Sign in with a passkey first.");
     if (!replace && (await hasKey(db, user.id))) return json({ error: "Your journal already has an encryption key." }, 409);
+    const records = replace ? await recordsToReset(db, user.id) : [];
     await db.batch([
       ...(replace
         ? [deleteWrapsStatement(db, user.id), ...emptyEncryptedStatements(db, user.id), deleteAllMediaStatement(db, user.id),
-          deleteAllSharesStatement(db, user.id)]
+          deleteAllSharesStatement(db, user.id), ...resetStatements(db, user.id, records)]
         : []),
       ...recoveryWrapStatements(db, user.id, recoveryHash, recoveryWrap),
       ...(passkeyWrap && passkeyId

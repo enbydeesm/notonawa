@@ -162,7 +162,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   found and overwritten).
 - `src/keys/`: wrapped encryption keys (migration 0009). `parse.js` (pure:
   a wrap's shape), `db.js`, `routes.js` (`GET /api/keys`, `POST
-  /api/keys/setup`, `PUT /api/keys/passkeys/:id`). Sign-up, adding a
+  /api/keys/setup` (with `replace`, a key reset, also format 2's records,
+  marked deleted, files, identity key and mailboxes: `resetStatements` in
+  `records/db.js`), `PUT /api/keys/passkeys/:id`). Sign-up, adding a
   passkey and replacing the recovery code also take wraps (auth/, account/).
 - `src/account/`: `GET /api/account`, renaming/removing passkeys, ending
   sessions, replacing the recovery code, setting or removing the recovery

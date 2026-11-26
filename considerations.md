@@ -3586,6 +3586,14 @@ The threat model's open security threats, gone through one by one on
   server would save: lines, numbers in a line and in all for a drawing
   (`MAX_NUMBERS` added to `drawing-format.js`), ropes, points on a rope and
   in all for a pose.
+- **T40, a key reset stranded format 2's data: the reset clears it.** A
+  reset emptied format 1's encrypted fields but left format 2's records
+  and identity key sealed under the lost key. The reset's batch now also
+  deletes the records, each with a deletion marker at the next seq (so
+  another device's cache drops them when it syncs, as for any deletion;
+  deleting the rows without markers would leave caches holding rows they
+  could never open), the files' rows, the identity key and the mailboxes.
+  The journal starts again with a new "Me", settings and identity key.
 - **T14, rolling back a device with no cache: accepted.** A device that
   has synced keeps its high-water mark and refuses older versions and
   deleted ids; a fresh one (new, signed out, site data cleared) has

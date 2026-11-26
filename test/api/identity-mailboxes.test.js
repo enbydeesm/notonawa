@@ -206,3 +206,54 @@ describe("mailboxes", () => {
     expect((await call("/api/mailboxes/messages")).status).toBe(410);
   });
 });
+
+describe("a key reset (threat-model.md, T40)", () => {
+  it("deletes format 2's records with markers other devices sync, and the files, identity key and mailboxes", async () => {
+    const me = await v2User({ fresh: true });
+    const other = await v2User();
+    expect((await call("/api/identity", { method: "PUT", body: identity(), cookie: me.cookie })).status).toBe(201);
+    const box = await newMailbox(me.cookie);
+    expect(await send(box.id, { token: box.token, body: "m1.1.a.b" })).toBe(204);
+    const record = (/** @type {string} */ id, /** @type {string} */ owner, /** @type {string} */ kind, /** @type {number} */ seq) =>
+      sql("INSERT INTO records (id, owner_id, kind, version, seq, key, body, bytes) VALUES (?, ?, ?, 1, ?, 'k2.x', 'e2.x', 8)", id, owner, kind, seq).run();
+    await record(`r1-${me.id}`, me.id, "tie", 1);
+    await record(`r2-${me.id}`, me.id, "person", 2);
+    await record(`r3-${other.id}`, other.id, "tie", 1);
+    await sql("UPDATE users SET sync_seq = 2 WHERE id = ?", me.id).run();
+    await sql("INSERT INTO files (id, owner_id, kind, thumb_bytes, bytes) VALUES (?, ?, 'photo', 1, 2)", `f-${me.id}`, me.id).run();
+
+    const { fakeWrap } = await import("../helpers.js");
+    const { loginSecret, newRecoveryCode, readRecoveryCode } = await import("../../public/js/recovery.js");
+    const secret = await loginSecret(/** @type {string} */ (readRecoveryCode(newRecoveryCode())));
+    const res = await call("/api/keys/setup", { method: "POST", cookie: me.cookie, body: { recovery_secret: secret, recovery_wrap: fakeWrap("recovery"), replace: true } });
+    expect(res.status).toBe(204);
+
+    expect(await sql("SELECT count(*) AS n FROM records WHERE owner_id = ?", me.id).first()).toEqual({ n: 0 });
+    // Marked deleted with the next seqs, in their order, so a device syncing from 2 drops both.
+    expect((await sql("SELECT id, kind, seq FROM record_deletions WHERE owner_id = ? ORDER BY seq", me.id).all()).results)
+      .toEqual([{ id: `r1-${me.id}`, kind: "tie", seq: 3 }, { id: `r2-${me.id}`, kind: "person", seq: 4 }]);
+    expect(await sql("SELECT sync_seq FROM users WHERE id = ?", me.id).first()).toEqual({ sync_seq: 4 });
+    const synced = await call("/api/sync?since=2", { cookie: me.cookie });
+    expect(JSON.stringify(synced.body)).toContain(`r1-${me.id}`);
+    expect(JSON.stringify(synced.body)).toContain(`r2-${me.id}`);
+    for (const table of ["files", "mailboxes"]) {
+      expect(await sql(`SELECT count(*) AS n FROM ${table} WHERE owner_id = ?`, me.id).first(), table).toEqual({ n: 0 });
+    }
+    expect(await sql("SELECT count(*) AS n FROM mailbox_messages WHERE mailbox_id = ?", box.id).first()).toEqual({ n: 0 });
+    // A new identity key can be set: the old one's gone.
+    expect((await call("/api/identity", { cookie: me.cookie })).status).toBe(404);
+    expect((await call("/api/identity", { method: "PUT", body: identity(), cookie: me.cookie })).status).toBe(201);
+    // Not theirs.
+    expect(await sql("SELECT kind FROM records WHERE id = ?", `r3-${other.id}`).first()).toEqual({ kind: "tie" });
+  });
+
+  it("does nothing more for an account with no records", async () => {
+    const me = await v2User({ fresh: true });
+    const { fakeWrap } = await import("../helpers.js");
+    const { loginSecret, newRecoveryCode, readRecoveryCode } = await import("../../public/js/recovery.js");
+    const secret = await loginSecret(/** @type {string} */ (readRecoveryCode(newRecoveryCode())));
+    const res = await call("/api/keys/setup", { method: "POST", cookie: me.cookie, body: { recovery_secret: secret, recovery_wrap: fakeWrap("recovery"), replace: true } });
+    expect(res.status).toBe(204);
+    expect(await sql("SELECT count(*) AS n FROM record_deletions WHERE owner_id = ?", me.id).first()).toEqual({ n: 0 });
+  });
+});
