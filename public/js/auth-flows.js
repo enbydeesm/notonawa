@@ -103,7 +103,7 @@ export function askRecoveryCode({ title, message }) {
   return new Promise((resolve) => {
     /** @type {string | null} */
     let result = null;
-    const input = privateField(h("input", { id: "ask-code", autocapitalize: "characters", "aria-label": "Recovery code" }));
+    const input = privateField(h("input", { id: "ask-code", autocapitalize: "off", "aria-label": "Recovery code" }));
     const form = h("form", { onsubmit: (/** @type {Event} */ e) => { e.preventDefault(); result = input.value; dialog.close(); } },
       input,
       h("div", { className: "dialog-buttons" },

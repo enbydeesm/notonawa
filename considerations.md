@@ -452,7 +452,7 @@ it signs in without unlocking), or the recovery code.
   random 16-byte salt per wrap, info `"notonawa wrap v1 <kind> <user
   id>"`); the additional data is `notonawa|v<version>|<user
   id>|<wrap id>|<kind>`. The secret is a passkey's PRF output, or the
-  recovery code (160 random bits, so HKDF is enough). The PRF salt is fixed
+  recovery code (256 random bits, 160 for older codes, so HKDF is enough). The PRF salt is fixed
   (`SHA-256("notonawa prf v1")`): sign-in has no username, so it can't
   be per user before a passkey is chosen (Copilot's review suggested a
   per-user salt); the user id went into the HKDF info instead.

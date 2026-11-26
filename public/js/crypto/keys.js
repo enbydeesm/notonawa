@@ -13,8 +13,8 @@
 // AES-GCM additional data, so the server can't pass one wrap off as another
 // (another user's, or a recovery wrap as a passkey's).
 //
-// The recovery code has 160 random bits, so HKDF (not a slow hash) is
-// enough. Its login secret (recovery.js) uses another salt and info, so the
+// The recovery code has 256 random bits (160 for codes made before
+// 2026-11), so HKDF (not a slow hash) is enough. Its login secret (recovery.js) uses another salt and info, so the
 // two can't be turned into each other.
 
 export const WRAP_VERSION = 1;

@@ -11,6 +11,7 @@ a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
 ## Next
+- New recovery codes are longer and stronger (256 bits), and capitals matter when you type one. Your current code still works; to get the stronger kind, make a new code in Account.
 - Signing in on a new device with another one is safer: type the number the new device shows, then type the code your other device shows on the new one.
 - Opening a verification link now asks before marking a connection verified.
 - Videos keep their sound in browsers that couldn't encode it before (such as Chrome on Linux), instead of asking to upload them silent.
