@@ -4,7 +4,7 @@
 // videos (video-prep.js), three.js, which draws the poser's figure
 // (pose-scene.js), uqr, which works out a share link's QR code (qr.js;
 // only its encode(), which is pure arithmetic: we draw the squares
-// ourselves), and hpke with @panva/hpke-noble, the post-quantum (X-Wing)
+// ourselves), and hpke-js (@hpke/core, @hpke/hybridkem-x-wing), the post-quantum (X-Wing)
 // public-key encryption for contacts. Their versions are pinned in
 // package.json.
 //
@@ -13,7 +13,7 @@
 // scripts/vendor/three-entry.mjs are bundled, minified, by esbuild (which
 // comes with wrangler). Its types are ours, in scripts/vendor/three.d.ts,
 // covering just those parts. hpke is bundled the same way, from
-// hpke-entry.mjs (with the @noble libraries it uses), typed by hpke.d.ts.
+// hpke-entry.mjs (with the mlkem package it uses), typed by hpke.d.ts.
 //
 // @mediabunny/aac-encoder, FFmpeg's AAC encoder as WebAssembly, encodes a
 // video's sound where the browser can't (Chrome on Linux; video-prep.js
@@ -49,8 +49,8 @@ const FILES = [
   { to: "three.d.ts", make: () => readFileSync(new URL("./vendor/three.d.ts", import.meta.url), "utf8") },
   { from: "uqr/dist/index.mjs", to: "uqr.js" },
   { from: "uqr/dist/index.d.mts", to: "uqr.d.ts" },
-  // hpke's and the @noble libraries' own files carry no licence notice
-  // (noble-curves and noble-post-quantum do), so the bundle starts with one.
+  // hpke-js's and mlkem's own files carry no licence notice (the noble code
+  // copied into them does), so the bundle starts with one.
   { to: "hpke.js", make: () => bundle("hpke-entry.mjs", hpkeNotice()) },
   { to: "hpke.d.ts", make: () => readFileSync(new URL("./vendor/hpke.d.ts", import.meta.url), "utf8") },
   { to: "aac-encoder.js", make: aacPage },
@@ -129,13 +129,12 @@ function aacNotice() {
     + "/*! Includes FFmpeg's AAC encoder (https://ffmpeg.org/), LGPL-2.1-or-later, built as WebAssembly by the package above */";
 }
 
-/** The MIT notices of hpke and the @noble libraries, with their versions. */
+/** The MIT notice of hpke-js and mlkem, with their versions. */
 function hpkeNotice() {
   /** @param {string} name */
   const version = (name) => JSON.parse(readFileSync(new URL(`../node_modules/${name}/package.json`, import.meta.url), "utf8")).version;
-  const noble = ["hashes", "ciphers", "curves", "post-quantum"].map((p) => `@noble/${p} ${version(`@noble/${p}`)}`);
-  return `/*! hpke ${version("hpke")} and @panva/hpke-noble ${version("@panva/hpke-noble")} - MIT License (c) 2025 Filip Skokan */\n`
-    + `/*! ${noble.join(", ")} - MIT License (c) Paul Miller (paulmillr.com) */`;
+  const names = ["@hpke/core", "@hpke/common", "@hpke/hybridkem-x-wing", "mlkem"].map((n) => `${n} ${version(n)}`);
+  return `/*! ${names.join(", ")} - MIT License (c) 2023 Ajitomi Daisuke, https://github.com/dajiaji/hpke-js */`;
 }
 
 /** @param {URL} file */

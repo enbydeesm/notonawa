@@ -3,7 +3,7 @@
 // (safety-number.js). HPKE itself is checked against the draft's vector in
 // hpke.test.js; these pin our formats around it.
 import { describe, it, expect } from "vitest";
-import { CipherSuite, KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_AES_256_GCM } from "../../public/js/vendor/hpke.js";
+import { XWing } from "../../public/js/vendor/hpke.js";
 import {
   newIdentity, sealSeed, openSeed, sealTo, openWith, seedData, PUBLIC_KEY_BYTES, SEED_BYTES, ENC_BYTES,
 } from "../../public/js/crypto/identity.js";
@@ -27,14 +27,14 @@ const b64 = (b) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/
 const text = (/** @type {string} */ s) => new TextEncoder().encode(s);
 const USER = "user-1";
 
-/** The key pair DeriveKeyPair makes from 30 31 … 4f, for fixed vectors. */
+/**
+ * A fixed key pair, for fixed vectors: this seed (first made by the earlier
+ * library's DeriveKeyPair from 30 31 … 4f) and the public key it gives.
+ */
 async function fixedIdentity() {
-  const suite = new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_AES_256_GCM);
-  const pair = await suite.DeriveKeyPair(seq(32, 0x30), true);
-  return {
-    seed: /** @type {Uint8Array<ArrayBuffer>} */ (await suite.SerializePrivateKey(pair.privateKey)),
-    publicKey: /** @type {Uint8Array<ArrayBuffer>} */ (await suite.SerializePublicKey(pair.publicKey)),
-  };
+  const seed = /** @type {Uint8Array<ArrayBuffer>} */ (Uint8Array.from(atob("yC8ewFEpsD1gVNb+jSQlbQHXB3shYC3UGqnnrGb2moI="), (c) => c.charCodeAt(0)));
+  const pair = await new XWing().generateKeyPairDerand(seed);
+  return { seed, publicKey: new Uint8Array(await new XWing().serializePublicKey(pair.publicKey)) };
 }
 
 describe("identity keys", () => {

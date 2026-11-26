@@ -239,7 +239,7 @@ policy, see [PRIVACY.md](PRIVACY.md).
 | `mediabunny` 1.61.3 | Browser (vendored) | Reading and re-encoding videos (`video-prep.js`) |
 | `@mediabunny/aac-encoder` 1.66.2 | Browser (vendored, its own Worker) | FFmpeg's AAC encoder as WebAssembly, for a video's sound where the browser has no AAC encoder (Chrome on Linux; `aac-support.js`) |
 | `three` 0.186.1 | Browser (vendored, only the parts used, bundled with esbuild) | Drawing the poser's 3D figure (`pose-scene.js`) |
-| `hpke` 1.1.8 with `@panva/hpke-noble` 1.1.8 | Browser (vendored, bundled with esbuild) | Post-quantum (X-Wing) public-key encryption for contacts and device linking |
+| hpke-js: `@hpke/core` 1.10.1 with `@hpke/hybridkem-x-wing` 0.7.1 | Browser (vendored, bundled with esbuild) | Post-quantum (X-Wing) public-key encryption for contacts and device linking |
 | `uqr` 0.1.3 | Browser (vendored) | Working out a share link's QR code. We draw the squares ourselves (`qr.js`) |
 
 Browser libraries are installed as dev dependencies and copied into
@@ -259,7 +259,7 @@ Browser libraries are installed as dev dependencies and copied into
 | Tool | Used for |
 |---|---|
 | Wrangler 4 | Running locally, deploying, D1 migrations and queries, and bundling the Worker |
-| esbuild (comes with Wrangler) | Bundling the vendored three.js and hpke |
+| esbuild (comes with Wrangler) | Bundling the vendored three.js and hpke-js |
 | TypeScript 7 | Type checking the JS through JSDoc (`checkJs`, strict). No compiled output |
 | ESLint 10 with `@eslint/js` and `globals` | Linting |
 | Vitest 4 with `@cloudflare/vitest-plugin` | Unit tests in Node, and API and database tests inside the Workers runtime |

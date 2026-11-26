@@ -3433,7 +3433,8 @@ item, item keys, a sealed cache on the device, contacts on post-quantum
 identity keys). The plan, the brief and the architecture's decisions are
 in Claude Docs; this file records each part as it's built.
 
-- **hpke 1.1.8 and @panva/hpke-noble 1.1.8** (both MIT, by Filip Skokan),
+- **hpke 1.1.8 and @panva/hpke-noble 1.1.8** (replaced by hpke-js on
+  2026-11-20, below; both MIT, by Filip Skokan),
   pinned dev dependencies vendored like three.js: `scripts/vendor.mjs`
   bundles only what `scripts/vendor/hpke-entry.mjs` names into
   `public/js/vendor/hpke.js`, typed by our own `scripts/vendor/hpke.d.ts`.
@@ -3490,6 +3491,23 @@ anyone sees.
   opens what it returns, and searches a keyword on the device itself
   (`findTies({ q })`); pages no longer call `seal`, `sealOne` or `open`
   for journal rows. The encrypted version does all three differently
+- **Switched to hpke-js** (2026-11-20, the user's choice): `@hpke/core`
+  1.10.1 and `@hpke/hybridkem-x-wing` 0.7.1 (MIT, Ajitomi Daisuke; they
+  bring `@hpke/common` and `mlkem`, and the `@noble/*` packages left with
+  hpke-noble). Same suite, X-Wing (0x647a), HKDF-SHA256, AES-256-GCM, so no
+  format changed: existing identity keys, pinned contact keys, safety
+  numbers and pending invites carry on. Checked before switching
+  (`hpke.test.js`): a message the earlier library sealed with our exact
+  suite opens (`hpke-v1-fixture.js`), a stored seed gives the same public
+  key, and the draft-ietf-hpke-pq-05 vector's seed and encapsulated secret
+  give its public key and shared secret. Its DeriveKeyPair (key pair from
+  input keying material) is X-Wing's own SHAKE256 rather than the HPKE PQ
+  draft's labeled one, so the vector's ikm step differs; the app never
+  derives keys that way (they're random, and the seed is stored), so it
+  has no effect. Weighed: pure ML-KEM-768 (`@hpke/ml-kem`), declined: it
+  drops the X25519 half and would have changed every identity key. The
+  bundle is 51 KB minified, 14 KB gzipped.
+
   (whole records from the cache), so this is the line it slots in behind.
 - **One file per feature under `v1/`**, today's API calls moved as they
   were, each in its feature's area so `check:changed` runs only the
@@ -3548,8 +3566,8 @@ bundle with them, at unlock. Everything is AES-256-GCM with a random
   part of photos and videos alike in 1 MB pieces bound to
   `notonawa|file|v3|<user>|<file>|<part>|<n>|last|more`, so the server
   can't reorder, swap or cut short a part.
-- **Identity keys** (`crypto/identity.js`): X-Wing through hpke and
-  @panva/hpke-noble; HPKE base mode, info `notonawa msg v1`; a sealed
+- **Identity keys** (`crypto/identity.js`): X-Wing through hpke-js
+  (first hpke and @panva/hpke-noble); HPKE base mode, info `notonawa msg v1`; a sealed
   message is the 1,120-byte encapsulated secret then the ciphertext. The
   32-byte seed is sealed under the data key as `i1.<iv>.<ct>`, bound to
   the user and the SHA-256 of its public key, so the server can't pair the

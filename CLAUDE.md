@@ -1079,7 +1079,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   outlines, from Natural Earth's 1:110m countries (downloaded; not kept).
 - `node scripts/vendor.mjs`: copy `public/js/vendor/` again from
   node_modules after updating a vendored package (mediabunny, three, uqr,
-  hpke, @mediabunny/aac-encoder: its bundle split into the page's side and
+  hpke-js (@hpke/core, @hpke/hybridkem-x-wing), @mediabunny/aac-encoder: its bundle split into the page's side and
   its Worker, the Worker started by `scripts/vendor/aac-worker-start.mjs`),
   or after changing `scripts/vendor/three-entry.mjs` or `three.d.ts`; `--check`
   (in `npm run check`) fails if a copy differs.

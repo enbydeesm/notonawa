@@ -19,11 +19,11 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.0",
     "@eslint/js": "^10.0.1",
+    "@hpke/core": "1.10.1",
+    "@hpke/hybridkem-x-wing": "0.7.1",
     "@mediabunny/aac-encoder": "1.66.2",
-    "@panva/hpke-noble": "1.1.8",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
-    "hpke": "1.1.8",
     "mediabunny": "1.61.3",
     "three": "0.186.1",
     "typescript": "^7.0.2",
