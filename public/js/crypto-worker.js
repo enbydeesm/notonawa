@@ -130,6 +130,8 @@ const OPERATIONS = {
   sealAcceptance: (args) => vault.sealAcceptance(args),
   openAcceptance: (args) => vault.openAcceptance(args),
   sealMessage: (args) => vault.sealMessage(args),
+  sealChallenge: (args) => vault.sealChallenge(args),
+  openChallenge: (args) => vault.openChallenge(args),
   openMessage: (args) => vault.openMessage(args),
 };
 

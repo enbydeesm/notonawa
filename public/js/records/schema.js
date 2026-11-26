@@ -275,6 +275,10 @@ export const FIELDS = {
     // Ties, plans and workshops they sent me, to open (contacts/rules.js).
     inbox: list(shape({ kind: required(oneOf(["tie", "plan", "workshop"])), share_id: required(id), link_key: required(key),
       received_at: required(text(LIMITS.shortText)) }), 50),
+    // Proving their key (contacts/rules.js): whether they have, my challenges' nonces waiting, and when I last sent one.
+    proven: bool,
+    challenges: list(key, 3),
+    challenged_at: timestamp,
   },
 };
 

@@ -121,7 +121,7 @@ export async function profileUpdateDone(_contactId) {}
 /**
  * A connection's verification: format 1's have no keys to check.
  * @param {string} _personId
- * @returns {{ contactId: string, verified: boolean, keyChanged: boolean } | null}
+ * @returns {{ contactId: string, verified: boolean, keyChanged: boolean, proven: boolean } | null}
  */
 export function contactStatus(_personId) {
   return null;

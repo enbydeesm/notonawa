@@ -9,6 +9,7 @@ import {
 } from "../../public/js/crypto/identity.js";
 import {
   sealAcceptance, openAcceptance, newPairKey, sealMessage, openMessage, acceptCounter, messageData, acceptanceData,
+  sealChallenge, openChallenge, challengeData, CHALLENGE_BYTES,
 } from "../../public/js/crypto/pair.js";
 import { safetyNumber, fingerprintHalf, safetyBlocks, ITERATIONS } from "../../public/js/crypto/safety-number.js";
 import { CantOpen } from "../../public/js/crypto/fields.js";
@@ -102,6 +103,38 @@ describe("the acceptance", () => {
     await expect(openAcceptance({ seed: inviter.seed, shareId: newShareId(), linkKey, sealed })).rejects.toThrow(CantOpen);
     await expect(openAcceptance({ seed: (await newIdentity()).seed, shareId, linkKey, sealed })).rejects.toThrow(CantOpen);
     expect(acceptanceData("abc")).toBe("notonawa|accept|v1|abc");
+  });
+});
+
+describe("challenges (proving a claimed key)", () => {
+  it("open only for the key they're sealed to, from them to me, giving back the nonce", async () => {
+    const them = await newIdentity();
+    const { sealed, nonce } = await sealChallenge({ theirKey: them.publicKey, fromUser: "alice", toUser: "bob" });
+    expect(sealed.length).toBe(ENC_BYTES + CHALLENGE_BYTES + 16);
+    expect(await openChallenge({ seed: them.seed, sealed, fromUser: "alice", toUser: "bob" })).toBe(nonce);
+    // Someone else's key can't answer it: the impostor who claimed their key.
+    await expect(openChallenge({ seed: (await newIdentity()).seed, sealed, fromUser: "alice", toUser: "bob" })).rejects.toThrow(CantOpen);
+    // Nor is it taken as from or to anyone else.
+    await expect(openChallenge({ seed: them.seed, sealed, fromUser: "mallory", toUser: "bob" })).rejects.toThrow(CantOpen);
+    await expect(openChallenge({ seed: them.seed, sealed, fromUser: "bob", toUser: "alice" })).rejects.toThrow(CantOpen);
+    expect(challengeData("a", "b")).toBe("notonawa|challenge|v1|a|b");
+  });
+
+  it("are new each time", async () => {
+    const them = await newIdentity();
+    const one = await sealChallenge({ theirKey: them.publicKey, fromUser: "a", toUser: "b" });
+    const two = await sealChallenge({ theirKey: them.publicKey, fromUser: "a", toUser: "b" });
+    expect(one.nonce).not.toBe(two.nonce);
+  });
+
+  it("can't be used to open an acceptance, or anything else sealed to my key", async () => {
+    const me = await newIdentity();
+    const shareId = newShareId();
+    const acceptance = await sealAcceptance({ inviterPublicKey: me.publicKey, shareId, linkKey: newShareKey(), payload: { x: 1 } });
+    await expect(openChallenge({ seed: me.seed, sealed: acceptance, fromUser: "a", toUser: "b" })).rejects.toThrow(CantOpen);
+    // Something of another size, bound as a challenge, isn't one either.
+    const odd = await sealTo(me.publicKey, new Uint8Array(64), challengeData("a", "b"));
+    await expect(openChallenge({ seed: me.seed, sealed: odd, fromUser: "a", toUser: "b" })).rejects.toThrow(CantOpen);
   });
 });
 

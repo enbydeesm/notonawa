@@ -501,6 +501,26 @@ export function openAcceptance(args) {
 }
 
 /**
+ * A challenge to a contact, sealed to their pinned key: they prove they
+ * hold it by sending the nonce back (crypto/pair.js).
+ * @param {{ theirKey: string, theirUser: string }} args
+ * @returns {Promise<{ sealed: string, nonce: string }>}
+ */
+export function sealChallenge(args) {
+  return call("sealChallenge", args);
+}
+
+/**
+ * A contact's challenge to me, opened with my identity key (openIdentity
+ * first): the nonce to send back. Throws CantOpen unless it's from them.
+ * @param {{ sealed: string, fromUser: string }} args
+ * @returns {Promise<string>}
+ */
+export function openChallenge(args) {
+  return call("openChallenge", args);
+}
+
+/**
  * A message to a contact's mailbox, sealed with our pair key.
  * @param {{ pairKey: string, mailboxId: string, counter: number, payload: unknown }} args
  * @returns {Promise<string>}

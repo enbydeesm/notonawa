@@ -3554,6 +3554,22 @@ too far:
 The threat model's open security threats, gone through one by one on
 2026-11-25, with what was chosen:
 
+- **T7, posing as someone else when accepting an invite: proof of
+  possession.** Each side of a contact sends the other a challenge: 32
+  random bytes HPKE-sealed to the identity key it pinned, bound to both
+  account ids (`crypto/pair.js`, `notonawa|challenge|v1|<from>|<to>`, a
+  binding no acceptance uses, so the Worker's `openChallenge` can't open
+  anything else). The bytes come back in a `proof` message, and only then
+  is the contact `proven`. Until it is, it shows "Waiting for … to
+  confirm" instead of a safety number, can't be verified, gets no profile
+  updates or sends, and what it sends is kept but not shown; all of it
+  follows once proven. A changed key is proved again. Existing contacts
+  are challenged at their next check, so for a while after the release
+  they wait too, until the other side's device opens the app. Weighed:
+  showing an "unconfirmed" badge but still sending (declined: an impostor
+  would still get what's sent), and re-keying the pair key through the
+  claimed key without an explicit proof (the same protection, but the
+  inviter couldn't tell a stuck contact from a slow one).
 - **T14, rolling back a device with no cache: accepted.** A device that
   has synced keeps its high-water mark and refuses older versions and
   deleted ids; a fresh one (new, signed out, site data cleared) has

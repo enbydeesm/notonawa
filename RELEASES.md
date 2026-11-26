@@ -11,6 +11,7 @@ a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
 ## Next
+- Connections now confirm each other's accounts before showing a safety number or passing on profile updates and things you send. It happens by itself the next time both devices check in; until then the connection says it's waiting.
 - New recovery codes are longer and stronger (256 bits), and capitals matter when you type one. Your current code still works; to get the stronger kind, make a new code in Account.
 - Signing in on a new device with another one is safer: type the number the new device shows, then type the code your other device shows on the new one.
 - Opening a verification link now asks before marking a connection verified.

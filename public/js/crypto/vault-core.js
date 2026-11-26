@@ -20,7 +20,7 @@ import { toBase64url, fromBase64url } from "./keys.js";
 import { RECORD_KINDS, newItemKey, openItemKey, sealBody, openBody } from "./records.js";
 import { newFileKey, fileKey, sealFile, openPart as openFilePart } from "./files.js";
 import { newIdentity, sealSeed, openSeed } from "./identity.js";
-import { sealAcceptance, openAcceptance, sealMessage, openMessage } from "./pair.js";
+import { sealAcceptance, openAcceptance, sealMessage, openMessage, sealChallenge, openChallenge } from "./pair.js";
 import { keyHash, linkBinding, sealLinkKey, openLinkKey, linkCode } from "./link.js";
 import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
@@ -731,6 +731,37 @@ export class VaultCore {
     } finally {
       key.fill(0);
     }
+  }
+
+  /**
+   * A challenge to a contact: random bytes sealed to their pinned key, from
+   * me to them (crypto/pair.js). Only the key's holder can send them back.
+   * @param {{ theirKey: string, theirUser: string }} args theirKey: base64url
+   * @returns {Promise<{ sealed: string, nonce: string }>} base64url both
+   */
+  async sealChallenge({ theirKey, theirUser }) {
+    const [, userId] = this.#unlocked();
+    const { sealed, nonce } = await sealChallenge({ theirKey: fromBase64url(theirKey), fromUser: userId, toUser: theirUser });
+    return { sealed: toBase64url(sealed), nonce };
+  }
+
+  /**
+   * A contact's challenge to me, opened with my identity key: the nonce to
+   * send back. Throws CantOpen unless it's from them to me.
+   * @param {{ sealed: string, fromUser: string }} args sealed: base64url
+   * @returns {Promise<string>}
+   */
+  async openChallenge({ sealed, fromUser }) {
+    const [, userId] = this.#unlocked();
+    if (!this.#identity) throw new Error("Open your identity key first.");
+    /** @type {Uint8Array} */
+    let bytes;
+    try {
+      bytes = fromBase64url(sealed);
+    } catch {
+      throw new CantOpen();
+    }
+    return openChallenge({ seed: this.#identity, sealed: bytes, fromUser, toUser: userId });
   }
 
   /**

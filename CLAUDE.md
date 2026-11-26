@@ -613,6 +613,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   once synced: now, every 2 minutes in view, and on coming back),
   `deleteConnection` ("removed" sent, errors ignored), `reserve` (a
   counter saved before sending, tried again if another device won),
+  proving a contact's key (`sendChallenges` at each check: 32 random bytes
+  sealed to their pinned key, the Worker's `sealChallenge`; their
+  `challenge` answered with `openChallenge`'s bytes in a `proof`; the
+  contact `proven` once they match, `isProven` in `contacts/rules.js`; a
+  changed key proved again; until then no safety number, verifying,
+  profile updates or sends, and what they send kept but not shown),
   `inviteRevoked`, `connectingShares`; profile updates:
   `sendProfileUpdates`, after saving "Me" (`v2/resources.js`) and at each
   check, under a Web Lock, my profile built with each contact's kept

@@ -97,8 +97,22 @@ export default async function () {
     await openPerson("Jude"); const onCard = [$("#person-pronouns").value, $("#person-city").value, $("#person-update-badge").hidden];
     $("[data-cancel-edit]").click(); await calm(200);
     return [suggested, onCard, (() => { ${CARDS} })()];`), ["Jude", ["she/her", "", true], [["Jude", true, []], ["Me", false, []]]]);
+  check("…but no safety number until Jude's device has proved the key it claimed", await run(`
+    await openPerson("Jude"); await linkedDialog("safety");
+    for (let i = 0; i < 100 && !$("#verify-digits") && !$("#verify-waiting"); i++) await wait(100);
+    const said = [$("#verify-waiting")?.textContent ?? null, !!$("#verify-digits")];
+    $("#verify-close").click(); await calm(200); $("[data-cancel-edit]").click(); await calm(200);
+    return said;`), ["Waiting for Jude's device to confirm this connection: their safety number shows once it has.", false]);
+
+  // Jude's device answers Alex's challenge (and sends its own); Alex's takes the proof (and answers Jude's).
+  await useTab("jude");
+  await go("/people");
+  await run(CHECK_MAIL);
+  await useTab("main");
+  await go("/people");
+  await run(CHECK_MAIL);
   const alexSees = await run(SAFETY("Jude"));
-  check("Alex sees Jude's safety number: 12 blocks of 5 digits and a QR code, not verified yet", [
+  check("Alex sees Jude's safety number once proved: 12 blocks of 5 digits and a QR code, not verified yet", [
     alexSees[0], alexSees[1], /^(\d{5}){12}$/.test(alexSees[2] ?? ""), alexSees[3], alexSees[4]],
   ["Verify Jude", "Not verified yet.", true, true, true]);
 

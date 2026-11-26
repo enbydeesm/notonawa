@@ -226,14 +226,14 @@ export default async function () {
 
   // A connected account's profile update (format 2: format 1's connections
   // send none). Seeded as a contact on Robin with one waiting; contacts
-  // between two accounts for real are the contacts chunk's.
+  // between two accounts for real are the contacts chunk's (proven: its key confirmed, as an update shows only then).
   if (FORMAT === 2) {
     await run(`
       const { records, save } = await import("/js/store/v2/journal.js");
       const robin = records("person").find((p) => p.body.name === "Robin");
       const now = new Date().toISOString().replace(/\\.\\d+Z$/, "Z");
       await save({ writes: [{ kind: "contact", id: crypto.randomUUID(), body: { state: "active", invited: false, answered: true,
-        person_id: robin.id, name: "Robin", pair_key: "p".repeat(43), sent: 0, received: 1, fields: {}, created_at: now, updated_at: now,
+        person_id: robin.id, name: "Robin", pair_key: "p".repeat(43), sent: 0, received: 1, fields: {}, proven: true, created_at: now, updated_at: now,
         pending_profile: { v: 1, name: "Robin B", pronouns: "they/them", about: "Teaches on Sundays" } } }] });`);
     await go("/people");
     check("an update from their account marks the card, and their dialog offers to review it", await run(`

@@ -447,8 +447,27 @@ sequenceDiagram
   S->>D: store
   D-->>S: stored
   S-->>ID: delivered
-  AD->>AD: contact active, both can compute the safety number
-  AD-->>A: connected
+  AD->>AD: contact active, their key and account id pinned
+  ID->>ID: challenge: 32 random bytes HPKE-sealed to the acceptor's claimed key, bound to both accounts
+  ID->>S: challenge message (m1, pair key)
+  S->>D: store
+  D-->>S: stored
+  S-->>ID: delivered
+  AD->>S: GET /api/mailboxes/messages
+  S->>D: my messages
+  D-->>S: accepted, challenge
+  S-->>AD: accepted, challenge
+  AD->>AD: open the challenge with my identity key (only the key's holder can)
+  AD->>S: proof message (the bytes back, m1), and a challenge of its own
+  S->>D: store
+  D-->>S: stored
+  S-->>AD: delivered
+  ID->>S: GET /api/mailboxes/messages
+  S->>D: my messages
+  D-->>S: proof, challenge
+  S-->>ID: proof, challenge
+  ID->>ID: the bytes match: proven, the safety number shown, and their challenge answered the same way
+  AD-->>A: connected (proven once the inviter's proof comes back)
 ```
 
 #### 12. Contact messages and profile updates
@@ -768,11 +787,16 @@ account").
   "verifies" the impostor.
 - **Impact:** the inviter treats the impostor as that person and sends
   them profile updates and shares.
-- **Mitigation:** a proof of possession. The inviter seals a challenge to
-  the claimed key, and the contact counts as proven only when the other
-  side sends it back. This needs a protocol change. For now, one-person
-  invites (the default) end when the recipient opens them.
-- **Status:** Open.
+- **Mitigation:** proof of possession. Each side of a contact sends the
+  other a challenge: 32 random bytes HPKE-sealed to the key it pinned,
+  bound to both account ids (`notonawa|challenge|v1|<from>|<to>`). The
+  contact is "proven" only once the bytes come back in a `proof` message.
+  A changed key needs proving again. Until then, the contact has no safety
+  number and the user cannot verify it. It gets no profile updates or
+  sends, and the device keeps what it sends but does not show it. An impostor holding someone else's key
+  cannot open the challenge, so it never gets further than the invite it
+  already had.
+- **Status:** Fixed (2026-11-25).
 
 **T8. The server swaps an identity key between connecting accounts.**
 - **Actor:** A2.
@@ -1837,9 +1861,8 @@ security threats:
 - **Fixed in the 2026-11-20 audit:** T4, T5, T9, T10, T12, T13, T16 (for
   shares), T17, T21, T30, T41, T44. Each has a test that would have
   caught it (unit, API or walkthrough).
+- **Fixed since:** T7 (proof of possession), 2026-11-25.
 - **Open, worth doing next:**
-  - **T7.** A proof of possession for acceptances. This is a protocol
-    change for both sides (roadmap material).
   - **T40.** A key reset that also clears format 2's data.
   - **T20.** Size limits on shared drawings and poses.
   - **T39.** Limits on how many contacts an open invite can make.

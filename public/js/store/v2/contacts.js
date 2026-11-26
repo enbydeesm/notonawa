@@ -38,10 +38,7 @@ import { stamp } from "../../records/parse.js";
 import { newPairKey } from "../../crypto/pair.js";
 import { toBase64url, fromBase64url } from "../../crypto/keys.js";
 import { acceptanceBody, readAcceptance, messageBody, readMessage, offerBody } from "../../contacts/messages.js";
-import {
-  invitedContact, acceptingContact, contactFromAcceptance, applyMessage, reserveCounter, isNewCounter, isActive, asConnection,
-  updateChoices, needsProfile, verified, waitingShares, inCounterOrder,
-} from "../../contacts/rules.js";
+import { invitedContact, acceptingContact, contactFromAcceptance, applyMessage, reserveCounter, isNewCounter, isActive, asConnection, updateChoices, needsProfile, verified, waitingShares, inCounterOrder, isProven, needsChallenge, withChallenge } from "../../contacts/rules.js";
 import { buildProfile } from "../../profile-share.js";
 import { safetyNumber } from "../../crypto/safety-number.js";
 import { webLock } from "../../cache/sync.js";
@@ -271,7 +268,10 @@ export async function checkMailboxes() {
   return webLock(`notonawa-mail-${userId}`)(async () => {
     /** @type {{ id: string, mailbox_id: string, body: string }[]} */
     const messages = await api("/api/mailboxes/messages");
-    if (!messages.length) return 0;
+    if (!messages.length) {
+      await sendChallenges();
+      return 0;
+    }
     await myIdentity();
     /** @type {string[]} */
     const done = [];
@@ -323,9 +323,62 @@ export async function checkMailboxes() {
       }
     }
     if (done.length) await api("/api/mailboxes/messages/ack", { method: "POST", body: { ids: done } });
+    await sendChallenges();
     if (applied) window.dispatchEvent(new Event(CHANGED));
     return applied;
   });
+}
+
+/** How long a challenge waits for its proof before another is sent (their device may have missed it). */
+const CHALLENGE_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Sends a challenge to each contact that hasn't proved its key yet
+ * (contacts/rules.js), or whose last one went unanswered for a day.
+ * Errors are left for the next check, but a contact whose mailbox has gone
+ * has removed me.
+ */
+async function sendChallenges() {
+  const due = records("contact").filter((c) => c.body && (needsChallenge(c.body) || (c.body.state === "active" && !c.body.proven
+    && Date.parse(c.body.challenged_at ?? "") < Date.now() - CHALLENGE_AGAIN_MS)));
+  for (const c of due) {
+    try {
+      const { sealed, nonce } = await vault.sealChallenge({ theirKey: c.body?.their_key, theirUser: c.body?.their_user });
+      const { body, counter } = await reserve(c.id, (b) => ({ ...withChallenge(b, nonce), challenged_at: stamp() }));
+      const message = await vault.sealMessage({ pairKey: body.pair_key, mailboxId: body.their_mailbox.id, counter,
+        payload: messageBody({ type: "challenge", sealed }) });
+      await send(body.their_mailbox, message);
+    } catch (err) {
+      if (!(err instanceof Gone)) continue;
+      const now = record(c.id)?.body;
+      if (now) await save({ writes: [{ kind: "contact", id: c.id, from: now, body: { ...now, state: "removed", updated_at: stamp() } }] });
+      if (c.body?.my_mailbox) await deleteMailbox(c.body.my_mailbox);
+    }
+  }
+}
+
+/**
+ * Answers a contact's challenge: opened with my identity key, the bytes
+ * sent back, which proves I hold the key they pinned. One that won't open
+ * (not sealed to my key, or not from them) is ignored.
+ * @param {string} id the contact's
+ * @param {string} sealed
+ */
+async function answerChallenge(id, sealed) {
+  const first = /** @type {Record<string, any>} */ (contactOf(id).body);
+  if (!first.their_user || !first.their_mailbox) return;
+  /** @type {string} */
+  let nonce;
+  try {
+    nonce = await vault.openChallenge({ sealed, fromUser: first.their_user });
+  } catch (err) {
+    if (err instanceof vault.CantOpen) return;
+    throw err;
+  }
+  const { body, counter } = await reserve(id);
+  const message = await vault.sealMessage({ pairKey: body.pair_key, mailboxId: body.their_mailbox.id, counter,
+    payload: messageBody({ type: "proof", nonce }) });
+  await send(body.their_mailbox, message);
 }
 
 /**
@@ -396,6 +449,7 @@ async function fromContact(contact, message, opened) {
   }
   await save({ writes });
   if (read.type === "removed" && body.my_mailbox) await deleteMailbox(body.my_mailbox);
+  if (read.type === "challenge") await answerChallenge(contact.id, read.sealed);
   return true;
 }
 
@@ -418,7 +472,8 @@ async function sendUpdates() {
   const aliases = Array.isArray(meBody.aliases) ? meBody.aliases : [];
   let sent = 0;
   for (const c of records("contact")) {
-    if (!c.body?.fields?.name) continue;
+    // Not until they've proved their key: it goes then, as it differs from sent_profile.
+    if (!c.body?.fields?.name || !isProven(c.body)) continue;
     let profile;
     try {
       profile = buildProfile(/** @type {any} */ (meBody), aliases, updateChoices(c.body.fields, aliases));
@@ -472,6 +527,7 @@ export async function sendToConnection(personId, { saveShare, ...item }) {
   const c = records("contact").find((r) => isActive(r.body) && r.body?.person_id === personId);
   if (!c?.body) throw new Error("You're not connected to them any more.");
   if (!c.body.their_mailbox) throw new Error("Their account hasn't answered your connection yet. Try again later.");
+  if (!isProven(c.body)) throw new Error("They haven't confirmed the connection yet. Try again once their device has checked in.");
   const share = await saveShare({ ...item, expires: "30d", uses: "one" });
   try {
     const { body, counter } = await reserve(c.id);
@@ -495,7 +551,7 @@ export async function sendToConnection(personId, { saveShare, ...item }) {
  */
 export function receivedShares() {
   const now = new Date();
-  return records("contact").filter((c) => isActive(c.body)).flatMap((c) => {
+  return records("contact").filter((c) => isProven(c.body)).flatMap((c) => {
     const body = /** @type {Record<string, any>} */ (c.body);
     const from = (body.person_id && record(body.person_id)?.body?.name) || body.name || null;
     return waitingShares(body, now).map((s) => ({ contactId: c.id, from, ...s }));
@@ -522,7 +578,7 @@ export async function receivedShareDone(contactId, shareId) {
  * @returns {{ contactId: string, profile: import("../../profile-share.js").SharedProfile } | null}
  */
 export function pendingProfile(personId) {
-  const c = records("contact").find((r) => isActive(r.body) && r.body?.person_id === personId && r.body.pending_profile);
+  const c = records("contact").find((r) => isProven(r.body) && r.body?.person_id === personId && r.body.pending_profile);
   return c ? { contactId: c.id, profile: /** @type {any} */ (c.body?.pending_profile) } : null;
 }
 
@@ -531,7 +587,7 @@ export function pendingProfile(personId) {
  * @returns {Set<string>}
  */
 export function peopleWithUpdates() {
-  return new Set(records("contact").filter((r) => isActive(r.body) && r.body?.person_id && r.body.pending_profile)
+  return new Set(records("contact").filter((r) => isProven(r.body) && r.body?.person_id && r.body.pending_profile)
     .map((r) => /** @type {string} */ (r.body?.person_id)));
 }
 
@@ -569,14 +625,14 @@ async function numberOf(body) {
 
 /**
  * The contact on this person, as its details show it: whether it's
- * verified, or its key changed since.
+ * verified, or its key changed since, and whether they've proved their key.
  * @param {string} personId
- * @returns {{ contactId: string, verified: boolean, keyChanged: boolean, shared: boolean } | null}
+ * @returns {{ contactId: string, verified: boolean, keyChanged: boolean, shared: boolean, proven: boolean } | null}
  */
 export function contactStatus(personId) {
   const c = records("contact").find((r) => isActive(r.body) && r.body?.person_id === personId);
   // shared: whether I've shared my profile with them (the fields I sent).
-  return c ? { contactId: c.id, verified: !!c.body?.verified, keyChanged: !!c.body?.key_changed, shared: !!c.body?.fields?.name } : null;
+  return c ? { contactId: c.id, verified: !!c.body?.verified, keyChanged: !!c.body?.key_changed, shared: !!c.body?.fields?.name, proven: isProven(c.body) } : null;
 }
 
 /**
@@ -594,7 +650,9 @@ export function peopleWithChangedKeys() {
  * @returns {Promise<string | null>}
  */
 export async function contactSafetyNumber(contactId) {
-  return numberOf(/** @type {Record<string, any>} */ (contactOf(contactId).body));
+  const body = /** @type {Record<string, any>} */ (contactOf(contactId).body);
+  // None until they've proved the key it's made from.
+  return isProven(body) ? numberOf(body) : null;
 }
 
 /**
@@ -616,7 +674,7 @@ export async function markVerified(contactId) {
  */
 export async function findScanned(number) {
   for (const c of records("contact")) {
-    if (!isActive(c.body) || (await numberOf(/** @type {Record<string, any>} */ (c.body))) !== number) continue;
+    if (!isProven(c.body) || (await numberOf(/** @type {Record<string, any>} */ (c.body))) !== number) continue;
     const personId = c.body?.person_id ?? null;
     return { contactId: c.id, personId, name: (personId && record(personId)?.body?.name) || c.body?.name || null };
   }

@@ -347,9 +347,9 @@ or an attacker who gets in).
 | DE42 | **Share rows** (expiry, uses left, whether files are ready) | C10 `shares` | Plain metadata. Label and link key sealed (DE31) | Server | Share life |
 | DE43 | **Format 1 connections** (a row for each side: owner, peer, sealed label) | C10 `connections` | The label sealed (DE31). The pairing is plain | Server sees who is connected to whom | Until removed (the release clean-up deleted format 1's) |
 | DE44 | **Connection offers** (format 1: a token's hash, the inviter, the invite's sealed label) | C10 `connection_offers` | Token hash only. Label sealed | Server | A day |
-| DE45 | **Contacts** (format 2: their key, mailbox, counters, verified mark, kept profile fields) | Contact records (DE37) | Sealed | C2 | Until removed |
+| DE45 | **Contacts** (format 2: their key, mailbox, counters, whether they proved their key and the challenges waiting, verified mark, kept profile fields) | Contact records (DE37) | Sealed | C2 | Until removed |
 | DE46 | **Mailboxes** (id, owner, token hash DE16, expiry) | C10 `mailboxes` | Plain metadata. The token only as a hash | Server | Until deleted. An intro mailbox as long as its invite |
-| DE47 | **Mailbox messages** (acceptances sealed with HPKE to the inviter's DE9. `m1.` messages under pair keys DE10. AAD mailbox and counter) | C10 `mailbox_messages` | Sealed. The sender is not recorded | The recipient's C2 | Until acknowledged. 90 days unfetched. 100 waiting |
+| DE47 | **Mailbox messages** (acceptances sealed with HPKE to the inviter's DE9. `m1.` messages under pair keys DE10: accepted, profile, removed, share, and challenge and proof (a key's holder proving it). AAD mailbox and counter) | C10 `mailbox_messages` | Sealed. The sender is not recorded | The recipient's C2 | Until acknowledged. 90 days unfetched. 100 waiting |
 | DE48 | **Safety numbers** (from both identity keys and account ids) | Computed on devices. QR `/verify#<number>` | Not secret | Anyone with both keys | Not stored |
 | DE49 | **Link requests** (public key, poll hash, sealed data key, approver) | C10 `link_requests` | The data key sealed with HPKE to DE12 | New device | 5 minutes |
 
@@ -1371,7 +1371,27 @@ sequenceDiagram
   S->>D: delete the acknowledged messages
   D-->>S: deleted
   S-->>ID: done
-  Note over ID,AD: Both can now work out the safety number (DE48, UC29)
+  Note over ID,AD: Proving the claimed keys: each side challenges the other
+  ID->>ID: 32 random bytes HPKE-sealed to the acceptor's pinned DE9, bound to both accounts, kept in DE45
+  ID->>S: challenge (m1 under DE10, DE47)
+  S->>D: stored
+  D-->>S: stored
+  S-->>ID: delivered
+  AD->>S: GET /api/mailboxes/messages
+  S->>D: my mailboxes' messages
+  D-->>S: accepted, challenge (DE47)
+  S-->>AD: DE47
+  AD->>AD: open the challenge with my DE9 (only its holder can)
+  AD->>S: proof (the bytes back), and a challenge of its own (DE47)
+  S->>D: stored
+  D-->>S: stored
+  S-->>AD: delivered
+  ID->>S: GET /api/mailboxes/messages
+  S->>D: my mailboxes' messages
+  D-->>S: proof, challenge (DE47)
+  S-->>ID: DE47
+  ID->>ID: the bytes match: the contact proven (DE45), and their challenge answered the same way
+  Note over ID,AD: Once both are proven, both can show the safety number (DE48, UC29), and updates and sends go
 ```
 
 #### UC26. Connecting accounts, format 1

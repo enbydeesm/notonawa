@@ -76,6 +76,11 @@ vi.mock("../../public/js/api.js", () => ({
   },
 }));
 
+/** My identity public key, as /api/identity gives it. */
+const MY_KEY = "P".repeat(1622);
+/** The nonce a challenge to a key holds (43 base64url characters). */
+const nonceFor = (/** @type {string} */ key) => `${key.slice(0, 1)}`.repeat(43);
+
 // Sealing as JSON: what was sealed, bound to what it was bound to.
 const enc = (/** @type {any} */ v) => toBase64url(new TextEncoder().encode(JSON.stringify(v)));
 const dec = (/** @type {string} */ s) => JSON.parse(new TextDecoder().decode(fromBase64url(s)));
@@ -97,6 +102,13 @@ vi.mock("../../public/js/vault.js", () => ({
     try { sealed = dec(m.sealed); } catch { throw new CantOpen(); }
     if (sealed.key !== m.pairKey || sealed.box !== m.mailboxId) throw new CantOpen();
     return { counter: sealed.counter, payload: sealed.payload };
+  },
+  // A challenge sealed to their key as a sealed one's size: who it's to, padded; its nonce from that key.
+  sealChallenge: async (/** @type {any} */ c) => ({ sealed: `${c.theirKey.slice(0, 8)}${c.theirUser}`.padEnd(1558, "c").slice(0, 1558), nonce: nonceFor(c.theirKey) }),
+  // Only the holder of the key it was sealed to can open one: here, my key is MY_KEY.
+  openChallenge: async (/** @type {any} */ c) => {
+    if (!c.sealed.startsWith(MY_KEY.slice(0, 8))) throw new CantOpen();
+    return nonceFor(MY_KEY);
   },
   recordIds: async (/** @type {any} */ r) => ({
     converted: r.converted.map((/** @type {any} */ c) => `contact-${c.oldId}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64)),
@@ -246,11 +258,16 @@ describe("checking my mailboxes", () => {
     expect(await contacts.checkMailboxes()).toBe(1);
     const contact = contactsNow().find((c) => c.body.state === "active");
     expect(contact?.body).toMatchObject({ invited: true, answered: false, label: "Munch", their_key: THEIR_KEY, their_user: "user-them",
-      their_mailbox: THEIR_BOX, pair_key: PAIR, sent: 1, fields: { name: "Alex", pronouns: true } });
+      their_mailbox: THEIR_BOX, pair_key: PAIR, sent: 2, fields: { name: "Alex", pronouns: true } });
     expect(contact?.body).not.toHaveProperty("person_id");
     const answer = dec(server.sent[0].body);
     expect([server.sent[0].id, answer.counter, answer.payload.type, answer.payload.mailbox.id])
       .toEqual([THEIR_BOX.id, 1, "accepted", contact?.body.my_mailbox]);
+    // Then a challenge to the key they claimed: not proven until they answer it.
+    const challenge = dec(server.sent[1].body);
+    expect([challenge.counter, challenge.payload.type]).toEqual([2, "challenge"]);
+    expect(contact?.body).toMatchObject({ challenges: [nonceFor(THEIR_KEY)] });
+    expect(contact?.body.proven).toBeFalsy();
     // The invite's done: its record and intro mailbox gone, the message acknowledged.
     expect(contactsNow().map((c) => c.body.state)).toEqual(["active"]);
     expect([...server.mailboxes.values()].map((m) => m.kind)).toEqual(["contact"]);
@@ -267,7 +284,8 @@ describe("checking my mailboxes", () => {
     expect(await contacts.checkMailboxes()).toBe(1);
     expect(contactsNow().map((c) => c.body.state).sort()).toEqual(["active", "invited"]);
     expect(server.acked).toEqual(["msg-1", "msg-2"]);
-    expect(server.sent.length).toBe(1);
+    // accepted, and a challenge.
+    expect(server.sent.length).toBe(2);
   });
 
   it("keeps a profile shared back for the banner, which offers it until answered", async () => {
@@ -278,8 +296,11 @@ describe("checking my mailboxes", () => {
     expect(await contacts.checkMailboxes()).toBe(1);
     const [connection] = await contacts.listConnections();
     expect([connection.shared, connection.label]).toEqual([profile, "Munch"]);
-    // Put on a new card made from it: answered, and the profile stops waiting.
+    // Put on a new card made from it: answered. Its profile shows on the card once they've proved their key.
     await connections.setConnectionPerson(connection.id, "person-0000000001");
+    expect(connections.pendingProfile("person-0000000001")).toBeNull();
+    fromThem(journal.get(connection.id), 1, { type: "proof", nonce: nonceFor(THEIR_KEY) });
+    expect(await contacts.checkMailboxes()).toBe(1);
     expect(connections.pendingProfile("person-0000000001")).toEqual({ contactId: connection.id, profile });
     await connections.profileUpdateDone(connection.id);
     expect([(await contacts.listConnections())[0].shared, connections.pendingProfile("person-0000000001")]).toEqual([null, null]);
@@ -296,7 +317,7 @@ describe("checking my mailboxes", () => {
   function connected() {
     put("person", "person-0000000001", { name: "Jude", about: "Hi!", about_shared_on: "2026-11-01", notes: "Mine", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", invited: false, answered: true, person_id: "person-0000000001", name: "Jude",
-      their_key: THEIR_KEY, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, created_at: NOW, updated_at: NOW });
+      their_key: THEIR_KEY, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, proven: true, created_at: NOW, updated_at: NOW });
     return journal.get("contact-0000000001");
   }
 
@@ -373,7 +394,7 @@ describe("profile updates", () => {
       aliases: [{ platform: "instagram", alias: "@alex" }], created_at: NOW, updated_at: NOW, ...me });
     server.mailboxes.set("mymailbox0000000000000", { kind: "contact" });
     put("contact", "contact-0000000001", { state: "active", invited: true, answered: true, person_id: "person-0000000001", their_key: THEIR_KEY,
-      their_mailbox: THEIR_BOX, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 1, received: 0, created_at: NOW, updated_at: NOW,
+      their_mailbox: THEIR_BOX, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 1, received: 0, proven: true, created_at: NOW, updated_at: NOW,
       fields: { name: "Alex", pronouns: true, default_role: false, based_in: false, is_educator: false, about: false,
         aliases: [{ platform: "instagram", alias: "@alex" }] }, sent_profile: SENT });
   }
@@ -431,7 +452,7 @@ describe("sharing my profile from their card", () => {
   it("keeps the fields chosen and sends it now, and again when it changes", async () => {
     put("person", "me-00000000000001", { name: "Me", is_self: true, pronouns: "she/her", city: "York", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_mailbox: THEIR_BOX,
-      my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, fields: {}, created_at: NOW, updated_at: NOW });
+      my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, fields: {}, proven: true, created_at: NOW, updated_at: NOW });
     const fields = { name: "Jude", pronouns: true, based_in: true, aliases: [] };
     await connections.shareProfileWith("person-0000000001", { profile: { v: 1, name: "Jude" }, fields });
     const sent = dec(server.sent[0].body);
@@ -446,7 +467,7 @@ describe("sending a tie, plan or workshop to a connection", () => {
   function connected() {
     put("person", "person-0000000001", { name: "Jude", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_mailbox: THEIR_BOX,
-      my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 2, received: 0, created_at: NOW, updated_at: NOW });
+      my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 2, received: 0, proven: true, created_at: NOW, updated_at: NOW });
   }
   /** @type {any[]} */
   const made = [];
@@ -497,7 +518,7 @@ describe("verifying a contact", () => {
   function connected() {
     put("person", "person-0000000001", { name: "Jude", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_user: "user-them",
-      their_mailbox: THEIR_BOX, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, created_at: NOW, updated_at: NOW });
+      their_mailbox: THEIR_BOX, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, proven: true, created_at: NOW, updated_at: NOW });
     return journal.get("contact-0000000001");
   }
 
@@ -513,7 +534,7 @@ describe("verifying a contact", () => {
 
   it("is found by scanning their number, never by someone else's, and marked verified only when asked to", async () => {
     const contact = connected();
-    expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false, shared: false });
+    expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false, shared: false, proven: true });
     expect(await connections.findScanned("1".repeat(60))).toBeNull();
     const number = await contacts.contactSafetyNumber(contact.id);
     expect(await connections.findScanned(number)).toEqual({ contactId: contact.id, personId: "person-0000000001", name: "Jude" });
@@ -528,14 +549,90 @@ describe("verifying a contact", () => {
     const newKey = "N".repeat(1622);
     fromThem(journal.get(contact.id), 1, { type: "profile", public_key: newKey, profile: { v: 1, name: "Jude" } });
     expect(await contacts.checkMailboxes()).toBe(1);
-    expect(connections.contactStatus("person-0000000001")).toMatchObject({ verified: false, keyChanged: true });
+    expect(connections.contactStatus("person-0000000001")).toMatchObject({ verified: false, keyChanged: true, proven: false });
     expect([...connections.peopleWithChangedKeys()]).toEqual(["person-0000000001"]);
+    // No number until they've proved the new key: the check sent them a challenge to it.
+    expect(await contacts.contactSafetyNumber(contact.id)).toBeNull();
+    expect(dec(server.sent.at(-1).body).payload.type).toBe("challenge");
+    fromThem(journal.get(contact.id), 2, { type: "proof", nonce: nonceFor(newKey) });
+    expect(await contacts.checkMailboxes()).toBe(1);
     // The number is the new key's.
     const number = await contacts.contactSafetyNumber(contact.id);
     expect(number).toBe(await safetyNumber({ publicKey: fromBase64url("P".repeat(1622)), id: "user-me" },
       { publicKey: fromBase64url(newKey), id: "user-them" }));
     await connections.markVerified((await connections.findScanned(number))?.contactId ?? "");
     expect([connections.contactStatus("person-0000000001")?.keyChanged, connections.peopleWithChangedKeys().size]).toEqual([false, 0]);
+  });
+});
+
+describe("proving a contact's key", () => {
+  /** A contact connected, their account and mailbox known, not proven. */
+  function unproven() {
+    put("person", "person-0000000001", { name: "Jude", created_at: NOW, updated_at: NOW });
+    put("person", "me-00000000000001", { name: "Me", is_self: true, pronouns: "she/her", created_at: NOW, updated_at: NOW });
+    put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_user: "user-them",
+      their_mailbox: THEIR_BOX, my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0,
+      fields: { name: "Alex", pronouns: true }, sent_profile: { v: 1, name: "Alex" }, created_at: NOW, updated_at: NOW });
+    return journal.get("contact-0000000001");
+  }
+
+  it("sends one challenge to their key, even with no mail, and not again while it waits", async () => {
+    unproven();
+    expect(await contacts.checkMailboxes()).toBe(0);
+    expect(server.sent.map((m) => dec(m.body).payload.type)).toEqual(["challenge"]);
+    expect(server.sent[0].credentials).toBe("omit");
+    await contacts.checkMailboxes();
+    expect(server.sent.length).toBe(1);
+  });
+
+  it("is proven by their proof of my challenge, and not by a proof of something else", async () => {
+    const contact = unproven();
+    await contacts.checkMailboxes();
+    fromThem(contact, 1, { type: "proof", nonce: "Z".repeat(43) });
+    await contacts.checkMailboxes();
+    expect(journal.get(contact.id).body.proven).toBeFalsy();
+    fromThem(journal.get(contact.id), 2, { type: "proof", nonce: nonceFor(THEIR_KEY) }, "m2");
+    await contacts.checkMailboxes();
+    expect(journal.get(contact.id).body).toMatchObject({ proven: true, challenges: [] });
+  });
+
+  it("answers their challenge with what it held, when it was sealed to my key", async () => {
+    const contact = unproven();
+    put("contact", contact.id, { ...contact.body, proven: true });
+    fromThem(journal.get(contact.id), 1, { type: "challenge", sealed: "P".repeat(8).padEnd(1558, "c") });
+    expect(await contacts.checkMailboxes()).toBe(1);
+    const proof = dec(server.sent[0].body);
+    expect([proof.counter, proof.payload]).toEqual([1, { v: 1, type: "proof", nonce: nonceFor(MY_KEY) }]);
+  });
+
+  it("ignores a challenge sealed to someone else's key: there's nothing to prove with", async () => {
+    const contact = unproven();
+    put("contact", contact.id, { ...contact.body, proven: true });
+    fromThem(journal.get(contact.id), 1, { type: "challenge", sealed: "X".repeat(1558) });
+    expect(await contacts.checkMailboxes()).toBe(1);
+    expect(server.sent).toEqual([]);
+  });
+
+  it("holds back what needs a proven key: no safety number, verifying, updates or sends, and nothing of theirs shown", async () => {
+    const contact = unproven();
+    expect(await contacts.contactSafetyNumber(contact.id)).toBeNull();
+    expect(connections.contactStatus("person-0000000001")).toMatchObject({ proven: false });
+    put("person", "me-00000000000001", { ...journal.get("me-00000000000001").body, name: "Alexa" });
+    expect(await contacts.sendProfileUpdates()).toBe(0);
+    await expect(connections.sendToConnection("person-0000000001", { kind: "tie", data: {}, label: "", saveShare: async () => ({ id: "s", key: "k" }) }))
+      .rejects.toThrow(/haven't confirmed/);
+    fromThem(contact, 1, { type: "profile", public_key: THEIR_KEY, profile: { v: 1, name: "Jude" } });
+    fromThem(contact, 2, { type: "share", kind: "tie", share_id: "share-0000000000000042", link_key: "L".repeat(43) });
+    await contacts.checkMailboxes();
+    expect([connections.pendingProfile("person-0000000001"), connections.receivedShares(), connections.peopleWithUpdates().size])
+      .toEqual([null, [], 0]);
+    // Once proven, all of it: their update and share show, and mine goes.
+    fromThem(journal.get(contact.id), 3, { type: "proof", nonce: nonceFor(THEIR_KEY) });
+    await contacts.checkMailboxes();
+    expect(connections.pendingProfile("person-0000000001")?.profile).toEqual({ v: 1, name: "Jude" });
+    expect(connections.receivedShares().length).toBe(1);
+    server.sent.length = 0;
+    expect(await contacts.sendProfileUpdates()).toBe(1);
   });
 });
 

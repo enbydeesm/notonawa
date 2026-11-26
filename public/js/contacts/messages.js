@@ -8,8 +8,11 @@
 // - Then, sealed with the pair key, each into the other's mailbox:
 //   "accepted" (the inviter's mailbox for them, key and account id),
 //   "profile" (my shared profile, changed; shown as "Updated info
-//   available", never applied by itself) and "removed" (silent: the
-//   contact ends, and their About goes from my card of them if they asked).
+//   available", never applied by itself), "removed" (silent: the
+//   contact ends, and their About goes from my card of them if they asked),
+//   "share" (something sent to me), and "challenge" and "proof": random
+//   bytes sealed to their pinned key, and the bytes sent back, which proves
+//   they hold the key they claimed (crypto/pair.js).
 
 import { readProfile } from "../profile-share.js";
 
@@ -20,6 +23,9 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const USER = /^[A-Za-z0-9-]{1,64}$/;
 // An X-Wing public key, 1,216 bytes in base64url.
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{1622}$/;
+// A challenge: X-Wing's 1,120-byte encapsulated secret, 32 bytes and the
+// 16-byte tag (1,168 bytes) in base64url.
+const CHALLENGE = /^[A-Za-z0-9_-]{1558}$/;
 
 /**
  * @typedef {{ id: string, token: string }} MailboxAddress
@@ -28,6 +34,8 @@ const PUBLIC_KEY = /^[A-Za-z0-9_-]{1622}$/;
  * @typedef {{ type: "accepted", public_key: string, user_id: string, mailbox: MailboxAddress }
  *   | { type: "profile", public_key: string, profile: import("../profile-share.js").SharedProfile }
  *   | { type: "removed", clear_about: boolean }
+ *   | { type: "challenge", sealed: string }
+ *   | { type: "proof", nonce: string }
  *   | { type: "share", kind: SentKind, share_id: string, link_key: string }} ContactMessage
  *   share: a tie, plan or workshop sent to them: the share's id and its link's key (the share holds the
  *   copy and its photos, as a link's does; this is the link, sent through our connection)
@@ -104,6 +112,8 @@ export function readMessage(value) {
     return publicKey && profile ? { type: "profile", public_key: publicKey, profile } : null;
   }
   if (m.type === "removed") return { type: "removed", clear_about: m.clear_about === true };
+  if (m.type === "challenge") return typeof m.sealed === "string" && CHALLENGE.test(m.sealed) ? { type: "challenge", sealed: m.sealed } : null;
+  if (m.type === "proof") return typeof m.nonce === "string" && TOKEN.test(m.nonce) ? { type: "proof", nonce: m.nonce } : null;
   if (m.type === "share") {
     const ok = SENT_KINDS.includes(m.kind) && typeof m.share_id === "string" && ID.test(m.share_id)
       && typeof m.link_key === "string" && TOKEN.test(m.link_key);
