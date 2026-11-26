@@ -72,6 +72,17 @@ async function connected() {
 }
 
 describe("an invite offering to connect", () => {
+  it("is for one person only: a code for many would let anyone holding it connect", async () => {
+    const a = await account();
+    for (const max_uses of [null, 2]) {
+      const res = await call("/api/shares", { method: "POST", cookie: a.cookie, body: {
+        id: newShareId(), kind: "profile", label: null, link_key: sealed("key"), expires: "1d", max_uses,
+        snapshot: toBase64url(crypto.getRandomValues(new Uint8Array(64))), connect: true,
+      } });
+      expect([res.status, res.body.error]).toEqual([400, "An invite that connects accounts is for one person only."]);
+    }
+  });
+
   it("is only a profile invite", async () => {
     const a = await account();
     const res = await call("/api/shares", { method: "POST", cookie: a.cookie, body: {

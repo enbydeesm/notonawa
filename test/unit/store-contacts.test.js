@@ -187,7 +187,7 @@ describe("an invite that offers to connect", () => {
   });
 
   it("leaves no mailbox behind if the share can't be made", async () => {
-    await expect(contacts.connectingInvite({ kind: "profile", data: {}, label: "", expires: "1d", uses: "any", fields: {},
+    await expect(contacts.connectingInvite({ kind: "profile", data: {}, label: "", expires: "1d", uses: "one", fields: {},
       saveShare: async () => { throw new Error("Too many shares"); } })).rejects.toThrow("Too many shares");
     expect([server.mailboxes.size, contactsNow().length]).toEqual([0, 0]);
   });
@@ -208,8 +208,13 @@ describe("an invite that offers to connect", () => {
     expect(connections.offerIn({ offer: null, data: { v: 1, name: "Alex", connect: { ...offer, mailbox: { id: "short" } } } })).toBeNull();
   });
 
+  it("is for one person only: an invite anyone can use can't connect (they could all connect to me)", async () => {
+    await expect(makeInvite({ uses: "any" })).rejects.toThrow("for one person only");
+    expect([server.mailboxes.size, contactsNow().length]).toEqual([0, 0]);
+  });
+
   it("revoked: its intro mailbox and record go", async () => {
-    const { saved } = await makeInvite({ uses: "any" });
+    const { saved } = await makeInvite();
     await contacts.inviteRevoked(saved.id);
     expect([server.mailboxes.size, contactsNow().length]).toEqual([0, 0]);
   });
@@ -277,15 +282,23 @@ describe("checking my mailboxes", () => {
       created_at: expect.any(String) }]);
   });
 
-  it("keeps an invite for anyone open, and makes one contact of an acceptance two devices both see", async () => {
-    const { invite } = await makeInvite({ uses: "any" });
+  it("makes one contact of an acceptance two devices both see", async () => {
+    const { invite } = await makeInvite();
     theirAcceptance(invite, { id: "msg-1" });
     theirAcceptance(invite, { id: "msg-2" });
     expect(await contacts.checkMailboxes()).toBe(1);
-    expect(contactsNow().map((c) => c.body.state).sort()).toEqual(["active", "invited"]);
+    expect(contactsNow().map((c) => c.body.state)).toEqual(["active"]);
     expect(server.acked).toEqual(["msg-1", "msg-2"]);
     // accepted, and a challenge.
     expect(server.sent.length).toBe(2);
+  });
+
+  it("stops an invite for anyone, made before, connecting: its acceptance makes no contact, and the invite goes", async () => {
+    const { invite } = await makeInvite();
+    put("contact", invite.id, { ...invite.body, once: false });
+    theirAcceptance(journal.get(invite.id));
+    expect(await contacts.checkMailboxes()).toBe(0);
+    expect([contactsNow().length, server.mailboxes.size, server.sent.length, server.acked]).toEqual([0, 0, 0, ["msg-1"]]);
   });
 
   it("keeps a profile shared back for the banner, which offers it until answered", async () => {

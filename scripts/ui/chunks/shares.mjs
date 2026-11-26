@@ -65,7 +65,7 @@ export default async function () {
     ["Educator: No", true], ["About me: Your shareable notes about yourself. Your private notes are never shared.", true]],
   "7d", "one", true, false, [], true, true], [false, true]]);
 
-  check("Connect our accounts is unticked; ticked, it says what it means, and warns more about a code for anyone, for good", await run(`
+  check("Connect our accounts is unticked; ticked, it says what it means and is for one person only", await run(`
     await openPerson("Me"); $("#person-share").click(); await calm(300);
     const box = $("#share-profile-connect");
     const before = [box.checked, $("#share-profile-connect-note").hidden,
@@ -75,10 +75,13 @@ export default async function () {
     set("#share-profile-connect", true);
     const note = $("#share-profile-connect-note");
     const after = [note.hidden, note.textContent === "Profile connections are private. nōtonawa's server keeps no record that the two accounts are connected."];
-    set("#share-profile-expires", "never"); set("#share-profile-uses", "any");
-    const warned = $("#share-profile-warning").textContent.includes("connect to your account");
+    // One person only, whatever was chosen, until it's unticked again.
+    set("#share-profile-expires", "never");
+    const locked = [$("#share-profile-uses").value, $("#share-profile-uses").disabled, $("#share-profile-warning").hidden];
+    set("#share-profile-connect", false);
+    const unlocked = $("#share-profile-uses").disabled;
     $("#share-profile-cancel").click(); await calm(200); $("[data-cancel-edit]").click(); await calm(200);
-    return [before, after, warned];`), [[false, true, true, true], [false, true], true]);
+    return [before, after, locked, unlocked];`), [[false, true, true, true], [false, true], ["one", true, true], false]);
 
   check("the invite tag is required; it and the profile name each have a ? that shows more, and hides it again; connecting says it in one line", await run(`
     await openPerson("Me"); $("#person-share").click(); await calm(300);

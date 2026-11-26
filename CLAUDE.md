@@ -468,7 +468,8 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `media.js`'s format: `sealObject` takes a binding), and the link's
   `#<id>.<key>`),
   `share-options.js` (pure: a share's expiry and use choices, the warning
-  for one anyone can use for good (and connect to me with), Shared by me's
+  for one anyone can use for good (an invite that connects is always for
+  one person: Share my profile locks Who can use it), Shared by me's
   words, the link), `connection-text.js` (pure: the connecting
   disclosures, a connection's words in Shared by me, the inviter's banner),
   `connections.js` (loading mine, their names opened: an inviter's is

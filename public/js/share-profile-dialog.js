@@ -34,7 +34,10 @@ export function openShareProfile(me) {
       "Provides context for you in Your data (Shared by me and Connections). e.g. the person's name and where you met them.");
     const warning = h("p", { className: "warning-note", id: "share-profile-warning", hidden: true });
     const showWarning = () => {
-      const text = shareWarning(expires.value, uses.value, connect.checked);
+      // Connecting accounts is for one person only: anyone else holding the code could otherwise connect too.
+      if (connect.checked) uses.value = "one";
+      uses.disabled = connect.checked;
+      const text = shareWarning(expires.value, uses.value);
       warning.hidden = !text;
       warning.textContent = text ?? "";
       disclosure.hidden = !connect.checked;
@@ -85,7 +88,7 @@ export function openShareProfile(me) {
           fields, saveShare,
         });
         dialog.close();
-        await showShareCode({ id, key, title: "Your invite", note: shareWarning(expires.value, uses.value, connect.checked) ?? undefined });
+        await showShareCode({ id, key, title: "Your invite", note: shareWarning(expires.value, uses.value) ?? undefined });
       } catch (err) {
         showMessage(message, "Couldn't make the invite: " + errorMessage(err), true);
         submit.disabled = false;

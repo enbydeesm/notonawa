@@ -1276,9 +1276,15 @@ field).
 - **Threat:** anyone holding an unlimited invite creates contacts and
   mailboxes on the inviter's side.
 - **Impact:** a cluttered People list, and up to 1,000 mailboxes.
-- **Mitigation:** the 1,000-mailbox cap, and a warning when the user makes
-  an invite that anyone can use for good.
-- **Status:** Open (low).
+- **Mitigation:** only a one-person invite can offer to connect. When
+  the user ticks Connect, Share my profile sets "Who can use it" to one person.
+  The store refuses any other (`connectingInvite`). The format 1 server
+  refuses `connect` without `max_uses` 1. An invite for anyone made before
+  stops connecting: the inviter's device ignores its acceptances and
+  deletes its intro mailbox. A one-person invite ends once accepted, so it
+  makes one contact at most. This narrows T7 too: a forwarded invite works
+  only for whoever opens it first.
+- **Status:** Fixed (2026-11-25).
 
 **T40. A key reset strands format 2 data.**
 - **Actor:** the user, after losing every secret.
@@ -1861,11 +1867,11 @@ security threats:
 - **Fixed in the 2026-11-20 audit:** T4, T5, T9, T10, T12, T13, T16 (for
   shares), T17, T21, T30, T41, T44. Each has a test that would have
   caught it (unit, API or walkthrough).
-- **Fixed since:** T7 (proof of possession), 2026-11-25.
+- **Fixed since:** T7 (proof of possession) and T39 (only one-person
+  invites connect), 2026-11-25.
 - **Open, worth doing next:**
   - **T40.** A key reset that also clears format 2's data.
   - **T20.** Size limits on shared drawings and poses.
-  - **T39.** Limits on how many contacts an open invite can make.
 - **Accepted:**
   - T11, T14, T15, T18, T19, T22–T25, T29, T31–T35, T38 and T46, for the
     reasons given.

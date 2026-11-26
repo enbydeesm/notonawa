@@ -104,12 +104,14 @@ const deleteMailbox = (id) => api(`/api/mailboxes/${encodeURIComponent(id)}`, { 
  * @returns {Promise<{ id: string, key: string }>}
  */
 export async function connectingInvite({ fields, saveShare, ...share }) {
+  // Only one person may connect through an invite: anyone holding a code for many could otherwise make contacts of mine.
+  if (share.uses !== "one") throw new Error("An invite that connects accounts is for one person only.");
   const { public_key: publicKey } = await myIdentity();
   const intro = newAddress();
   await api("/api/mailboxes", { method: "POST", body: { ...intro, kind: "intro", expires: share.expires } });
   try {
     const saved = await saveShare({ ...share, data: { ...share.data, connect: offerBody({ public_key: publicKey, mailbox: intro }) } });
-    const body = invitedContact({ shareId: saved.id, linkKey: saved.key, label: share.label, once: share.uses !== "any",
+    const body = invitedContact({ shareId: saved.id, linkKey: saved.key, label: share.label, once: true,
       introMailbox: intro.id, fields, sentProfile: /** @type {any} */ (share.data), now: stamp() });
     await save({ writes: [{ kind: "contact", id: newId(), body }] });
     return saved;
@@ -389,6 +391,12 @@ async function answerChallenge(id, sealed) {
  */
 async function fromIntro(invite, message) {
   const inviteBody = /** @type {Record<string, any>} */ (invite.body);
+  // An invite for anyone, made before only one-person invites could connect: it stops connecting.
+  if (!inviteBody.once) {
+    await deleteMailbox(inviteBody.intro_mailbox);
+    await save({ deletes: [{ kind: "contact", id: invite.id }] });
+    return false;
+  }
   const acceptance = readAcceptance(await vault.openAcceptance({
     shareId: inviteBody.share_id, linkKey: inviteBody.link_key, sealed: fromBase64url(message.body).slice().buffer,
   }));

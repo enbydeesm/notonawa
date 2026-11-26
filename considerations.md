@@ -3570,6 +3570,15 @@ The threat model's open security threats, gone through one by one on
   would still get what's sent), and re-keying the pair key through the
   claimed key without an explicit proof (the same protection, but the
   inviter couldn't tell a stuck contact from a slow one).
+- **T39, spam from an open invite: only one-person invites connect.** An
+  invite anyone can use could make a contact (and a mailbox) for everyone
+  who holds it. Share my profile now sets Who can use it to one person
+  when Connect is ticked, `connectingInvite` refuses any other, and the
+  format 1 server refuses `connect` without `max_uses` 1. Invites for
+  anyone made before keep sharing the profile, but their acceptances are
+  ignored and their intro mailbox deleted. Weighed: capping each invite at
+  20 contacts with a Decline on the inviter's banner (declined: it keeps
+  the impostor route of T7 open for anyone holding the code).
 - **T14, rolling back a device with no cache: accepted.** A device that
   has synced keeps its high-water mark and refuses older versions and
   deleted ids; a fresh one (new, signed out, site data cleared) has

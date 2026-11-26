@@ -85,6 +85,8 @@ export function parseNewShare(body) {
   }
   const connect = toFlag(body.connect);
   if (connect && body.kind !== "profile") throw new BadInput("Only a profile invite can offer to connect accounts.");
+  // Anyone else holding a code for many could connect too (threat-model.md, T39).
+  if (connect && maxUses !== 1) throw new BadInput("An invite that connects accounts is for one person only.");
   const files = body.files ?? 0;
   if (!(Number.isInteger(files) && files >= 0 && files <= MAX_SHARE_FILES)) {
     throw new BadInput(`A share can have at most ${MAX_SHARE_FILES} photos and videos.`);
