@@ -260,7 +260,8 @@ export function importItems(body, mine, newId, now) {
         name: locations[i].name, notes: cleanText(l.notes), maps_url: urlOrNull(l.maps_url),
         city: cleanText(l.city), state_province: cleanText(l.state_province), country: cleanText(l.country),
         latitude: numberOrNull(l.latitude, -90, 90), longitude: numberOrNull(l.longitude, -180, 180),
-        is_default: locations[i].file_id === defaultFile, ...times(l, now),
+        is_default: locations[i].file_id === defaultFile,
+        aliases: (() => { const a = readAliases(cleanText(l.aliases)); return a.length ? a : null; })(), ...times(l, now),
       }) });
     });
   });

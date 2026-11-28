@@ -940,9 +940,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   icons on the dialog's heading row, as on both; `extraActions`:
   Share my profile on "Me", after them; `changeState`: what else counts as
   a change; `itemClass`: the rows' class. Plans have their own list in
-  `views/plans.js` and their own form, `plan-form.js`), `aliases.js` (pure: a person's social and scene
-  names, sealed as one JSON field; `personMatch`, what a people search
-  finds and shows), `list-tools.js` and `list-order.js`
+  `views/plans.js` and their own form, `plan-form.js`), `aliases.js` (pure: a person's or location's social and scene
+  names, sealed as one JSON field; the platforms (`PLATFORMS`, and
+  `LOCATION_PLATFORMS` with Shibari Study and Shibari Atlas); `aliasLink`,
+  a saved one's profile or website link; `personMatch`, what a people search
+  finds and shows), `alias-rows.js` (the People and Locations forms' rows of
+  platform and name, with Open link on saved ones), `list-tools.js` and `list-order.js`
   (People and Locations: the search box and sort buttons, and the pure
   filtering and sorting; `placeText`, a location's "City, State,
   Country"), `csv.js`, `import-csv.js` and

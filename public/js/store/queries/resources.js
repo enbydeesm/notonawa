@@ -55,6 +55,8 @@ export function locationRow({ id, body }) {
     latitude: b.latitude ?? null,
     longitude: b.longitude ?? null,
     is_default: bit(b.is_default),
+    // JSON text, as for people.
+    aliases: Array.isArray(b.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
     archived_at: b.archived_at ?? null,
     created_at: b.created_at ?? null,
     updated_at: b.updated_at ?? null,

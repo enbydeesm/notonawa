@@ -15,6 +15,9 @@ new version, notes or not. After editing, run `node scripts/releases.mjs`.
 - The + at the top right of the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord.
 - Photo albums and event links now have hyperlinks next to labels in saved forms.
 - Various UI tweaks
+- Social & Scene Names has Discord and Website, and a saved FetLife, Instagram, X, Bluesky or website shows an Open link button.
+- Locations have Social & Scene Names too, with Shibari Study and Shibari Atlas.
+- A ? by the name on your own profile explains it's the name sharing your profile suggests.
 
 ## 2026.11.27.0312
 - Join the nōtonawa Discord from the menu, under Tutorial.

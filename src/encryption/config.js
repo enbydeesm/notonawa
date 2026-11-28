@@ -8,7 +8,7 @@ export const ENCRYPTED_COLUMNS = {
   tie_participants: ["notes"],
   people: ["notes", "based_in", "aliases", "about"],
   profile_notes: ["description"],
-  locations: ["notes"],
+  locations: ["notes", "aliases"],
   plans: ["description", "notes", "album_url"],
   workshops: ["description", "notes", "album_url", "cost", "event_url"],
   drawings: ["caption"],

@@ -1186,6 +1186,9 @@ button.primary.save-changes[aria-disabled="true"] { background: transparent; col
    profile, greyed out as it can't be changed. Locations' "Default" too. */
 .name-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0 4px; }
 .name-row label { margin: 0; }
+/* A label with its ? beside it (people.js), on the left of a name row. */
+.label-tip { display: inline-flex; align-items: center; gap: 8px; }
+.label-tip .info-button[hidden] { display: none; }
 /* The People dialog's "This is me", or a connection's link, under the
    heading row at the right. */
 /* Safety Number at the left, Account linked at the right (alone, still at the right); the warning under both. */
@@ -1204,9 +1207,15 @@ button.update-flag { border: 0; cursor: pointer; background: var(--accent); colo
 .self-badge { flex: none; margin: 0 auto 0 8px; }
 .self-badge[hidden] { display: none; }
 .dialog-header h2:has(~ .self-badge:not([hidden])) { flex: 0 1 auto; }
-.alias-row input { flex: 1.4; min-width: 0; }
-/* Smaller, so "Scene name" fits once chosen. */
-.alias-row .alias-platform { font-size: 0.85rem; }
+/* The platform as narrow as "Shibari Study" (the longest), in a smaller
+   font; the name or link takes the rest. */
+.alias-row .alias-platform { flex: 0 0 auto; width: 7.6rem; padding-inline: 8px 4px; font-size: 0.85rem; }
+.alias-row .alias-field { position: relative; flex: 1; min-width: 0; }
+/* Open link inside the name box's right end (alias-rows.js), so the row
+   keeps its two boxes and its × on the corner. */
+.alias-field.has-link input { padding-right: 40px; }
+.alias-row .alias-open { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 34px; height: 34px; }
+.open-link-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* A person's or location's card: the name (which opens its dialog), then
    a person's pronouns, usual role as an outlined tag, and an educator's cap

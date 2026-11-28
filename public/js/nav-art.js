@@ -1,6 +1,6 @@
 // The nav's drawn icons (Plans, Education, People, Locations, Calendar,
-// Analytics, the menu button, and the menu's Bug and feedback and Privacy
-// Policy): Inkscape drawings flattened into a
+// Analytics, the menu button, and the menu's Bug and feedback, Privacy
+// Policy and Discord): Inkscape drawings flattened into a
 // 24 × 24 box, each a list of paths in currentColor, filled, stroked or
 // both. nav.js draws them, and the Analytics map's pins are the Locations
 // carabiner (world-map.js). The poser's button has the pose icon
@@ -59,6 +59,12 @@ export const NAV_ART = {
     {"d": "M 15.95,15.1 L 21.99,15.1 A 1.01,1.01 0 0,1 23,16.11 L 23,20.14 A 1.01,1.01 0 0,1 21.99,21.14 L 15.95,21.14 A 1.01,1.01 0 0,1 14.94,20.14 L 14.94,16.11 A 1.01,1.01 0 0,1 15.95,15.1 Z", "fill": "currentColor", "stroke": "none"},
     {"d": "M 13.51,7.67 A 3.85,3.85 0 0,1 9.66,11.52 A 3.85,3.85 0 0,1 5.81,7.67 A 3.85,3.85 0 0,1 9.66,3.82 A 3.85,3.85 0 0,1 13.51,7.67 Z", "fill": "none", "stroke": "currentColor", "stroke-width": 1.92},
     {"d": "m 9.66,11.52 c -2.14,0 -4.29,0.71 -5.93,2.17 c -1.64,1.46 -2.73,3.69 -2.73,6.49 a 0.96,0.96 0 0,0 0.97,0.97 a 0.96,0.96 0 0,0 0.96,-0.97 c 0,-2.33 0.84,-3.95 2.08,-5.05 c 1.25,-1.11 2.94,-1.68 4.65,-1.68 c 1.71,0 3.41,0.58 4.65,1.68 c 0.05,0.04 0.1,0.09 0.15,0.14 L 14.46,12.84 c -1.44,-0.89 -3.12,-1.33 -4.8,-1.33 z", "fill": "currentColor", "stroke": "none"},
+  ],
+  // Join the nōtonawa Discord (the menu): Discord's symbol (their brand
+  // guidelines' Discord-Symbol-Black.svg), drawn as an outline to match the
+  // other icons, 20 wide.
+  discord: [
+    {"d": "m 14.59,5.03 c -0.11,0.24 -0.34,0.65 -0.49,0.99 c -1.39,-0.21 -2.81,-0.21 -4.21,0 c -0.14,-0.34 -0.31,-0.67 -0.49,-0.99 c -1.31,0.22 -2.59,0.62 -3.8,1.17 c -2.4,3.56 -3.05,7.02 -2.73,10.44 c 1.41,1.04 2.98,1.83 4.66,2.34 c 0.38,-0.51 0.71,-1.05 1,-1.61 c -0.54,-0.2 -1.07,-0.46 -1.57,-0.75 c 0.13,-0.1 0.26,-0.19 0.39,-0.29 c 2.95,1.39 6.36,1.39 9.31,0 c 0.12,0.1 0.25,0.2 0.39,0.29 c -0.5,0.3 -1.03,0.55 -1.57,0.75 c 0.29,0.56 0.62,1.1 1,1.61 c 1.68,-0.51 3.25,-1.3 4.66,-2.33 c 0.38,-3.96 -0.65,-7.4 -2.73,-10.44 c -1.21,-0.55 -3.8,-1.17 -3.8,-1.17 z m -5.65,9.5 c -0.91,0 -1.66,-0.82 -1.66,-1.84 c 0,-1.02 0.72,-1.84 1.65,-1.84 c 0.93,0 1.67,0.83 1.66,1.84 c -0.01,1.01 -0.73,1.84 -1.65,1.84 z m 6.11,0 c -0.91,0 -1.65,-0.82 -1.65,-1.84 c 0,-1.02 0.72,-1.84 1.65,-1.84 c 0.93,0 1.67,0.83 1.65,1.84 c -0.01,1.01 -0.73,1.84 -1.65,1.84 z", "fill": "none", "stroke": "currentColor", "stroke-width": 1.6},
   ],
 };
 

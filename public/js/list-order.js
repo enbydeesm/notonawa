@@ -1,5 +1,5 @@
-// The order of the People and Locations lists: a search by name (and a
-// person's aliases, or where a location is), and a sort
+// The order of the People and Locations lists: a search by name (and the
+// aliases, and where a location is), and a sort
 // by name (A–Z) or by when each was added. Pure, so it's easy to test;
 // list-tools.js draws the search box and sort buttons.
 
@@ -9,7 +9,7 @@ import { readAliases } from "./aliases.js";
 /**
  * @typedef {"name" | "created"} SortKey
  * @typedef {{ sort: SortKey, descending: boolean }} ListOrder
- *   aliases: a person's opened aliases (JSON text), searched too
+ *   aliases: a person's or location's opened aliases (JSON text), searched too
  *   city, state_province, country: where a location is, searched too
  * @typedef {{
  *   id: string, name?: string | null, created_at?: string, aliases?: string | null,

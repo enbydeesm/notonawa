@@ -68,6 +68,10 @@ describe("rows", () => {
     expect(listPeople(people, "all")[3].aliases).toBe(JSON.stringify([{ platform: "scene", alias: "kitty" }]));
     expect(listLocations([{ kind: "location", id: "x", body: { name: "b" } }, { kind: "location", id: "y", body: { name: "A" } }], false)
       .map((l) => l.name)).toEqual(["A", "b"]);
+    // A location's socials, as JSON text like a person's.
+    const site = [{ platform: "website", alias: "studio.example" }];
+    expect(locationRow({ kind: "location", id: "s", body: { name: "Studio", aliases: site } }).aliases).toBe(JSON.stringify(site));
+    expect(locationRow({ kind: "location", id: "s", body: { name: "Studio", aliases: [] } }).aliases).toBeNull();
   });
 
   it("need the archived filter", () => {

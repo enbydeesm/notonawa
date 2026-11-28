@@ -29,7 +29,10 @@ describe("parseFields", () => {
     // An album link arrives sealed, like notes.
     expect(() => parseFields(RESOURCES.plans, { title: "x", album_url: "https://photos.app.goo.gl/x" })).toThrow("weren't encrypted");
     expect(() => parseFields(RESOURCES.plans, { title: "x", plan_type: "stage" })).toThrow("Expected one of");
-    expect(parseFields(RESOURCES.locations, { name: "x", is_default: true }).values.at(-1)).toBe(1);
+    const location = parseFields(RESOURCES.locations, { name: "x", is_default: true });
+    expect(location.values[location.columns.indexOf("is_default")]).toBe(1);
+    // A location's socials are sealed too, like a person's (migration 0036).
+    expect(() => parseFields(RESOURCES.locations, { name: "x", aliases: '[{"platform":"website","alias":"x.com"}]' })).toThrow("weren't encrypted");
     // A person's city and other names are sealed in the browser, like notes.
     expect(() => parseFields(RESOURCES.people, { name: "x", based_in: "Seattle, WA" })).toThrow("weren't encrypted");
     expect(() => parseFields(RESOURCES.people, { name: "x", aliases: '[{"platform":"scene","alias":"k"}]' })).toThrow("weren't encrypted");

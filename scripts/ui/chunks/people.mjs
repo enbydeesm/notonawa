@@ -75,9 +75,43 @@ export default async function () {
       $("#person-notes").value, $("#person-based_in").value, $("[name=is_educator]").checked];
     $("[data-cancel-edit]").click(); await calm(200);
     return [state, platforms, fields, stored, samCard, notesShown, refilled];`),
-    [["Edit person", "Sam", "Save changes", "e.g. Seattle, WA"], ["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Other"], [], [true, true, 1],
+    [["Edit person", "Sam", "Save changes", "e.g. Seattle, WA"], ["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"], [], [true, true, 1],
       ["Sam", "they/them", "Bottom", true, ["based in Seattle, WA", "aka fetlife: knotsam · instagram: @sam"], 1], false,
       [["fetlife:knotsam", "instagram:@sam"], "Prefers floor work", "Seattle, WA", true]]);
+  check("a saved profile or website has Open link in its box; a scene name or Discord doesn't, and editing hides it", await run(`
+    await openPerson("Sam");
+    for (let i = 0; i < 3; i++) $("#person-add-alias").click();
+    const rows = [...document.querySelectorAll(".alias-row")];
+    const fill = (row, platform, name) => { const s = row.querySelector("select"); s.value = platform; s.dispatchEvent(new Event("change")); row.querySelector("input").value = name; };
+    const placeholders = ["website", "discord", "bluesky"].map((p) => { fill(rows[2], p, ""); return rows[2].querySelector("input").placeholder; });
+    fill(rows[2], "website", "sam.example/rope"); fill(rows[3], "discord", "sam#1"); fill(rows[4], "bluesky", "@sam");
+    // Only the two saved before have one until it's saved.
+    const unsaved = document.querySelectorAll(".alias-open").length;
+    await submit();
+    await openPerson("Sam");
+    const links = [...document.querySelectorAll(".alias-row")].map((r) => r.querySelector(".alias-open")?.getAttribute("href") ?? null);
+    const open = $(".alias-open");
+    const safe = [open.target, open.rel, open.getAttribute("aria-label")];
+    const box = (el) => el.getBoundingClientRect();
+    const inBox = box(open).right <= box($(".alias-name")).right && box(open).left > box($(".alias-name")).left;
+    // Narrower than the name box, with "Shibari Study"-length text still fitting.
+    const narrow = box($(".alias-platform")).width < box($(".alias-name")).width;
+    $(".alias-name").value = "otherhandle"; $(".alias-name").dispatchEvent(new Event("input"));
+    const afterEdit = [!document.querySelector(".alias-row").querySelector(".alias-open"), document.querySelectorAll(".alias-open").length];
+    $("[data-cancel-edit]").click(); await calm(200);
+    return [placeholders, unsaved, links, safe, inBox, narrow, afterEdit];`),
+    [["Website link", "Name or handle", "Name or handle"], 2,
+      ["https://fetlife.com/knotsam", "https://www.instagram.com/sam/", "https://sam.example/rope", null, "https://bsky.app/profile/sam.bsky.social"],
+      ["_blank", "noopener noreferrer", "Open FetLife link"], true, true, [true, 3]]);
+  check("on my own profile only, a ? by Name says it's the name sharing suggests", await run(`
+    await openPerson("Sam"); const onSam = $("#person-name-label .info-button").hidden; $("[data-cancel-edit]").click(); await calm(200);
+    await openPerson("Me"); const button = $("#person-name-label .info-button");
+    const shown = [button.hidden, $("#person-name-info").hidden]; button.click();
+    const opened = [button.getAttribute("aria-expanded"), $("#person-name-info").hidden, $("#person-name-info").textContent];
+    $("[data-cancel-edit]").click(); await calm(200);
+    $("#add-person").click(); await calm(300); const onAdd = [button.hidden, $("#person-name-info").hidden]; $("[data-cancel-edit]").click(); await calm(200);
+    return [onSam, shown, opened, onAdd];`),
+    [true, [false, true], ["true", false, "This name will be the default name used when sharing your profile. You can always edit it in the share dialog."], [true, true]]);
   check("my profile has About me, apart from private notes; others' cards and a new person don't show it while empty", await run(`
     await openPerson("Me");
     const beside = (label, hint) => Math.abs(label.getBoundingClientRect().top - hint.getBoundingClientRect().top) < 6

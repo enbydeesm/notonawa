@@ -27,7 +27,7 @@ export const TIE_TYPES = ["suspension", "partial suspension", "floor", "hashira"
 export const PLAN_TYPES = ["idea", "harness", "sequence"];
 export const PLAN_STAGES = ["idea", "developing", "ready", "retired"];
 export const PROFILE_NOTE_TYPES = ["injury", "modification", "like", "dislike", "limit"];
-export const ALIAS_PLATFORMS = ["scene", "fetlife", "instagram", "x", "bluesky", "other"];
+export const ALIAS_PLATFORMS = ["scene", "fetlife", "instagram", "x", "bluesky", "discord", "website", "shibari_study", "shibari_atlas", "other"];
 export const VISUAL_KINDS = ["file", "drawing", "pose"];
 
 /** Limits, as today's. */
@@ -207,6 +207,7 @@ export const FIELDS = {
     latitude: number(-90, 90),
     longitude: number(-180, 180),
     is_default: bool,
+    aliases: list(shape({ platform: required(oneOf(ALIAS_PLATFORMS)), alias: required(text(LIMITS.shortText)) }), 50),
     archived_at: timestamp,
   },
   workshop: {

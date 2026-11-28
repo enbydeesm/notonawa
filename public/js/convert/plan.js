@@ -184,6 +184,7 @@ export function planConversion(doc, presetIds, ids, now) {
     records.push({ kind: "location", id: /** @type {string} */ (idOf("locations", l.id)), body: compact({
       name: l.name, notes: l.notes ?? null, maps_url: l.maps_url ?? null, city: l.city ?? null, state_province: l.state_province ?? null,
       country: l.country ?? null, latitude: l.latitude ?? null, longitude: l.longitude ?? null, is_default: !!l.is_default,
+      aliases: (() => { const a = readAliases(l.aliases ?? null); return a.length ? a : null; })(),
       archived_at: l.archived_at ?? null, ...stamps(l),
     }) });
   }

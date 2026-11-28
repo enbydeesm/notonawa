@@ -54,6 +54,28 @@ export default async function () {
     const stored = (await store.listItems("locations", "false")).find((l) => l.name === "Studio");
     return [cardButtons, state, !$("#location-dialog").open, [stored.city, stored.state_province, stored.country]];`),
     [[1, 1], ["Edit location", "Studio", "Seattle", "WA", "USA", true, ["Delete location", "Archive location", "Close"]], true, ["Tacoma", "WA", "USA"]]);
+  check("social and scene names sit above Notes, with Shibari Study and Shibari Atlas; saved sealed, with Open link", await run(`
+    await openItem("Studio");
+    const above = $("#location-aliases").compareDocumentPosition($("#location-notes")) & Node.DOCUMENT_POSITION_FOLLOWING;
+    $("#location-add-alias").click(); $("#location-add-alias").click();
+    const rows = [...document.querySelectorAll("#location-aliases .alias-row")];
+    const platforms = [...rows[0].querySelector("select").options].map((o) => o.text);
+    const fill = (row, platform, name) => { const s = row.querySelector("select"); s.value = platform; s.dispatchEvent(new Event("change")); row.querySelector("input").value = name; };
+    const placeholders = ["shibari_study", "shibari_atlas"].map((p) => { fill(rows[0], p, ""); return rows[0].querySelector("input").placeholder; });
+    // "Shibari Study" fits its box.
+    const select = rows[0].querySelector("select"); fill(rows[0], "shibari_study", "");
+    const cs = getComputedStyle(select), ctx = document.createElement("canvas").getContext("2d"); ctx.font = cs.fontSize + " " + cs.fontFamily;
+    const fits = ctx.measureText("Shibari Study").width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 16 <= select.clientWidth;
+    fill(rows[0], "shibari_study", "shibaristudy.com/studio"); fill(rows[1], "instagram", "studiorope");
+    await submit();
+    const stored = !(await plainOnServer("studiorope"));
+    await openItem("Studio");
+    const links = [...document.querySelectorAll("#location-aliases .alias-open")].map((a) => a.getAttribute("href"));
+    $("[data-cancel-edit]").click(); await calm(200);
+    $("#add-location").click(); await calm(300); const fresh = document.querySelectorAll("#location-aliases .alias-row").length; $("[data-cancel-edit]").click(); await calm(200);
+    return [!!above, platforms, placeholders, fits, stored, links, fresh];`),
+    [true, ["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Shibari Study", "Shibari Atlas", "Other"],
+      ["Website link", "Website link"], true, true, ["https://shibaristudy.com/studio", "https://www.instagram.com/studiorope/"], 0]);
   check("one-off is in the archived list, and Restore is in its dialog", await run(`
     set("#show-archived", true); await calm(600); const archived = personNames();
     await openItem("Hotel"); const buttons = headerIcons("#location-dialog");

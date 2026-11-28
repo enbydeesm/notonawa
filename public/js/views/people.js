@@ -3,13 +3,14 @@
 // holds Delete and Archive (or Restore), or on my own profile Share; the
 // cards have no buttons.
 
-import { h, $, privateField, showMessage, removeX } from "../dom.js";
+import { h, $, showMessage, infoTip } from "../dom.js";
 import { iconButton } from "../dialog-icons.js";
 import { confirmDeleteOrArchive } from "../dialog.js";
 import { setupResourcePage } from "../resource-page.js";
 import { roleName, roleOptions } from "../roles.js";
 import { capitalise } from "../format.js";
 import { PLATFORMS, readAliases, aliasesText, akaText } from "../aliases.js";
+import { aliasRows } from "../alias-rows.js";
 import { CAP_PATHS } from "../nav.js";
 import { aboutField } from "../person-about.js";
 import { openShareProfile } from "../share-profile-dialog.js";
@@ -56,39 +57,14 @@ export function mount(_root, { signal }) {
   // Filled in when they're added to a tie (still changeable there).
   $("#person-default_role").append(...roleOptions().map((r) => h("option", { value: r.value }, r.label)));
 
-  // Social and scene names: a platform and a name per row. The rows have no
-  // name attributes, so the page's form reading skips them; prepare reads them.
-  const aliasRows = $("#person-aliases");
-  let aliasCount = 0;
+  // On my own, a ? by Name: it's what sharing my profile suggests.
+  const nameTip = infoTip("person-name-info", "About your name",
+    "This name will be the default name used when sharing your profile. You can always edit it in the share dialog.");
+  $("#person-name-label").append(nameTip.button);
+  $("#person-name-label").closest(".name-row")?.after(nameTip.text);
 
-  /** @param {import("../aliases.js").Alias} [alias] */
-  function addAliasRow(alias) {
-    const n = ++aliasCount;
-    const platform = h("select", { className: "alias-platform", "aria-label": `Platform ${n}` },
-      PLATFORMS.map((p) => h("option", { value: p.value }, p.label)));
-    const name = privateField(h("input", {
-      type: "text", className: "alias-name", placeholder: "Name or handle", "aria-label": `Name or handle ${n}`,
-      autocapitalize: "none",
-    }));
-    if (alias) {
-      platform.value = alias.platform;
-      name.value = alias.alias;
-    }
-    const row = h("div", { className: "picker-row removable alias-row" }, platform, name,
-      removeX("Remove", () => row.remove()));
-    aliasRows.append(row);
-    return platform;
-  }
-
-  /** The rows' aliases; empty ones are dropped (tidyAliases). */
-  function collectAliases() {
-    return [...aliasRows.querySelectorAll(".alias-row")].map((row) => ({
-      platform: /** @type {HTMLSelectElement} */ ($(".alias-platform", /** @type {HTMLElement} */ (row))).value,
-      alias: /** @type {HTMLInputElement} */ ($(".alias-name", /** @type {HTMLElement} */ (row))).value,
-    }));
-  }
-
-  $("#person-add-alias").addEventListener("click", () => addAliasRow().focus(), { signal });
+  // Social and scene names (alias-rows.js).
+  const aliasList = aliasRows({ container: $("#person-aliases"), addButton: $("#person-add-alias"), platforms: PLATFORMS, signal });
 
   // Someone linked to their account, while their dialog is open: Remove link
   // removes the connection for both of us.
@@ -160,6 +136,9 @@ export function mount(_root, { signal }) {
     // deleted: the API refuses, so its buttons aren't shown.
     onEdit: (person) => {
       $("#person-self-badge").hidden = !person?.is_self;
+      nameTip.button.hidden = !person?.is_self;
+      nameTip.text.hidden = true;
+      nameTip.button.setAttribute("aria-expanded", "false");
       showAbout(person);
       linked = person?.connection_id ? person : null;
       $("#person-linked").hidden = !linked;
@@ -170,8 +149,7 @@ export function mount(_root, { signal }) {
       $("#person-verify-icon").replaceChildren(shieldIcon(isVerified));
       $("#person-verify-label").textContent = isVerified ? "Verified" : "Safety Number";
       $("#person-key-changed").hidden = !status?.keyChanged;
-      aliasRows.replaceChildren();
-      for (const alias of readAliases(person?.aliases)) addAliasRow(alias);
+      aliasList.fill(readAliases(person?.aliases));
     },
     canRemove: (person) => !person.is_self,
     // Share my profile, on my own: an invite to add what's saved, not
@@ -183,7 +161,7 @@ export function mount(_root, { signal }) {
         ? [iconButton("share", { id: "person-share-with", label: "Share my profile with them", onclick: () => shareWith(person) })]
         : []),
     // Sealed whole, as JSON text (aliases.js).
-    prepare: (data) => ({ ...data, aliases: aliasesText(collectAliases()) }),
+    prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()) }),
 
     // The name (which opens the dialog), pronouns and usual role; then where
     // they're based and their other names. Notes are in the dialog only.

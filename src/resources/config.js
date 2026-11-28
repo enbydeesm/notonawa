@@ -115,8 +115,11 @@ export const RESOURCES = {
       // The location new ties start with; one at most (migration 0011).
       // Setting it clears the old one (routes.js).
       is_default: { parse: toFlag },
+      // Its socials and listings (migration 0036): a sealed JSON list of
+      // { platform, alias }, as on people (public/js/aliases.js).
+      aliases: { parse: encryptedText },
     },
-    columns: "id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, archived_at, created_at, updated_at",
+    columns: "id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, aliases, archived_at, created_at, updated_at",
     orderBy: "name COLLATE NOCASE",
     // "Archive now" on the add screen and "Add & archive" in the tie form: a
     // one-off spot, saved but kept out of pickers.

@@ -187,7 +187,8 @@
       </div>
       <form id="form">
         <div class="name-row">
-          <label for="person-name">Name</label>
+          <!-- On my own, a ? about the name my profile is shared with (people.js). -->
+          <span class="label-tip" id="person-name-label"><label for="person-name">Name</label></span>
           <label class="self-flag"><input type="checkbox" name="is_educator"> Educator</label>
         </div>
         <input id="person-name" name="name" required autocomplete="off" spellcheck="false">
@@ -210,7 +211,7 @@
         <label for="person-based_in">Based in</label>
         <input id="person-based_in" name="based_in" placeholder="e.g. Seattle, WA" autocomplete="off" spellcheck="false">
 
-        <!-- Rows of platform and name, added with + (people.js). -->
+        <!-- Rows of platform and name or link, added with + (alias-rows.js). -->
         <div class="label-row">
           <label id="person-aliases-label">Social &amp; Scene Names</label>
           <button type="button" class="label-add" id="person-add-alias" aria-label="Add a social or scene name" title="Add a social or scene name"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
@@ -311,6 +312,13 @@
             <input id="location-longitude" name="longitude" type="number" step="any" min="-180" max="180" autocomplete="off" spellcheck="false">
           </div>
         </div>
+
+        <!-- Rows of platform and name or link, added with + (alias-rows.js). -->
+        <div class="label-row">
+          <label id="location-aliases-label">Social &amp; Scene Names</label>
+          <button type="button" class="label-add" id="location-add-alias" aria-label="Add a social or scene name" title="Add a social or scene name"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
+        </div>
+        <div id="location-aliases" role="group" aria-labelledby="location-aliases-label"></div>
 
         <label for="location-notes">Notes</label>
         <textarea id="location-notes" name="notes" autocomplete="off" spellcheck="false"></textarea>

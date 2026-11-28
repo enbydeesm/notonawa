@@ -1308,6 +1308,32 @@ Built for release 2026.10.20.002 (migration 0016).
   with their platform), and a cap, in the accent outline, for educators.
   The workshops that use the educator flag came next (see "Education").
 
+## Social links, and social names on locations (November 2026)
+
+- **Discord and Website join the platforms; locations get the same list
+  plus Shibari Study and Shibari Atlas** (`LOCATION_PLATFORMS`). A
+  location's names are its own sealed column, `locations.aliases`
+  (migration 0036), the same JSON list as people's, so they're read,
+  exported, imported and converted the same way. They're found by the
+  Locations search like people's are, because the list's search already
+  reads any item's aliases; nothing else searches them.
+- **Open link is built from what's saved, not what's typed**, and only
+  where a page can be worked out (`aliasLink`): FetLife, Instagram, X and
+  Bluesky from the handle (a leading @ dropped, a pasted link used as it
+  is, Bluesky's `.bsky.social` added when there's no domain), and a
+  website or listing from the link (https:// added to a bare address). A
+  scene name, Discord (handles don't make a link) and Other get none, nor
+  does anything that isn't an http(s) link. Editing the row hides it until
+  it's saved again, so it never opens something stale.
+- **The button sits inside the name box's right end**, not beside it: the
+  row's × sits on the row's corner, so a third box would collide with it and
+  rows without a link would stop lining up.
+- **The platform dropdown is a fixed width, just enough for "Shibari
+  Study"**, rather than sharing the row; on a phone that's about what it
+  was, and on wider screens it's much narrower.
+- **The ? by "Me"'s Name** explains it's the name sharing suggests; it's
+  only on my own profile.
+
 ## Running only the checks a change needs (October 2026)
 
 `npm run check` had grown to about 20 seconds and `npm run test:ui` to

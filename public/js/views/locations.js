@@ -1,5 +1,6 @@
 // Locations view: "Add a Location" (the + opens the form in a dialog, as
-// tapping a name does), a search over them, and the list. The dialog holds
+// tapping a name does), a search over them, and the list. The form has
+// social and scene names as People's does (alias-rows.js). The dialog holds
 // Archive (or Restore) and Delete; the cards have no buttons.
 
 import { h, $ } from "../dom.js";
@@ -8,6 +9,8 @@ import { listItems, mapLinkCoords } from "../store/index.js";
 import { choose, confirmDeleteOrArchive } from "../dialog.js";
 import { setupResourcePage } from "../resource-page.js";
 import { placeText } from "../list-order.js";
+import { LOCATION_PLATFORMS, readAliases, aliasesText } from "../aliases.js";
+import { aliasRows } from "../alias-rows.js";
 
 /**
  * @param {HTMLElement} _root the view's element
@@ -46,6 +49,10 @@ export function mount(_root, { signal }) {
     if (choice !== "replace") isDefault.checked = false;
   });
 
+  // Its socials and listings (alias-rows.js), with Shibari Study and Shibari
+  // Atlas as well as people's platforms.
+  const aliasList = aliasRows({ container: $("#location-aliases"), addButton: $("#location-add-alias"), platforms: LOCATION_PLATFORMS, signal });
+
   const page = setupResourcePage({
     resource: "locations",
     signal,
@@ -56,7 +63,8 @@ export function mount(_root, { signal }) {
     actionsInDialog: true,
     // The default location stays at the top, whatever the order.
     searchable: { noun: "locations", pinned: (loc) => !!loc.is_default, slot: $("#locations-search") },
-    onEdit: (loc) => { editingId = loc?.id ?? null; showDefaultFlag(); },
+    onEdit: (loc) => { editingId = loc?.id ?? null; showDefaultFlag(); aliasList.fill(readAliases(loc?.aliases)); },
+    prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()) }),
 
     // The name (which opens the dialog), then where it is and its notes.
     renderItem: (loc, _locations, edit) => {

@@ -24,7 +24,7 @@ export const ENCRYPTED = /** @type {const} */ ({
   participant: { table: "tie_participants", fields: ["notes"] },
   person: { table: "people", fields: ["notes", "based_in", "aliases", "about"] },
   profileNote: { table: "profile_notes", fields: ["description"] },
-  location: { table: "locations", fields: ["notes"] },
+  location: { table: "locations", fields: ["notes", "aliases"] },
   plan: { table: "plans", fields: ["description", "notes", "album_url"] },
   workshop: { table: "workshops", fields: ["description", "notes", "album_url", "cost", "event_url"] },
   drawing: { table: "drawings", fields: ["caption"] },

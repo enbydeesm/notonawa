@@ -34,7 +34,7 @@ describe("encrypting older notes", () => {
       tie_participants: [{ id: `tp-${me.id}`, notes: "plain part" }],
       people: [{ id: `p-${me.id}`, notes: "plain person", based_in: null, aliases: null, about: null }],
       profile_notes: [{ id: `n-${me.id}`, description: "plain like" }],
-      locations: [{ id: `l-${me.id}`, notes: "plain location" }],
+      locations: [{ id: `l-${me.id}`, notes: "plain location", aliases: null }],
       plans: [{ id: `pl-${me.id}`, description: "plain steps", notes: sealed("already sealed"), album_url: null }],
       workshops: [{ id: `w-${me.id}`, description: "plain class", notes: null, album_url: null, cost: null, event_url: null }],
       drawings: [{ id: `d-${me.id}`, caption: "plain caption" }],

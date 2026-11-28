@@ -50,10 +50,11 @@ export default async function () {
       Math.round(news.top - feedback.bottom), Math.round(feedback.top - discord.bottom), Math.round(discord.top - tutorial.bottom), tutorial.top - box(".nav-data").bottom > 100,
       $(".menu-inner .app-version").textContent];`),
     [16, true, 0, 0, 0, 0, 0, true, `Version ${APP_VERSION}`]);
-  check("Join the nōtonawa Discord, under Tutorial with Discord's symbol in the text's color, opens our invite in a new tab without telling Discord which page sent them", await run(`
+  check("Join the nōtonawa Discord, under Tutorial with Discord's symbol drawn in outline like the other menu icons, opens our invite in a new tab without telling Discord which page sent them", await run(`
     const link = $(".menu-discord");
-    return [link.previousElementSibling === $(".menu-tutorial"), link.getAttribute("href"), link.target, link.rel.split(" ").sort(), link.querySelectorAll("svg path").length, getComputedStyle(link.querySelector("svg path")).fill === getComputedStyle(link).color];`),
-    [true, "https://discord.gg/5tqpYntYvM", "_blank", ["noopener", "noreferrer"], 1, true]);
+    return [link.previousElementSibling === $(".menu-tutorial"), link.getAttribute("href"), link.target, link.rel.split(" ").sort(), link.querySelectorAll("svg path").length,
+      [getComputedStyle(link.querySelector("svg path")).fill, getComputedStyle(link.querySelector("svg path")).stroke === getComputedStyle($(".menu-feedback svg path")).stroke]];`),
+    [true, "https://discord.gg/5tqpYntYvM", "_blank", ["noopener", "noreferrer"], 1, ["none", true]]);
   check("once the browser can install it, Install app is first in the bottom group, even after Not now, and opens the browser's install window", await run(`
     $("dialog.menu-panel").close(); await calm(200);
     localStorage.setItem("install-dismissed", "1");

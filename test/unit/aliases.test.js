@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaText, personMatch } from "../../public/js/aliases.js";
+import { PLATFORMS, LOCATION_PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaText, personMatch, aliasLink } from "../../public/js/aliases.js";
+import { ALIAS_PLATFORMS } from "../../public/js/records/schema.js";
 
 /** @typedef {import("../../public/js/aliases.js").Alias} Alias */
 
@@ -12,7 +13,55 @@ const kitty = [
 
 describe("aliases", () => {
   it("offers the platforms in the form's order", () => {
-    expect(PLATFORMS.map((p) => p.label)).toEqual(["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Other"]);
+    expect(PLATFORMS.map((p) => p.label)).toEqual(["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"]);
+  });
+
+  it("offers Locations the same, with Shibari Study and Shibari Atlas before Other", () => {
+    expect(LOCATION_PLATFORMS.map((p) => p.label)).toEqual([
+      "Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Shibari Study", "Shibari Atlas", "Other",
+    ]);
+  });
+
+  it("asks for a link where one's wanted, a name or handle elsewhere", () => {
+    const wantsLink = LOCATION_PLATFORMS.filter((p) => p.placeholder === "Website link").map((p) => p.value);
+    expect(wantsLink).toEqual(["website", "shibari_study", "shibari_atlas"]);
+    expect(LOCATION_PLATFORMS.filter((p) => !wantsLink.includes(p.value)).every((p) => p.placeholder === "Name or handle")).toBe(true);
+  });
+
+  it("knows every platform the record schema accepts, and no others", () => {
+    expect(LOCATION_PLATFORMS.map((p) => p.value).sort()).toEqual([...ALIAS_PLATFORMS].sort());
+  });
+
+  it("reads Discord, Website and the directories back as themselves, not as other", () => {
+    const saved = [{ platform: "discord", alias: "jude" }, { platform: "website", alias: "example.com" },
+      { platform: "shibari_study", alias: "https://shibaristudy.com/x" }, { platform: "shibari_atlas", alias: "atlas.example/y" }];
+    expect(tidyAliases(saved)).toEqual(saved);
+  });
+
+  it("links a profile from its handle, without an @; Bluesky gets its own domain when there's none", () => {
+    const link = (platform, alias) => aliasLink({ platform, alias });
+    expect(link("fetlife", "@rawkitty")).toBe("https://fetlife.com/rawkitty");
+    expect(link("instagram", " jude.ties ")).toBe("https://www.instagram.com/jude.ties/");
+    expect(link("x", "@jude")).toBe("https://x.com/jude");
+    expect(link("bluesky", "jude")).toBe("https://bsky.app/profile/jude.bsky.social");
+    expect(link("bluesky", "@jude.example.com")).toBe("https://bsky.app/profile/jude.example.com");
+    // A profile's own link, pasted in, is used as it is.
+    expect(link("x", "https://x.com/jude")).toBe("https://x.com/jude");
+  });
+
+  it("links a website or directory page as typed, adding https:// to a bare address", () => {
+    expect(aliasLink({ platform: "website", alias: "https://example.com/rope" })).toBe("https://example.com/rope");
+    expect(aliasLink({ platform: "website", alias: "example.com/rope" })).toBe("https://example.com/rope");
+    expect(aliasLink({ platform: "shibari_study", alias: "shibaristudy.com/teachers/jude" })).toBe("https://shibaristudy.com/teachers/jude");
+    expect(aliasLink({ platform: "shibari_atlas", alias: "http://atlas.example" })).toBe("http://atlas.example");
+  });
+
+  it("gives no link for a scene name, Discord or Other, nor for what can't be one", () => {
+    for (const platform of /** @type {const} */ (["scene", "discord", "other"])) expect(aliasLink({ platform, alias: "jude" })).toBeNull();
+    expect(aliasLink({ platform: "website", alias: "not a link" })).toBeNull();
+    expect(aliasLink({ platform: "website", alias: "javascript:alert(1)" })).toBeNull();
+    expect(aliasLink({ platform: "instagram", alias: "two words" })).toBeNull();
+    expect(aliasLink({ platform: "x", alias: "" })).toBeNull();
   });
 
   it("tidies a list: trims names, drops empty ones and anything that isn't one, reads an unknown platform as other", () => {

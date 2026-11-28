@@ -62,6 +62,14 @@ describe("locationBody", () => {
     expect(recordProblems("location", body)).toEqual([]);
   });
 
+  it("keeps its socials and listings, dropping empty rows", () => {
+    const body = locationBody({ name: "Studio", aliases: JSON.stringify([
+      { platform: "shibari_study", alias: "shibaristudy.com/s" }, { platform: "website", alias: " " }]) }, null, NOW);
+    expect(body.aliases).toEqual([{ platform: "shibari_study", alias: "shibaristudy.com/s" }]);
+    expect(recordProblems("location", body)).toEqual([]);
+    expect(locationBody({ name: "Studio", aliases: "[]" }, { name: "Studio", aliases: body.aliases }, LATER)).not.toHaveProperty("aliases");
+  });
+
   it("adds a one-off already archived, and not the default", () => {
     expect(locationBody({ name: "Hotel", archive_now: true, is_default: true }, null, NOW)).toMatchObject({ archived_at: NOW, is_default: false });
   });

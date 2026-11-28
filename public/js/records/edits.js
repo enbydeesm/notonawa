@@ -64,6 +64,7 @@ export function locationBody(fields, prev, now) {
   const archived = prev?.archived_at ?? (archiveNow ? now : null);
   const isDefault = flag(fields.is_default) && !archiveNow;
   if (isDefault && prev?.archived_at) throw new BadEdit(ARCHIVED_DEFAULT);
+  const aliases = readAliases(cleanText(fields.aliases));
   return compact({
     ...prev,
     name: requiredText(fields.name, "Give the location a name."),
@@ -75,6 +76,7 @@ export function locationBody(fields, prev, now) {
     latitude: numberOrNull(fields.latitude, -90, 90),
     longitude: numberOrNull(fields.longitude, -180, 180),
     is_default: isDefault,
+    aliases: aliases.length ? aliases : null,
     archived_at: archived,
     created_at: prev?.created_at ?? now,
     updated_at: now,

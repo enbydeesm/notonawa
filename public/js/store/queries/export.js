@@ -90,6 +90,7 @@ export function journalExport(records) {
       id, name: b?.name, notes: b?.notes ?? null, maps_url: b?.maps_url ?? null,
       city: b?.city ?? null, state_province: b?.state_province ?? null, country: b?.country ?? null,
       latitude: b?.latitude ?? null, longitude: b?.longitude ?? null, is_default: !!b?.is_default,
+      aliases: Array.isArray(b?.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
       archived_at: b?.archived_at ?? null, created_at: b?.created_at ?? null, updated_at: b?.updated_at ?? null,
     })),
     plans: sorted(plans, made).map((p) => {
