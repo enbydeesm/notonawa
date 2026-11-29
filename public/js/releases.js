@@ -1,7 +1,7 @@
 // Made by scripts/releases.mjs from VERSION and RELEASES.md. Don't edit it: rebuild.
 
 /** The app's version: when it was deployed (scripts/deploy.mjs). */
-export const APP_VERSION = "2026.11.27.0312";
+export const APP_VERSION = "2026.11.29.0908";
 
 /**
  * Newest first. A note is its words, or its words and sub-bullets; intro
@@ -9,6 +9,24 @@ export const APP_VERSION = "2026.11.27.0312";
  * @type {{ version: string, intro?: string[], notes: (string | { text: string, sub: string[] })[] }[]}
  */
 export const RELEASES = [
+  {
+    "version": "2026.11.29.0908",
+    "intro": [
+      "People, Location, and icon updates"
+    ],
+    "notes": [
+      "The navigation bar has all new hand-drawn icons. Also the [+] button in the nav is gone: add a tie from the \"Add a Tie\" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord. Also an updated logo on Sign in, Unlock, the menu and the welcome tour.",
+      "Photo albums, event links, and social aliases now have hyperlinks next to labels in saved forms.",
+      "Scene Name has moved next to Name, Socials is renamed to \"Aliases & Links\" and has new values for Discord and Website, and dropdown and cards now display icons for social platforms.",
+      "Locations have a Nickname and Aliases & Links too, with Shibari Study and Shibari Atlas, and a Street field for address. Their cards show an icon when there are notes instead of the notes themselves.",
+      "New settings: whether scene names show before, after or in place of people's names, and whether cards show a location's name or nickname.",
+      "Choose default people: you, and one other person, are added to new ties and workshops with their usual role. Untick Default on yourself to stop being added.",
+      "\"Based in\" on People forms is now City, State and Country, and what you'd saved before has been split into them where possible.",
+      "Linked people have a Linked dialog: whether you've shared your profile with them, their Safety Number, and Unlink button.",
+      "Workshop cards show the cost under the date, a cap by who taught it and a rope hank by who you tied with; Album, Event and Maps links have a link icon.",
+      "In light mode, links, icons and outlines are now purple. The poser's sliders are purple in both modes."
+    ]
+  },
   {
     "version": "2026.11.27.0312",
     "notes": [

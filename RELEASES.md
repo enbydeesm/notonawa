@@ -10,7 +10,7 @@ before its first bullet are an intro (a blank line between paragraphs), and
 a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
-## Next
+## 2026.11.29.0908
 People, Location, and icon updates
 - The navigation bar has all new hand-drawn icons. Also the [+] button in the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord. Also an updated logo on Sign in, Unlock, the menu and the welcome tour.
 - Photo albums, event links, and social aliases now have hyperlinks next to labels in saved forms.
