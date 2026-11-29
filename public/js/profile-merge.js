@@ -8,7 +8,7 @@ import { placeLabel } from "./places.js";
 import { h, privateField } from "./dom.js";
 import { fieldChoices, newAliases, mergedPerson } from "./contact-merge.js";
 import { roleName } from "./roles.js";
-import { akaText } from "./aliases.js";
+import { akaLine } from "./aka-line.js";
 import { capitalise, today } from "./format.js";
 
 /** @typedef {import("./profile-share.js").SharedProfile} SharedProfile */
@@ -19,7 +19,6 @@ import { capitalise, today } from "./format.js";
  * @param {string} [prefix] the ids' start
  */
 export function profileCard(profile, prefix = "open") {
-  const aka = akaText(profile.aliases ?? []);
   return h("div", { className: "item shared-profile", id: `${prefix}-profile` },
     h("div", { className: "item-title name-title" },
       h("span", { id: `${prefix}-name` }, profile.name),
@@ -27,7 +26,7 @@ export function profileCard(profile, prefix = "open") {
       profile.default_role ? h("span", { className: "tag outline role-tag" }, capitalise(roleName(profile.default_role))) : null,
       profile.is_educator ? h("span", { className: "badge" }, "Educator") : null),
     placeLabel(profile) ? h("div", { className: "item-meta" }, `based in ${placeLabel(profile)}`) : null,
-    aka ? h("div", { className: "item-meta" }, aka) : null,
+    akaLine(profile.aliases ?? []),
     profile.about ? h("p", { className: "item-notes shared-about" }, profile.about) : null);
 }
 

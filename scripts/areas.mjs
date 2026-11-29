@@ -181,7 +181,7 @@ export const AREAS = [
   },
   {
     name: "people",
-    files: ["public/js/views/people.js", "public/js/aliases.js", "public/js/alias-rows.js", "public/js/places.js", "public/js/countries.js", "public/js/place-upgrade.js", "public/js/linked-dialog.js", "public/js/name-display.js", "public/js/list-tools.js", "public/js/list-order.js",
+    files: ["public/js/views/people.js", "public/js/aliases.js", "public/js/alias-rows.js", "public/js/platform-icons.js", "public/js/aka-line.js", "public/js/places.js", "public/js/countries.js", "public/js/place-upgrade.js", "public/js/linked-dialog.js", "public/js/name-display.js", "public/js/list-tools.js", "public/js/list-order.js",
       "public/js/person-about.js"],
     ui: ["people", "locations", "ties", "search", "shares"],
   },

@@ -9,10 +9,19 @@
 // row: it's saved as the first "scene" alias, and any other scene name
 // shows here as Other (withSceneName). The rows have no name attributes, so
 // the page's form reading skips them; collect reads them.
+//
+// Each platform has its logo before its name (platform-icons.js; a space
+// the same width for one without), in browsers that draw a select's
+// options as styled content (appearance: base-select, app.css); other
+// browsers show the plain dropdown, names only.
 
 import { h, $, privateField, removeX } from "./dom.js";
 import { aliasLink, sceneName, withSceneName } from "./aliases.js";
 import { openLinkIcon } from "./open-link.js";
+import { platformIcon } from "./platform-icons.js";
+
+// The chosen platform, logo and all, on the closed dropdown (base-select only).
+const RICH = typeof CSS !== "undefined" && CSS.supports("appearance", "base-select");
 
 /**
  * @param {{
@@ -35,7 +44,9 @@ export function aliasRows({ container, addButton, platforms, scene, signal }) {
   function add(alias, saved = false) {
     const n = ++count;
     const platform = /** @type {HTMLSelectElement} */ (h("select", { className: "alias-platform", "aria-label": `Platform ${n}` },
-      platforms.map((p) => h("option", { value: p.value }, p.label))));
+      RICH ? h("button", { type: "button" }, document.createElement("selectedcontent")) : null,
+      platforms.map((p) => h("option", { value: p.value },
+        platformIcon(p.value) ?? h("span", { className: "platform-icon", "aria-hidden": "true" }), p.label))));
     const name = privateField(h("input", {
       type: "text", className: "alias-name", "aria-label": `Name, handle or link ${n}`, autocapitalize: "none",
     }));

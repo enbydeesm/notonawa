@@ -87,8 +87,43 @@ export default async function () {
     return [state, platforms, fields, stored, samCard, notesShown, refilled];`),
     [["Edit person", "Sam", "Save changes", "Based in City", "State", "Country", "Aliases & Links"],
       ["FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"], [], [true, true, 1],
-      ["Sam", "they/them", "Bottom", true, ["based in Seattle, WA, US", "aka Sammy · fetlife: knotsam · instagram: @sam"], 1], false,
+      ["Sam", "they/them", "Bottom", true, ["based in Seattle, WA, US", "Sammy · FetLife: knotsam · Instagram: @sam"], 1], false,
       [["fetlife:knotsam", "instagram:@sam"], "Sammy", "Prefers floor work", ["Seattle", "WA", "US"], true]]);
+  check("a card's other names have their platform's logo instead of its name, no 'aka', each kept with its logo when the line wraps", await run(`
+    const line = () => [...document.querySelectorAll(".name-button")].find((b) => b.textContent === "Sam").closest(".item").querySelector(".aka-line");
+    const akas = [...line().querySelectorAll(".aka-item")];
+    const shown = akas.map((i) => [i.querySelector("svg.platform-icon") ? 1 : 0, i.lastChild.textContent]);
+    const icon = akas[1].querySelector("svg");
+    // The logo in the accent, the names in the line's own grey.
+    const accent = getComputedStyle(icon).color !== getComputedStyle(line()).color;
+    // Narrow enough to wrap: the break comes before a logo, never between it and its name.
+    const list = $("#list"); list.style.width = "190px"; await wait(50);
+    const together = [...line().querySelectorAll(".aka-item")].every((i) => i.getClientRects().length === 1);
+    const lines = new Set([...line().querySelectorAll(".aka-item svg")].map((s) => Math.round(s.getBoundingClientRect().top))).size;
+    list.style.width = ""; await wait(50);
+    return [shown, akas.map((i) => getComputedStyle(i).display), accent, together, lines > 1, line().textContent.startsWith("aka")];`),
+    [[[0, "Sammy"], [1, "knotsam"], [1, "@sam"]], ["inline-block", "inline-block", "inline-block"], true, true, true, false]);
+  check("with scene names first, the card's name is the scene name and it isn't listed again among the other names", await run(`
+    const sceneMode = async (label) => {
+      await openMenu(); $(".menu-settings").click(); await calm(500);
+      [...document.querySelectorAll("#settings-scene-names .setting-choice")].find((b) => b.textContent === label).click(); await calm(600);
+      $(".settings-dialog .dialog-cancel").click(); await calm(500);
+    };
+    const akaOf = (name) => [...document.querySelectorAll(".name-button")].find((b) => b.textContent === name)?.closest(".item").querySelector(".aka-line")?.textContent ?? null;
+    await sceneMode("First"); const first = akaOf("Sammy");
+    await sceneMode("Only"); const only = akaOf("Sammy");
+    await sceneMode("Last"); const last = akaOf("Sam");
+    return [first, only, last];`),
+    ["FetLife: knotsam · Instagram: @sam", "FetLife: knotsam · Instagram: @sam", "Sammy · FetLife: knotsam · Instagram: @sam"]);
+  check("Aliases & Links' dropdown has each platform's logo before its name (a space for those without), the chosen one's too", await run(`
+    await openPerson("Sam");
+    const sel = $(".alias-row select");
+    const opts = [...sel.options].map((o) => [o.querySelector("svg.platform-icon") ? "logo" : o.querySelector(".platform-icon") ? "space" : "none", o.text]);
+    const shut = [getComputedStyle(sel).appearance, !!sel.querySelector("selectedcontent svg.platform-icon"), sel.querySelector("selectedcontent")?.textContent];
+    $("[data-cancel-edit]").click(); await calm(200);
+    return [opts, shut];`),
+    [[["logo", "FetLife"], ["logo", "Instagram"], ["logo", "X/Twitter"], ["logo", "Bluesky"], ["logo", "Discord"], ["space", "Website"], ["space", "Other"]],
+      ["base-select", true, "FetLife"]]);
   await run(`await store.saveItem("people", null, { name: "Toby", based_in: "Toronto, ON, Canada" }); return 1;`);
   await go("/people");
   check("someone saved with the old Based in has it split into City, State and Country (after unlocking, on either format)", await run(`

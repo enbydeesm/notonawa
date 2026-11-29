@@ -9,7 +9,8 @@ import { confirmDeleteOrArchive, choose } from "../dialog.js";
 import { setupResourcePage } from "../resource-page.js";
 import { roleName, roleOptions } from "../roles.js";
 import { capitalise } from "../format.js";
-import { PLATFORMS, readAliases, aliasesText, akaText, shownName } from "../aliases.js";
+import { PLATFORMS, readAliases, aliasesText, shownName } from "../aliases.js";
+import { akaLine } from "../aka-line.js";
 import { placeLabel, splitBasedIn, countryField } from "../places.js";
 import { currentSceneMode } from "../name-display.js";
 import { openLinkedDialog } from "../linked-dialog.js";
@@ -219,13 +220,13 @@ export function mount(_root, { signal }) {
       if (!marksFor.has(_people)) marksFor.set(_people, { updates: peopleWithUpdates(), changed: peopleWithChangedKeys() });
       const { updates, changed } = /** @type {{ updates: Set<string>, changed: Set<string> }} */ (marksFor.get(_people));
       const aliases = readAliases(person.aliases);
-      const aka = akaText(aliases);
+      const mode = currentSceneMode();
       const place = placeLabel(/** @type {any} */ (person));
       // At the right: the educator's cap, then the link icon at the far right.
       const icons = [person.is_educator ? educatorIcon() : null, person.connection_id ? linkIcon() : null].filter(Boolean);
       return [
         h("div", { className: "item-title name-title" },
-          h("button", { type: "button", className: "name-button", onclick: edit }, shownName(person.name, aliases, currentSceneMode(), "card")),
+          h("button", { type: "button", className: "name-button", onclick: edit }, shownName(person.name, aliases, mode, "card")),
           person.is_self ? h("span", { className: "badge" }, "You") : null,
           person.pronouns ? h("span", { className: "item-meta" }, person.pronouns) : null,
           person.default_role ? h("span", { className: "tag outline role-tag" }, capitalise(roleName(person.default_role))) : null,
@@ -233,7 +234,7 @@ export function mount(_root, { signal }) {
           changed.has(person.id) ? h("span", { className: "badge key-badge" }, "Key changed") : null,
           icons.length ? h("span", { className: "card-icons" }, ...icons) : null),
         place ? h("div", { className: "item-meta" }, `based in ${place}`) : null,
-        aka ? h("div", { className: "item-meta" }, aka) : null,
+        akaLine(aliases, mode),
       ];
     },
 

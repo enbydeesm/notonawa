@@ -833,6 +833,10 @@ button.switch { flex: none; padding: 4px; border: none; border-radius: 999px; }
 .icon-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent-ink); text-decoration: none; }
 .icon-link[hidden] { display: none; }
 .icon-link .open-link-icon { width: 16px; height: 16px; flex: none; }
+/* A card's other names (aka-line.js): each handle after its platform's
+   logo, kept together, so a wrapped line breaks before a logo. */
+.aka-line .aka-item { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.aka-line .platform-icon { width: 1.15em; height: 1.15em; margin-right: 3px; vertical-align: -0.22em; color: var(--accent-ink); }
 .open-link { font-size: 0.85rem; }
 
 /* An "i" in a circle after a label: tapping it shows or hides an
@@ -1245,6 +1249,27 @@ button.update-flag { border: 0; cursor: pointer; background: var(--accent); colo
    font; the name or link takes the rest. */
 .alias-row .alias-platform { flex: 0 0 auto; width: 7.6rem; padding-inline: 8px 4px; font-size: 0.85rem; }
 .alias-row .alias-field { position: relative; flex: 1; min-width: 0; }
+/* Each platform's logo before its name, in the list and on the closed
+   dropdown, where the browser can draw them (alias-rows.js); a platform
+   without one gets the same space, so the names line up. */
+@supports (appearance: base-select) {
+  .alias-row select.alias-platform, .alias-row select.alias-platform::picker(select) { appearance: base-select; }
+  .alias-row select.alias-platform { display: flex; align-items: center; width: 8.4rem; padding-inline: 8px 6px; font-size: 0.85rem; font-weight: 400; }
+  /* The closed dropdown's button: none of the app's own button look. */
+  .alias-row select.alias-platform > button {
+    display: flex; align-items: center; flex: 1; min-width: 0; min-height: 0; margin: 0; padding: 0;
+    font: inherit; color: inherit; background: none; border: 0; box-shadow: none;
+  }
+  .alias-row select.alias-platform::picker-icon { color: var(--muted); font-size: 0.6rem; }
+  .alias-row select.alias-platform selectedcontent { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .alias-row select.alias-platform::picker(select) {
+    padding: 4px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text);
+  }
+  .alias-row select.alias-platform option { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 0.9rem; }
+  .alias-row select.alias-platform option::checkmark { display: none; }
+  .alias-row select.alias-platform option:checked { background: rgba(127, 127, 127, 0.14); font-weight: 600; }
+  .alias-row select.alias-platform .platform-icon { flex: none; width: 16px; height: 16px; color: var(--accent-ink); }
+}
 /* Open link after the box, the × on the box's corner (alias-rows.js); a
    row without one keeps the space, so the boxes line up. */
 .alias-row .alias-open, .alias-row .alias-open-space { flex: none; width: 40px; }

@@ -25,6 +25,8 @@ new version, notes or not. After editing, run `node scripts/releases.mjs`.
 - In light mode, links, icons and outlines are now purple. The poser's sliders are purple in both modes.
 - A new logo on Sign in, Unlock, the menu and the welcome tour.
 - A ? by the name on your own profile explains it's the name sharing your profile suggests.
+- People cards show FetLife, Instagram, X, Bluesky and Discord names with the platform's logo, and no "aka". When scene names come first or only, the scene name isn't listed again under it.
+- The Aliases & Links dropdown shows each platform's logo before its name.
 
 ## 2026.11.27.0312
 - Join the nōtonawa Discord from the menu, under Tutorial.

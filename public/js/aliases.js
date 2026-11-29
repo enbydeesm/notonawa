@@ -33,7 +33,7 @@ const OTHER = info("other", "Other", null, "Name, handle or link");
 
 /**
  * The People form's Aliases & Links platforms, in its order (the scene
- * name has its own field). short: how the "aka" line names it ("other" is
+ * name has its own field). short: how a card names one without a logo ("other" is
  * just the name); placeholder: what its box says while it's empty.
  * @type {PlatformInfo[]}
  */
@@ -144,19 +144,31 @@ export function sceneFirst(aliases) {
   return [...aliases.filter((a) => a.platform === "scene"), ...aliases.filter((a) => a.platform !== "scene")];
 }
 
+// The platforms with a logo (platform-icons.js), shown on cards instead of their name.
+const LOGOS = new Set(/** @type {Platform[]} */ (["fetlife", "instagram", "x", "bluesky", "discord"]));
+
 /**
- * The People card's "aka" line, e.g. "aka therawkitty · fetlife: rawkitty",
- * or null when there are none.
+ * The People card's other names, each with its platform, scene names first:
+ * a platform with a logo by its handle alone (the card draws the logo),
+ * a website or directory as "website: example.com", a scene name or Other as
+ * it is. The scene name is left out when it's the card's name already
+ * (mode "first" or "only").
  * @param {Alias[]} aliases
- * @returns {string | null}
+ * @param {SceneMode} [mode]
+ * @returns {{ platform: Platform, text: string, logo: boolean }[]}
  */
-export function akaText(aliases) {
-  if (!aliases.length) return null;
-  const named = sceneFirst(aliases).map(({ platform, alias }) => {
+export function akaItems(aliases, mode = "last") {
+  const scene = sceneName(aliases);
+  let dropped = mode === "last";
+  return sceneFirst(aliases).flatMap(({ platform, alias }) => {
+    if (!dropped && platform === "scene" && alias === scene) {
+      dropped = true;
+      return [];
+    }
+    const logo = LOGOS.has(platform);
     const short = ALL.find((p) => p.value === platform)?.short;
-    return short ? `${short}: ${alias}` : alias;
+    return [{ platform, text: !logo && short ? `${short}: ${alias}` : alias, logo }];
   });
-  return `aka ${named.join(" · ")}`;
 }
 
 /**

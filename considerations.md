@@ -1366,6 +1366,21 @@ Built for release 2026.10.20.002 (migration 0016).
   outline in both modes (traced from the drawing into logo-mark-v5.svg);
   only the name under it follows the text color.
 
+- **A card's other names show each platform's logo, not its name**
+  (`akaItems` in `aliases.js`, drawn by `aka-line.js`, logos in
+  `platform-icons.js`): FetLife, Instagram, X, Bluesky and Discord; a
+  website or directory keeps its "website: …" words, as it has no logo,
+  and Other and the scene name show as they are. There's no "aka", and the
+  scene name is left out when it's the card's name already (First or
+  Only). Each logo and its name are one inline-block, joined by " · ", so a
+  wrapped line breaks before a logo. The logo's platform is in visually
+  hidden text for screen readers.
+- **The Aliases & Links dropdown is still a `<select>`**, drawn as styled
+  content (`appearance: base-select`, Chrome 135+ and Safari 27+) so its
+  options and the closed box can show the logos; other browsers get the
+  plain dropdown, names only. A custom dropdown would have needed its own
+  keyboard and screen reader handling.
+
 ## Social links, and social names on locations (November 2026)
 
 - **Discord and Website join the platforms; locations get the same list

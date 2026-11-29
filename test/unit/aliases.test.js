@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  PLATFORMS, LOCATION_PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaText, personMatch, aliasLink,
+  PLATFORMS, LOCATION_PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaItems, personMatch, aliasLink,
   sceneName, withSceneName, shownName,
 } from "../../public/js/aliases.js";
 import { ALIAS_PLATFORMS } from "../../public/js/records/schema.js";
@@ -96,12 +96,24 @@ describe("aliases", () => {
     expect(sceneFirst(kitty).map((a) => a.alias)).toEqual(["therawkitty", "rawkitty", "@rawk"]);
   });
 
-  it("writes the aka line, scene names first, others with their platform", () => {
-    expect(akaText(kitty)).toBe("aka therawkitty · fetlife: rawkitty · instagram: @rawk");
+  it("lists a card's other names, scene names first, logo platforms by their handle alone", () => {
+    const names = (/** @type {Alias[]} */ list, /** @type {any} */ mode = "last") => akaItems(list, mode).map((i) => [i.platform, i.text, i.logo]);
+    expect(names(kitty)).toEqual([["scene", "therawkitty", false], ["fetlife", "rawkitty", true], ["instagram", "@rawk", true]]);
     /** @type {Alias[]} */
-    const others = [{ platform: "other", alias: "Kit" }, { platform: "x", alias: "@k" }];
-    expect(akaText(others)).toBe("aka Kit · x: @k");
-    expect(akaText([])).toBeNull();
+    const others = [{ platform: "other", alias: "Kit" }, { platform: "x", alias: "@k" }, { platform: "website", alias: "kit.example" }];
+    expect(names(others)).toEqual([["other", "Kit", false], ["x", "@k", true], ["website", "website: kit.example", false]]);
+    expect(akaItems([])).toEqual([]);
+  });
+
+  it("leaves the scene name off when it's the card's name (first or only)", () => {
+    const texts = (/** @type {any} */ mode) => akaItems(kitty, mode).map((i) => i.text);
+    expect(texts("last")).toEqual(["therawkitty", "rawkitty", "@rawk"]);
+    expect(texts("first")).toEqual(["rawkitty", "@rawk"]);
+    expect(texts("only")).toEqual(["rawkitty", "@rawk"]);
+    // Another scene name (saved before the form kept just one) still shows.
+    /** @type {Alias[]} */
+    const two = [{ platform: "scene", alias: "A" }, { platform: "scene", alias: "B" }];
+    expect(akaItems(two, "first").map((i) => i.text)).toEqual(["B"]);
   });
 
   describe("personMatch", () => {

@@ -144,7 +144,7 @@ export default async function () {
     for (let i = 0; i < 50 && !$("#open-profile"); i++) await wait(100);
     return [location.pathname + location.hash, flat($("#open-profile")), document.body.innerText.includes("My private note"),
       [...document.querySelectorAll("#open-body button")].map((b) => b.textContent)];`),
-  ["/open", "Jude | they/them | Top | based in Seattle, WA | aka instagram: @jude | Rigger, mostly floor", false,
+  ["/open", "Jude | they/them | Top | based in Seattle, WA | Instagram:@jude | Rigger, mostly floor", false,
     ["Add as a new person", "Add to someone in my People"]]);
   check("Add as a new person puts them in People, About read-only as theirs", await run(`
     $("#open-add-new").click(); for (let i = 0; i < 50 && !$("#open-done"); i++) await wait(100);
