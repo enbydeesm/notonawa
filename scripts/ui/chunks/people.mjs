@@ -3,7 +3,7 @@
 import { FORMAT, check, freshAccount, go, run } from "../harness.mjs";
 
 export default async function () {
-  await freshAccount();
+  await freshAccount({ meDefault: true });
   console.log("People");
   await go("/people");
   check("nav marks the current page", await run(`return [...document.querySelectorAll("nav a.nav-tab")].map((a) => a.getAttribute("aria-label") + (a.getAttribute("aria-current") ? "*" : ""));`),
@@ -39,17 +39,23 @@ export default async function () {
     return [onAdd, onSam, onMe, $("#person-dialog").open, refused];`),
     [true, [true, ["Delete person", "Archive person", "Close"]], [false, true, true, true, ["Share my profile", "Close"]], false,
       Array(2).fill("Your own profile can't be deleted or archived. You can rename it.")]);
-  check("the + comes first on its card; Educator sits on the Name row, at the right", await run(`
+  check("the + comes first on its card; Default then Educator (the cap after its box) sit above Name at the right, on Me and anyone else; Scene Name beside Name", await run(`
     const add = $("#add-person"), label = $("#add-person-label"), addCard = add.closest(".card");
     const plusFirst = [addCard.firstElementChild === add, add.getBoundingClientRect().left - addCard.getBoundingClientRect().left < 40,
       label.getBoundingClientRect().left - add.getBoundingClientRect().right < 24];
-    await openPerson("Me");
-    const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-    const right = (el) => el.getBoundingClientRect().right > $("#person-name").getBoundingClientRect().right - 4;
-    const educator = $("[name=is_educator]").closest("label");
-    const placed = [Math.abs(mid(educator) - mid($("label[for=person-name]"))) < 3, right(educator)];
-    $("[data-cancel-edit]").click(); await calm(200);
-    return [plusFirst, placed];`), [[true, true, true], [true, true]]);
+    const box = (el) => el.getBoundingClientRect();
+    const layout = () => {
+      const educator = $("[name=is_educator]").closest("label"), dflt = $("#person-default-flag");
+      return [box(educator).right > box($("#person-scene")).right - 4, box(dflt).right <= box(educator).left,
+        Math.abs(box(dflt).top - box(educator).top) < 3, box(educator).bottom <= box($("label[for=person-name]")).top,
+        educator.querySelector("input").compareDocumentPosition(educator.querySelector("svg")) === Node.DOCUMENT_POSITION_FOLLOWING,
+        Math.abs(box($("#person-name")).top - box($("#person-scene")).top) < 2, Math.abs(box($("#person-name")).width - box($("#person-scene")).width) < 2,
+        $("label[for=person-scene]").textContent];
+    };
+    await openPerson("Me"); const me = [layout(), $("#person-is_default").checked]; $("[data-cancel-edit]").click(); await calm(200);
+    await openPerson("Sam"); const sam = [layout(), $("#person-is_default").checked]; $("[data-cancel-edit]").click(); await calm(200);
+    return [plusFirst, me, sam];`),
+    [[true, true, true], [[true, true, true, true, true, true, true, "Scene Name"], true], [[true, true, true, true, true, true, true, "Scene Name"], false]]);
   check("pronouns and social names aren't capitalized as they're typed; the platform's text is smaller", await run(`
     $("#add-person").click(); await calm(300); $("#person-add-alias").click();
     const caps = [$("#person-pronouns").autocapitalize, $(".alias-name").autocapitalize];
@@ -58,8 +64,11 @@ export default async function () {
     return [caps, smaller];`), [["none", "none"], true]);
   check("tapping a name opens their details, with where they're based, educator and social names", await run(`
     await openPerson("Sam");
-    const state = [$("#person-form-heading").textContent, $("#person-name").value, $("#person-dialog button[type=submit]").textContent, $("#person-based_in").placeholder];
-    set("#person-notes", "Prefers floor work"); set("#person-based_in", "Seattle, WA"); set("[name=is_educator]", true);
+    const state = [$("#person-form-heading").textContent, $("#person-name").value, $("#person-dialog button[type=submit]").textContent,
+      $("label[for=person-city]").textContent, $("label[for=person-state_province]").textContent, $("label[for=person-country]").textContent,
+      $("#person-aliases-label").textContent];
+    set("#person-notes", "Prefers floor work"); set("#person-city", "Seattle"); set("#person-state_province", "WA"); set("#person-country", "usa");
+    set("#person-scene", "Sammy"); set("[name=is_educator]", true);
     for (let i = 0; i < 3; i++) $("#person-add-alias").click();
     const rows = [...document.querySelectorAll(".alias-row")];
     const platforms = [...rows[0].querySelector("select").options].map((o) => o.text);
@@ -72,18 +81,31 @@ export default async function () {
     const samCard = personCard("Sam"); const notesShown = document.querySelector("#list").innerText.includes("Prefers floor work");
     await openPerson("Sam");
     const refilled = [[...document.querySelectorAll(".alias-row")].map((r) => r.querySelector("select").value + ":" + r.querySelector("input").value),
-      $("#person-notes").value, $("#person-based_in").value, $("[name=is_educator]").checked];
+      $("#person-scene").value, $("#person-notes").value, [$("#person-city").value, $("#person-state_province").value, $("#person-country").value],
+      $("[name=is_educator]").checked];
     $("[data-cancel-edit]").click(); await calm(200);
     return [state, platforms, fields, stored, samCard, notesShown, refilled];`),
-    [["Edit person", "Sam", "Save changes", "e.g. Seattle, WA"], ["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"], [], [true, true, 1],
-      ["Sam", "they/them", "Bottom", true, ["based in Seattle, WA", "aka fetlife: knotsam · instagram: @sam"], 1], false,
-      [["fetlife:knotsam", "instagram:@sam"], "Prefers floor work", "Seattle, WA", true]]);
-  check("a saved profile or website has Open link in its box; a scene name or Discord doesn't, and editing hides it", await run(`
+    [["Edit person", "Sam", "Save changes", "Based in City", "State", "Country", "Aliases & Links"],
+      ["FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"], [], [true, true, 1],
+      ["Sam", "they/them", "Bottom", true, ["based in Seattle, WA, US", "aka Sammy · fetlife: knotsam · instagram: @sam"], 1], false,
+      [["fetlife:knotsam", "instagram:@sam"], "Sammy", "Prefers floor work", ["Seattle", "WA", "US"], true]]);
+  await run(`await store.saveItem("people", null, { name: "Toby", based_in: "Toronto, ON, Canada" }); return 1;`);
+  await go("/people");
+  check("someone saved with the old Based in has it split into City, State and Country (after unlocking, on either format)", await run(`
+    const tobyCard = personCard("Toby");
+    await openPerson("Toby"); const fields = [$("#person-city").value, $("#person-state_province").value, $("#person-country").value];
+    $("[data-cancel-edit]").click(); await calm(200);
+    const toby = (await store.listItems("people", "false")).find((p) => p.name === "Toby");
+    await store.deleteItem("people", toby.id);
+    return [tobyCard[4], fields, [toby.based_in ?? null, toby.city, toby.state_province, toby.country]];`),
+    [["based in Toronto, ON, CA"], ["Toronto", "ON", "CA"], [null, "Toronto", "ON", "CA"]]);
+  await go("/people");
+  check("a saved profile, website or Other's link has Open link after its box; Discord doesn't, and editing hides it", await run(`
     await openPerson("Sam");
     for (let i = 0; i < 3; i++) $("#person-add-alias").click();
     const rows = [...document.querySelectorAll(".alias-row")];
     const fill = (row, platform, name) => { const s = row.querySelector("select"); s.value = platform; s.dispatchEvent(new Event("change")); row.querySelector("input").value = name; };
-    const placeholders = ["website", "discord", "bluesky"].map((p) => { fill(rows[2], p, ""); return rows[2].querySelector("input").placeholder; });
+    const placeholders = ["website", "discord", "bluesky", "other"].map((p) => { fill(rows[2], p, ""); return rows[2].querySelector("input").placeholder; });
     fill(rows[2], "website", "sam.example/rope"); fill(rows[3], "discord", "sam#1"); fill(rows[4], "bluesky", "@sam");
     // Only the two saved before have one until it's saved.
     const unsaved = document.querySelectorAll(".alias-open").length;
@@ -93,14 +115,14 @@ export default async function () {
     const open = $(".alias-open");
     const safe = [open.target, open.rel, open.getAttribute("aria-label")];
     const box = (el) => el.getBoundingClientRect();
-    const inBox = box(open).right <= box($(".alias-name")).right && box(open).left > box($(".alias-name")).left;
+    const inBox = box(open).left >= box($(".alias-name")).right;
     // Narrower than the name box, with "Shibari Study"-length text still fitting.
     const narrow = box($(".alias-platform")).width < box($(".alias-name")).width;
     $(".alias-name").value = "otherhandle"; $(".alias-name").dispatchEvent(new Event("input"));
     const afterEdit = [!document.querySelector(".alias-row").querySelector(".alias-open"), document.querySelectorAll(".alias-open").length];
     $("[data-cancel-edit]").click(); await calm(200);
     return [placeholders, unsaved, links, safe, inBox, narrow, afterEdit];`),
-    [["Website link", "Name or handle", "Name or handle"], 2,
+    [["Website link", "Name or handle", "Name or handle", "Name, handle or link"], 2,
       ["https://fetlife.com/knotsam", "https://www.instagram.com/sam/", "https://sam.example/rope", null, "https://bsky.app/profile/sam.bsky.social"],
       ["_blank", "noopener noreferrer", "Open FetLife link"], true, true, [true, 3]]);
   check("on my own profile only, a ? by Name says it's the name sharing suggests", await run(`

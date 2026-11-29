@@ -30,6 +30,11 @@ export function personRow({ id, body }, connections = new Map()) {
     aliases: Array.isArray(b.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
     about: b.about ?? null,
     about_shared_on: b.about_shared_on ?? null,
+    // null: unchosen ("Me" counts as a default until unticked).
+    is_default: b.is_default === undefined || b.is_default === null ? null : bit(b.is_default),
+    city: b.city ?? null,
+    state_province: b.state_province ?? null,
+    country: b.country ?? null,
     // The contact on them, as format 1's connection (People's link icon).
     connection_id: connections.get(id) ?? null,
     archived_at: b.archived_at ?? null,
@@ -57,6 +62,7 @@ export function locationRow({ id, body }) {
     is_default: bit(b.is_default),
     // JSON text, as for people.
     aliases: Array.isArray(b.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
+    street: b.street ?? null,
     archived_at: b.archived_at ?? null,
     created_at: b.created_at ?? null,
     updated_at: b.updated_at ?? null,

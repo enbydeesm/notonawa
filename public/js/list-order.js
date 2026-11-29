@@ -1,10 +1,11 @@
 // The order of the People and Locations lists: a search by name (and the
-// aliases, and where a location is), and a sort
+// aliases, and where a location is, its country by name too), and a sort
 // by name (A–Z) or by when each was added. Pure, so it's easy to test;
 // list-tools.js draws the search box and sort buttons.
 
 import { normaliseKeyword } from "./search-match.js";
 import { readAliases } from "./aliases.js";
+import { COUNTRIES } from "./countries.js";
 
 /**
  * @typedef {"name" | "created"} SortKey
@@ -25,6 +26,15 @@ import { readAliases } from "./aliases.js";
  */
 export function placeText(place) {
   return [place.city, place.state_province, place.country].filter(Boolean).join(", ");
+}
+
+/**
+ * A two-letter country code's name ("CA": "Canada"), so a search by the
+ * name still finds it; empty for none.
+ * @param {string | null | undefined} code
+ */
+function countryName(code) {
+  return (code && COUNTRIES.find(([alpha2]) => alpha2 === code)?.[2]) || "";
 }
 
 /** Newest first, to start with. @type {ListOrder} */
@@ -58,7 +68,7 @@ export function orderList(items, query, order, pinned = () => false) {
   const keyword = normaliseKeyword(query);
   const shown = keyword === null
     ? [...items]
-    : items.filter((item) => [item.name ?? "", ...readAliases(item.aliases).map((a) => a.alias), placeText(item)]
+    : items.filter((item) => [item.name ?? "", ...readAliases(item.aliases).map((a) => a.alias), placeText(item), countryName(item.country)]
       .some((text) => text.toLocaleLowerCase().includes(keyword)));
   const direction = order.descending ? -1 : 1;
   /** @param {T} a @param {T} b */

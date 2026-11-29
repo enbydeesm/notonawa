@@ -5,6 +5,7 @@
 // 2 does, is the same journal. And the crypto Worker's convertMedia: a
 // format 1 photo becomes a v3 file with the same bytes.
 import { describe, it, expect } from "vitest";
+import { splitBasedIn, countryCode } from "../../public/js/places.js";
 import { idRequests, idKey, planConversion, keepWithinRules, withFileKeys } from "../../public/js/convert/plan.js";
 import { journalExport } from "../../public/js/store/queries/export.js";
 import { exportDocument } from "../../src/data/shape.js";
@@ -90,9 +91,16 @@ describe("planConversion", () => {
 
   it("converts the journal exactly: exported again from the records, it's the same", () => {
     const after = journalExport(/** @type {any} */ (byKind(records)));
-    expect(comparable({ ...doc, ...after })).toEqual(comparable(doc));
+    // Except that a person's old "Based in" becomes City, State and Country,
+    // and a location's country its two-letter code (places.js).
+    const upgraded = {
+      ...doc,
+      people: doc.people.map((/** @type {any} */ p) => ({ ...p, based_in: null, ...splitBasedIn(p.based_in) })),
+      locations: doc.locations.map((/** @type {any} */ l) => ({ ...l, country: countryCode(l.country) })),
+    };
+    expect(comparable({ ...doc, ...after })).toEqual(comparable(upgraded));
     expect(after.pose_presets).toEqual(doc.account.pose_presets);
-    expect(after.settings).toEqual({ top_label: "Rigger", bottom_label: null, default_shape: [50, 50, 50, 170] });
+    expect(after.settings).toEqual({ top_label: "Rigger", bottom_label: null, default_shape: [50, 50, 50, 170], scene_names: null, location_cards: null });
   });
 
   it("makes every record within its kind's rules, nothing unconverted", () => {

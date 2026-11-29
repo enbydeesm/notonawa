@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  CURRENCIES, DEFAULT_CURRENCY, costText, readCost, formatMoney, lastCurrency, totalsByCurrency,
+  CURRENCIES, DEFAULT_CURRENCY, costText, readCost, formatMoney, lastCurrency, totalsByCurrency, costParts,
 } from "../../public/js/currency.js";
 
 describe("currencies", () => {
@@ -73,5 +73,15 @@ describe("totalsByCurrency", () => {
   it("breaks a tie by the larger total, then the list's order", () => {
     expect(totalsByCurrency(["GBP 5.00", "EUR 5.00", "CAD 9.00"]).map((t) => t.currency)).toEqual(["CAD", "EUR", "GBP"]);
     expect(totalsByCurrency([])).toEqual([]);
+  });
+});
+
+describe("costParts", () => {
+  it("is the currency's symbol and the amount to the nearest whole", () => {
+    expect(costParts("USD 44.78")).toEqual({ symbol: "$", amount: "45" });
+    expect(costParts("CAD 95.00")).toEqual({ symbol: "CA$", amount: "95" });
+    expect(costParts("EUR 1240.50")).toEqual({ symbol: "€", amount: "1,241" });
+    expect(costParts("JPY 3000")).toEqual({ symbol: "¥", amount: "3,000" });
+    expect([costParts(null), costParts("lots")]).toEqual([null, null]);
   });
 });

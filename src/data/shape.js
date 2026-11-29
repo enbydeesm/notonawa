@@ -90,6 +90,7 @@ export function exportDocument(rows, exportedAt) {
         top_label: rows.user.top_label ?? null, bottom_label: rows.user.bottom_label ?? null, theme: rows.user.theme ?? null,
         seen_release: rows.user.seen_release ?? null, hide_welcome: !!rows.user.hide_welcome,
         default_shape: typeof rows.user.default_shape === "string" ? JSON.parse(rows.user.default_shape) : null,
+        scene_names: rows.user.scene_names ?? null, location_cards: rows.user.location_cards ?? null,
       },
       passkeys: rows.passkeys.map((p) => ({ name: p.name, created_at: p.created_at, last_used_at: p.last_used_at })),
       // Messages from us just for me, and ones for everyone I dismissed
@@ -125,6 +126,8 @@ export function exportDocument(rows, exportedAt) {
     people: rows.people.map((p) => ({
       id: p.id, name: p.name, pronouns: p.pronouns, notes: p.notes, is_self: !!p.is_self, default_role: p.default_role,
       is_educator: !!p.is_educator, based_in: p.based_in, aliases: p.aliases, about: p.about, about_shared_on: p.about_shared_on,
+      is_default: p.is_default === null || p.is_default === undefined ? null : !!p.is_default,
+      city: p.city ?? null, state_province: p.state_province ?? null, country: p.country ?? null,
       connection_id: p.connection_id ?? null, archived_at: p.archived_at, created_at: p.created_at, updated_at: p.updated_at,
       profile_notes: (notesByPerson.get(p.id) ?? []).map((n) => ({
         type: n.type, description: n.description, noted_on: n.noted_on, is_current: !!n.is_current,
@@ -134,7 +137,7 @@ export function exportDocument(rows, exportedAt) {
     locations: rows.locations.map((l) => ({
       id: l.id, name: l.name, notes: l.notes, maps_url: l.maps_url,
       city: l.city, state_province: l.state_province, country: l.country,
-      latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default, aliases: l.aliases ?? null,
+      latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default, aliases: l.aliases ?? null, street: l.street ?? null,
       archived_at: l.archived_at, created_at: l.created_at, updated_at: l.updated_at,
     })),
     plans: rows.plans.map((p) => ({

@@ -541,11 +541,12 @@ async function numberOf(body) {
  * The contact on this person, as its details show it: whether it's
  * verified, or its key changed since.
  * @param {string} personId
- * @returns {{ contactId: string, verified: boolean, keyChanged: boolean } | null}
+ * @returns {{ contactId: string, verified: boolean, keyChanged: boolean, shared: boolean } | null}
  */
 export function contactStatus(personId) {
   const c = records("contact").find((r) => isActive(r.body) && r.body?.person_id === personId);
-  return c ? { contactId: c.id, verified: !!c.body?.verified, keyChanged: !!c.body?.key_changed } : null;
+  // shared: whether I've shared my profile with them (the fields I sent).
+  return c ? { contactId: c.id, verified: !!c.body?.verified, keyChanged: !!c.body?.key_changed, shared: !!c.body?.fields?.name } : null;
 }
 
 /**

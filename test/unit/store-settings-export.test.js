@@ -3,7 +3,8 @@
 // as format 2's records, exports the same, so a file from either format
 // imports into either.
 import { describe, it, expect } from "vitest";
-import { roleName, defaultShape, settingsChanged, SHAPE_RANGES } from "../../public/js/records/settings.js";
+import { roleName, defaultShape, settingsChanged, SHAPE_RANGES, SCENE_NAMES, LOCATION_CARDS } from "../../public/js/records/settings.js";
+import { SCENE_NAMES as SERVER_SCENE_NAMES, LOCATION_CARDS as SERVER_LOCATION_CARDS } from "../../src/account/settings.js";
 import { journalExport, photoFile } from "../../public/js/store/queries/export.js";
 import { exportDocument, photoFile as serverPhotoFile } from "../../src/data/shape.js";
 import { SHAPE_RANGES as SERVER_SHAPES } from "../../src/poses/parse.js";
@@ -26,6 +27,13 @@ describe("the settings record", () => {
     expect(body).toEqual({ top_label: "Rigger", bottom_label: "Bunny", default_shape: [1, 2, 3, 160], created_at: T1, updated_at: NOW });
     expect(() => settingsChanged(body, { bottom_label: "rigger" }, NOW)).toThrow("Give the two roles different names.");
     expect(settingsChanged(body, { top_label: "", default_shape: null }, NOW)).toEqual({ bottom_label: "Bunny", created_at: T1, updated_at: NOW });
+  });
+  it("keeps how names show, as the server does, refusing anything else", () => {
+    expect(settingsChanged({}, { scene_names: "first", location_cards: "nickname" }, NOW))
+      .toEqual({ scene_names: "first", location_cards: "nickname", updated_at: NOW });
+    expect(() => settingsChanged({}, { scene_names: "middle" }, NOW)).toThrow("first, last or only");
+    expect([...SCENE_NAMES]).toEqual(SERVER_SCENE_NAMES);
+    expect([...LOCATION_CARDS]).toEqual(SERVER_LOCATION_CARDS);
   });
 });
 
@@ -69,7 +77,8 @@ describe("the export", () => {
     }
     expect(v2.pose_presets).toEqual(v1.account.pose_presets);
     expect(v2.settings).toEqual({ top_label: v1.account.settings.top_label, bottom_label: v1.account.settings.bottom_label,
-      default_shape: v1.account.settings.default_shape });
+      default_shape: v1.account.settings.default_shape, scene_names: v1.account.settings.scene_names,
+      location_cards: v1.account.settings.location_cards });
   });
 
   it("names photos' files as the server does", () => {

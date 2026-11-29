@@ -6,6 +6,7 @@
 // gets a pointer to restoring it instead. The chosen id goes in a hidden
 // input, so the form can read it with the rest.
 
+import { currentSceneMode } from "./name-display.js";
 import { errorMessage } from "./api.js";
 import { h, privateField } from "./dom.js";
 import { searchChoices, addOffer, choiceLabel } from "./search-choices.js";
@@ -90,7 +91,7 @@ export function searchPicker({
       el: h("li", {
         id: `${listId}-${i}`, role: "option", className: "combo-option", "aria-selected": "false",
         onmousedown: keepFocus, onclick: pickItem(item),
-      }, choiceLabel(item, query)),
+      }, choiceLabel(item, query, currentSceneMode())),
       pick: pickItem(item),
     }));
     const rows = items.map((item) => item.el);

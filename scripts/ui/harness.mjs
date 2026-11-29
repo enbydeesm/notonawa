@@ -461,6 +461,17 @@ const PAGE_HELPERS = `
     return [name, item.querySelector(".name-title .item-meta")?.textContent ?? null, item.querySelector(".role-tag")?.textContent ?? null,
       !!item.querySelector(".educator-icon"), [...item.querySelectorAll(":scope > .item-meta")].map((m) => m.textContent), item.querySelectorAll("button").length];
   };
+  // A linked person's Linked dialog (linked-dialog.js), from their open
+  // People dialog: what it says and has, then a button tapped, or ✕.
+  const linkedDialog = async (tap = null) => {
+    $("#person-linked").click(); await calm(300);
+    const safety = $("#linked-safety");
+    const shown = { status: $("#linked-status")?.textContent ?? null, verified: !!safety && safety.querySelectorAll(".shield-icon path").length === 2,
+      buttons: [...document.querySelectorAll(".linked-actions button")].map((b) => b.textContent) };
+    if (tap) $(tap === "safety" ? "#linked-safety" : "#linked-unlink").click(); else $("#linked-close").click();
+    await calm(300);
+    return shown;
+  };
   // An edit dialog's icons on its heading row, by name (dialog-icons.js).
   const headerIcons = (sel) => [...document.querySelectorAll(sel + " .dialog-header button.icon-button")].map((b) => b.getAttribute("aria-label"));
   const personButtons = () => headerIcons("#person-dialog");
@@ -594,10 +605,13 @@ export async function resetBrowser() {
  * Starts a chunk: a new account of its own, signed up with a new passkey
  * ("Test phone") and unlocked on the Ties list, the welcome tour skipped
  * for good and the What's new after it closed. The checks of signing up,
- * the tour and that What's new are the basics chunk's.
+ * the tour and that What's new are the basics chunk's. "Me" isn't a
+ * default person, so new ties and workshops start with no one (the chunks
+ * that check default people pass meDefault).
+ * @param {{ meDefault?: boolean }} [options]
  * @returns {Promise<string>} the recovery code shown at sign-up
  */
-export async function freshAccount() {
+export async function freshAccount({ meDefault = false } = {}) {
   await resetBrowser();
   const invite = newInvite();
   await go("/signin", { unlock: false });
@@ -618,6 +632,10 @@ export async function freshAccount() {
     return [code, location.pathname, $("#tie-count") !== null, $("dialog") === null];`);
   if (!isDeepStrictEqual(code.slice(1), ["/", true, true]) || !code[0]) throw new Error(`Couldn't sign up a new account: ${JSON.stringify(code)}`);
   account.currentCode = code[0];
+  if (!meDefault) {
+    await run(`const me = (await store.listItems("people", false)).find((p) => p.is_self);
+      await store.saveItem("people", me.id, { ...me, is_default: 0 }); return 1;`);
+  }
   return code[0];
 }
 

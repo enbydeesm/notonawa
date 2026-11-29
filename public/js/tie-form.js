@@ -99,7 +99,7 @@ function showTieForm(tie, start, fromWorkshop) {
     const saveButton = h("button", { type: "submit", className: "primary", id: "tie-save" }, tie ? "Save changes" : "Save tie");
     const visuals = visualSection({ item: tie ? { tie_id: tie.id } : null, idPrefix: "tie", hint: false });
     // "Open Album", once a saved tie has one.
-    const albumLabel = labelWithOpenLink({ htmlFor: "tie-album_url", label: "Album link", link: "Open Album" });
+    const albumLabel = labelWithOpenLink({ htmlFor: "tie-album_url", label: "Album link", link: "Album" });
 
     const form = h("form", { id: "tie-form", onsubmit: save },
       h("label", { htmlFor: "tie-title" }, "Title"),
@@ -281,9 +281,20 @@ function showTieForm(tie, start, fromWorkshop) {
           if (untouched) changes.reset();
         }
         startAtDefaultLocation();
+        startWithDefaultPeople();
       } catch (err) {
         showMessage(message, "Couldn't load people, locations and plans: " + errorMessage(err), true);
       }
+    }
+
+    // A new tie starts with my default people (People's Default: "Me"
+    // first, then one other), each in their usual role, unless someone was
+    // chosen while they loaded. Not a change, as for the location.
+    function startWithDefaultPeople() {
+      if (tie || savedId || fromWorkshop) return;
+      const untouched = !changes.changed();
+      participants.addDefaults();
+      if (untouched) changes.reset();
     }
 
     // A new tie starts at my default location (Locations), unless a

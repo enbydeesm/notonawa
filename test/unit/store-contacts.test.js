@@ -419,14 +419,14 @@ describe("profile updates", () => {
 
 describe("sharing my profile from their card", () => {
   it("keeps the fields chosen and sends it now, and again when it changes", async () => {
-    put("person", "me-00000000000001", { name: "Me", is_self: true, pronouns: "she/her", based_in: "York", created_at: NOW, updated_at: NOW });
+    put("person", "me-00000000000001", { name: "Me", is_self: true, pronouns: "she/her", city: "York", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_mailbox: THEIR_BOX,
       my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, fields: {}, created_at: NOW, updated_at: NOW });
     const fields = { name: "Jude", pronouns: true, based_in: true, aliases: [] };
     await connections.shareProfileWith("person-0000000001", { profile: { v: 1, name: "Jude" }, fields });
     const sent = dec(server.sent[0].body);
     expect([server.sent[0].slot, sent.payload.type, sent.payload.profile]).toEqual(["profile", "profile",
-      { v: 1, name: "Jude", pronouns: "she/her", based_in: "York" }]);
+      { v: 1, name: "Jude", pronouns: "she/her", city: "York" }]);
     expect(journal.get("contact-0000000001").body.fields).toEqual(fields);
     await expect(connections.shareProfileWith("someone-else-0001", { profile: { v: 1, name: "Jude" }, fields })).rejects.toThrow();
   });
@@ -503,7 +503,7 @@ describe("verifying a contact", () => {
 
   it("is marked verified by scanning their number, never by one that's someone else's", async () => {
     const contact = connected();
-    expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false });
+    expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false, shared: false });
     expect(await connections.verifyScanned("1".repeat(60))).toBeNull();
     expect(journal.get(contact.id).body.verified).toBeFalsy();
     const number = await contacts.contactSafetyNumber(contact.id);

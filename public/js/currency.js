@@ -67,6 +67,25 @@ export function readCost(text) {
 }
 
 /**
+ * A cost for a card: its currency's symbol ("$", "CA$", "€"; en-US's, so
+ * dollars other than the US's are told apart) and the amount to the
+ * nearest whole, with thousands separated ("1,240"). Null if it isn't one.
+ * @param {unknown} text as saved, e.g. "USD 44.78"
+ * @returns {{ symbol: string, amount: string } | null}
+ */
+export function costParts(text) {
+  const cost = readCost(typeof text === "string" ? text : null);
+  if (!cost) return null;
+  const decimals = currency(cost.currency)?.decimals ?? 2;
+  const whole = Math.round(cost.minor / 10 ** decimals);
+  const parts = new Intl.NumberFormat("en-US", { style: "currency", currency: cost.currency, maximumFractionDigits: 0, minimumFractionDigits: 0 })
+    .formatToParts(whole);
+  const symbol = parts.filter((p) => p.type === "currency").map((p) => p.value).join("");
+  const amount = parts.filter((p) => p.type === "integer" || p.type === "group").map((p) => p.value).join("");
+  return { symbol, amount };
+}
+
+/**
  * An amount in a currency's smallest unit, shown with its symbol, e.g.
  * "$1,240" (no cents when there are none) or "€85.50".
  * @param {number} minor

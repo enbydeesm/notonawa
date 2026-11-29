@@ -183,7 +183,7 @@ export default async function () {
     const tieRoles = [...(document.querySelector("dialog[open] .role")?.options ?? [])].map((o) => o.textContent);
     await closeDiscarding("#tie-close"); await calm(300);
     return [saved, tieRoles];`),
-    [[true, { top_label: "rigger", bottom_label: "Rope bunny", theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null }],
+    [[true, { top_label: "rigger", bottom_label: "Rope bunny", theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null }],
       ["Choose Role", "Rigger", "Rope bunny", "Self tie", "Spotter", "Photographer"]]);
   await go("/analytics");
   check("…the Analytics role filter and numbers", await run(`
@@ -192,7 +192,25 @@ export default async function () {
   check("blank names go back to top and bottom", await run(`
     ${openSettings} $("#settings-top").value = ""; $("#settings-bottom").value = ""; $("#settings-save").click(); await calm(1200);
     return [await store.getSettings(), [...$("#role").options].map((o) => o.text).slice(1, 3)];`),
-    [{ top_label: null, bottom_label: null, theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null }, ["As top", "As bottom"]]);
+    [{ top_label: null, bottom_label: null, theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null }, ["As top", "As bottom"]]);
+  check("People and Locations each have a row of choices for how names show, saved as soon as one's tapped, with what it shows under it", await run(`
+    ${openSettings}
+    const bar = (id) => [...document.querySelectorAll("#" + id + " .setting-choice")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : ""));
+    const formats = (id) => [$("#" + id + "-lists").textContent, $("#" + id + "-cards").textContent];
+    const headings = [...document.querySelectorAll(".settings-dialog .settings-heading")].map((h) => h.textContent);
+    const start = [bar("settings-scene-names"), formats("settings-scene-names"), bar("settings-location-cards"), formats("settings-location-cards")];
+    [...document.querySelectorAll("#settings-scene-names .setting-choice")].find((b) => b.textContent === "Only").click(); await calm(600);
+    [...document.querySelectorAll("#settings-location-cards .setting-choice")].find((b) => b.textContent === "Nickname").click(); await calm(600);
+    const chosen = [bar("settings-scene-names"), formats("settings-scene-names"), formats("settings-location-cards")];
+    const filled = getComputedStyle($("#settings-scene-names .setting-choice[aria-pressed=true]")).backgroundColor;
+    const saved = await store.getSettings();
+    [...document.querySelectorAll("#settings-scene-names .setting-choice")].find((b) => b.textContent === "Last").click(); await calm(600);
+    [...document.querySelectorAll("#settings-location-cards .setting-choice")].find((b) => b.textContent === "Name").click(); await calm(600);
+    $(".settings-dialog .dialog-cancel").click(); await calm(300);
+    return [headings, start, chosen, filled, [saved.scene_names, saved.location_cards]];`),
+    [["Notifications on this device", "People", "Locations", "Customize role names"],
+      [["First", "Last*", "Only"], ["Name (Scene Name)", "Name"], ["Name*", "Nickname"], ["Name", "Name"]],
+      [["First", "Last", "Only*"], ["Scene Name", "Scene Name"], ["Name", "Nickname"]], "rgb(254, 199, 98)", ["only", "nickname"]]);
   // Back to dark, the default.
   await run(`${openSettings} $("#settings-dark").click(); await calm(800); $(".settings-dialog .dialog-cancel").click(); await calm(300);`);
   check("…and back to dark", await run(themeState), [DARK_BG, "dark", "dark", "dark"]);

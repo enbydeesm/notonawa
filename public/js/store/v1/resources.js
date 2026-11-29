@@ -2,6 +2,7 @@
 // share one set of routes (src/resources/), so one set of functions here,
 // by kind. Plain text in (sealed here), opened rows out. See store/index.js.
 
+import { personPlace, countryField } from "../../places.js";
 import { api } from "../../api.js";
 import { open, sealOne, forgetSearch } from "../../vault.js";
 
@@ -35,6 +36,10 @@ export async function listItems(kind, archived) {
  * @returns {Promise<string>} its id
  */
 export async function saveItem(kind, id, fields) {
+  // A person: City, State and Country, or an old "Based in" split into
+  // them, as format 2 keeps them (places.js); a location's country as its code.
+  if (kind === "people") fields = { ...fields, ...personPlace(fields), based_in: null };
+  if (kind === "locations" && fields.country !== undefined) fields = { ...fields, country: countryField(fields.country, false) };
   const body = await sealOne(RECORD[kind], fields);
   if (id) await api(`/api/${kind}/${encodeURIComponent(id)}`, { method: "PUT", body });
   else id = /** @type {string} */ ((await api(`/api/${kind}`, { method: "POST", body })).id);

@@ -15,16 +15,16 @@ export async function readAccount(db, userId) {
   const q = (/** @type {string} */ sql) => db.prepare(sql).bind(userId);
   const results = await db.batch([
     q(`SELECT created_at, accepted_at, terms_version, recovery_email_hash IS NOT NULL AS recovery_email_set,
-              top_label, bottom_label, theme, seen_release, hide_welcome, default_shape
+              top_label, bottom_label, theme, seen_release, hide_welcome, default_shape, scene_names, location_cards
          FROM users WHERE id = ?`),
     q("SELECT name, created_at, last_used_at FROM passkeys WHERE user_id = ? ORDER BY created_at"),
     q(`SELECT id, name, pronouns, notes, is_self, default_role, is_educator, based_in, aliases, about, about_shared_on,
-              connection_id, archived_at, created_at, updated_at
+              is_default, city, state_province, country, connection_id, archived_at, created_at, updated_at
          FROM people WHERE owner_id = ? ORDER BY created_at, id`),
     q(`SELECT n.person_id, n.type, n.description, n.noted_on, n.is_current, n.created_at, n.updated_at
          FROM profile_notes n JOIN people p ON p.id = n.person_id
         WHERE p.owner_id = ? ORDER BY n.created_at, n.id`),
-    q(`SELECT id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, aliases, archived_at, created_at, updated_at
+    q(`SELECT id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, aliases, street, archived_at, created_at, updated_at
          FROM locations WHERE owner_id = ? ORDER BY created_at, id`),
     q(`SELECT id, title, stage, plan_type, tie_type, description, notes, album_url, est_difficulty, variation_of, version,
               archived_at, created_at, updated_at, workshop_id

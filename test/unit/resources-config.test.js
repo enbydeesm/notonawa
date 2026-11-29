@@ -46,14 +46,14 @@ describe("parseFields", () => {
     expect(parseFields(RESOURCES.people, { name: "Sam", is_self: true }).columns).toContain("is_self");
     const edit = parseFields(RESOURCES.people, { name: "Sam", is_self: true }, { editing: true });
     expect(edit.columns).toEqual(["name", "pronouns", "notes", "default_role", "is_educator", "based_in", "aliases", "about",
-      "about_shared_on"]);
-    expect(edit.values).toEqual(["Sam", null, null, null, 0, null, null, null, null]);
+      "about_shared_on", "is_default", "city", "state_province", "country"]);
+    expect(edit.values).toEqual(["Sam", null, null, null, 0, null, null, null, null, null, null, null, null]);
   });
 
   it("ignores fields that aren't part of the resource", () => {
     const { columns } = parseFields(RESOURCES.people, { name: "Sam", owner_id: "someone-else", archived_at: "x" });
     expect(columns).toEqual(["name", "pronouns", "notes", "is_self", "default_role", "is_educator", "based_in", "aliases", "about",
-      "about_shared_on"]);
+      "about_shared_on", "is_default", "city", "state_province", "country"]);
   });
 });
 

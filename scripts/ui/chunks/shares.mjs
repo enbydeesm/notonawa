@@ -46,7 +46,7 @@ export default async function () {
     const mid = (r) => (r.top + r.bottom) / 2;
     const share = box($("#person-share")), close = box($("#person-close"));
     const placed = [Math.abs(mid(share) - mid(box($("#person-form-heading")))) < 6, share.right <= close.left];
-    set("#person-pronouns", "they/them"); set("#person-default_role", "top"); set("#person-based_in", "Seattle, WA"); set("#person-about", "Rigger, mostly floor");
+    set("#person-pronouns", "they/them"); set("#person-default_role", "top"); set("#person-city", "Seattle"); set("#person-state_province", "WA"); set("#person-about", "Rigger, mostly floor");
     set("#person-notes", "My private note"); $("#person-add-alias").click();
     const row = $(".alias-row"); row.querySelector("select").value = "instagram"; row.querySelector("input").value = "@jude";
     await submit();
@@ -151,7 +151,7 @@ export default async function () {
     const said = $("#open-done").textContent;
     $("#open-to-people").click(); await calm(1200);
     await openPerson("Jude");
-    const fields = [$("#person-pronouns").value, $("#person-based_in").value, $("#person-about-label").textContent,
+    const fields = [$("#person-pronouns").value, [$("#person-city").value, $("#person-state_province").value].join(", "), $("#person-about-label").textContent,
       $("#person-about-hint").textContent.startsWith("Shared by them on "), $("#person-about").readOnly,
       $("#person-about").value, $("#person-notes").value];
     $("[data-cancel-edit]").click(); await calm(200);
@@ -178,11 +178,11 @@ export default async function () {
     const people = await store.listItems("people", "false");
     const { open } = await import("/js/vault.js");
     const merged = (await open("person", people)).find((p) => p.pronouns === "they/them" && p.notes === "Met at a jam");
-    return [asked, $("#open-done")?.textContent, merged ? [merged.name, merged.based_in, merged.about, JSON.parse(merged.aliases)] : null];`),
+    return [asked, $("#open-done")?.textContent, merged ? [merged.name, [merged.city, merged.state_province].join(", "), merged.about, JSON.parse(merged.aliases)] : null];`),
   [[["Name", ["Use theirs: Jude", "Keep yours: Jude B*"]], ["Pronouns", ["Use theirs: they/them*", "Keep yours: she/her"]],
     ["Usual role", ["Use theirs: Top*", "Keep yours (empty)"]],
     ["Based in", ["Use theirs: Seattle, WA*", "Keep yours (empty)"]],
-    ["Social & scene names", ["Add their 1 new one to yours*", "Replace yours with theirs", "Keep yours only"]]],
+    ["Aliases & links", ["Add their 1 new one to yours*", "Replace yours with theirs", "Keep yours only"]]],
   "Jude is in your People.", ["Jude", "Seattle, WA", "Rigger, mostly floor", [{ platform: "instagram", alias: "@jude" }]]]);
 
   // Connecting accounts: the accepting side, on either format (format 2's
@@ -204,15 +204,17 @@ export default async function () {
   await go("/people");
   /** Whether each named card shows the link icon. */
   const ICONS = `return [...document.querySelectorAll(".name-button")].map((b) => [b.textContent, !!b.closest(".item").querySelector(".link-icon")]).sort();`;
-  check("a linked card shows the link icon, and its dialog says so, with Unlink", await run(`
+  check("a linked card shows the link icon, and its dialog has Linked first, opening the Linked dialog with Unlink", await run(`
     const icons = (() => { ${ICONS} })();
     await openPerson("Jude C");
     const flag = $("#person-linked");
-    const shown = [flag.hidden, flag.innerText.includes("Account linked"), $("#person-unlink").textContent];
+    const first = $("#person-dialog .person-flags").firstElementChild === flag;
+    const shown = [flag.hidden, flag.innerText.trim(), first, !!flag.querySelector(".link-icon")];
+    const linked = await linkedDialog();
     $("[data-cancel-edit]").click(); await calm(200);
     await openPerson("Me"); const onMe = $("#person-linked").hidden; $("[data-cancel-edit]").click(); await calm(200);
-    return [icons, shown, onMe];`),
-  [[["Jude C", true], ["Jude", false], ["Jude", false], ["Me", false]], [false, true, "Unlink"], true]);
+    return [icons, shown, linked.buttons.at(-1), onMe];`),
+  [[["Jude C", true], ["Jude", false], ["Jude", false], ["Me", false]], [false, "Linked", true, true], "Unlink", true]);
   if (FORMAT === 2) {
     check("format 2: the acceptance waits in the inviter's intro mailbox, and my mailbox for them is made", sql(`
       SELECT (SELECT COUNT(*) FROM mailbox_messages msg JOIN mailboxes m ON m.id = msg.mailbox_id WHERE m.kind = 'intro') AS waiting,
@@ -270,7 +272,7 @@ export default async function () {
     ["Sky", "Pat", "Jude C"]);
     await go("/people");
     check("Remove link asks, offering to clear my About from their card, then unlinks it", await run(`
-      await openPerson("Jude C"); $("#person-unlink").click(); await calm(300);
+      await openPerson("Jude C"); await linkedDialog("unlink");
       const asked = [[...document.querySelectorAll("dialog[open]")].pop().querySelector("h2").textContent, !!$("#connection-remove-about"), $("#connection-remove-about").checked,
         $(".remove-connection .hint").textContent.startsWith("This only clears the About you shared")];
       set("#connection-remove-about", true); await clickDialog("Remove connection");

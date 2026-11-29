@@ -74,9 +74,10 @@ const SQL = {
   // A link to a connection is checked again here (import-plan.js chose
   // it): one of mine, and on no one yet, or the person comes in unlinked.
   people: `INSERT INTO people (id, owner_id, name, pronouns, notes, is_self, default_role, is_educator, based_in, aliases, about,
-                              about_shared_on, archived_at, created_at, updated_at, connection_id)
+                              about_shared_on, is_default, city, state_province, country, archived_at, created_at, updated_at, connection_id)
            SELECT ${j("id")}, ?1, ${j("name")}, ${j("pronouns")}, ${j("notes")}, ${j("is_self")}, ${j("default_role")},
                   ${j("is_educator")}, ${j("based_in")}, ${j("aliases")}, ${j("about")}, ${j("about_shared_on")},
+                  ${j("is_default")}, ${j("city")}, ${j("state_province")}, ${j("country")},
                   ${j("archived_at")}, ${time("created_at")}, ${time("updated_at")},
                   (SELECT c.id FROM connections c
                     WHERE c.id = ${j("connection_id")} AND c.owner_id = ?1 AND ${j("is_self")} = 0
@@ -89,10 +90,10 @@ const SQL = {
                    FROM json_each(?2) j
                   WHERE EXISTS (SELECT 1 FROM people WHERE id = ${j("person_id")} AND owner_id = ?1)`,
   locations: `INSERT INTO locations (id, owner_id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default,
-                                     aliases, archived_at, created_at, updated_at)
+                                     aliases, street, archived_at, created_at, updated_at)
               SELECT ${j("id")}, ?1, ${j("name")}, ${j("notes")}, ${j("maps_url")},
                      ${j("city")}, ${j("state_province")}, ${j("country")},
-                     ${j("latitude")}, ${j("longitude")}, ${j("is_default")}, ${j("aliases")}, ${j("archived_at")}, ${time("created_at")}, ${time("updated_at")}
+                     ${j("latitude")}, ${j("longitude")}, ${j("is_default")}, ${j("aliases")}, ${j("street")}, ${j("archived_at")}, ${time("created_at")}, ${time("updated_at")}
                 FROM json_each(?2) j`,
   plans: `INSERT INTO plans (id, owner_id, title, stage, plan_type, tie_type, description, notes, album_url, est_difficulty, version,
                              archived_at, created_at, updated_at)
@@ -168,7 +169,7 @@ const SQL = {
 export async function existingItems(db, ownerId) {
   const q = (/** @type {string} */ sql) => db.prepare(sql).bind(ownerId);
   const [people, locations, plans, tags, connections] = /** @type {D1Result<any>[]} */ (await db.batch([
-    q("SELECT id, name, is_self, archived_at FROM people WHERE owner_id = ?"),
+    q("SELECT id, name, is_self, is_default, archived_at FROM people WHERE owner_id = ?"),
     q("SELECT id, name, is_default, archived_at FROM locations WHERE owner_id = ?"),
     q("SELECT id, title AS name, archived_at FROM plans WHERE owner_id = ?"),
     q("SELECT id, name FROM tags WHERE owner_id = ?"),

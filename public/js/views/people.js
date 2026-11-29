@@ -5,11 +5,15 @@
 
 import { h, $, showMessage, infoTip } from "../dom.js";
 import { iconButton } from "../dialog-icons.js";
-import { confirmDeleteOrArchive } from "../dialog.js";
+import { confirmDeleteOrArchive, choose } from "../dialog.js";
 import { setupResourcePage } from "../resource-page.js";
 import { roleName, roleOptions } from "../roles.js";
 import { capitalise } from "../format.js";
-import { PLATFORMS, readAliases, aliasesText, akaText } from "../aliases.js";
+import { PLATFORMS, readAliases, aliasesText, akaText, shownName } from "../aliases.js";
+import { placeLabel, splitBasedIn, countryField } from "../places.js";
+import { currentSceneMode } from "../name-display.js";
+import { openLinkedDialog } from "../linked-dialog.js";
+import { drawnIcon } from "../nav-art.js";
 import { aliasRows } from "../alias-rows.js";
 import { CAP_PATHS } from "../nav.js";
 import { aboutField } from "../person-about.js";
@@ -19,7 +23,7 @@ import { reviewProfileUpdate } from "../profile-update.js";
 import {
   pendingProfile, peopleWithUpdates, contactStatus, peopleWithChangedKeys, canShareBack, shareProfileWith, listItems,
 } from "../store/index.js";
-import { showSafetyNumber, shieldIcon } from "../contact-verify.js";
+import { showSafetyNumber } from "../contact-verify.js";
 import { chooseShareBack } from "../share-back-dialog.js";
 import { errorMessage } from "../api.js";
 
@@ -57,28 +61,64 @@ export function mount(_root, { signal }) {
   // Filled in when they're added to a tie (still changeable there).
   $("#person-default_role").append(...roleOptions().map((r) => h("option", { value: r.value }, r.label)));
 
-  // On my own, a ? by Name: it's what sharing my profile suggests.
+  // On my own, a ? by Name: it's what sharing my profile suggests. Its
+  // words go under the Name and Scene Name row.
   const nameTip = infoTip("person-name-info", "About your name",
     "This name will be the default name used when sharing your profile. You can always edit it in the share dialog.");
   $("#person-name-label").append(nameTip.button);
-  $("#person-name-label").closest(".name-row")?.after(nameTip.text);
+  $("#person-name-label").closest(".name-pair")?.after(nameTip.text);
+  $("#person-educator-icon").replaceWith(drawnIcon("education"));
 
-  // Social and scene names (alias-rows.js).
-  const aliasList = aliasRows({ container: $("#person-aliases"), addButton: $("#person-add-alias"), platforms: PLATFORMS, signal });
+  // The scene name, and the aliases and links (alias-rows.js).
+  const aliasList = aliasRows({
+    container: $("#person-aliases"), addButton: $("#person-add-alias"), platforms: PLATFORMS,
+    scene: /** @type {HTMLInputElement} */ ($("#person-scene")), signal,
+  });
 
-  // Someone linked to their account, while their dialog is open: Remove link
-  // removes the connection for both of us.
+  // Default: added to new ties and workshops. "Me" (ticked until unticked)
+  // and one other person; ticking another asks first, and saving moves it.
+  /** @type {any} */
+  let editing = null;
+  const isDefault = /** @type {HTMLInputElement} */ ($("#person-is_default"));
+  isDefault.addEventListener("change", async () => {
+    if (!isDefault.checked || editing?.is_self) return;
+    let current;
+    try {
+      /** @type {Record<string, any>[]} */
+      const active = await listItems("people", false);
+      current = active.find((p) => !p.is_self && p.is_default === 1 && p.id !== editing?.id);
+    } catch {
+      return; // saving still keeps just one
+    }
+    if (!current) return;
+    const choice = await choose({
+      title: `Replace ${current.name} as your default person?`,
+      message: "New ties and workshops will start with this person instead.",
+      choices: [{ label: "Replace", value: "replace" }],
+    });
+    if (choice !== "replace") isDefault.checked = false;
+  }, { signal });
+
+  // Someone linked to their account, while their dialog is open: Linked
+  // opens the Linked dialog (shared or not, Safety Number, Unlink).
   /** @type {any} */
   let linked = null;
   $("#person-linked-icon").replaceWith(linkIcon(null));
-  $("#person-unlink").addEventListener("click", async () => {
+  $("#person-linked").addEventListener("click", async () => {
     if (!linked) return;
-    const message = $(".message", $("#form"));
-    try {
-      if (!(await removeConnection(linked.connection_id, linked.name))) return;
+    const person = linked;
+    const choice = await openLinkedDialog(person.name, contactStatus(person.id));
+    if (choice === "safety") {
       /** @type {HTMLDialogElement} */ ($("#person-dialog")).close();
-    } catch (err) {
-      showMessage(message, "Couldn't remove the link: " + errorMessage(err), true);
+      if (await showSafetyNumber(person)) page.reload();
+    } else if (choice === "unlink") {
+      const message = $(".message", $("#form"));
+      try {
+        if (!(await removeConnection(person.connection_id, person.name))) return;
+        /** @type {HTMLDialogElement} */ ($("#person-dialog")).close();
+      } catch (err) {
+        showMessage(message, "Couldn't remove the link: " + errorMessage(err), true);
+      }
     }
   }, { signal });
   /**
@@ -91,13 +131,6 @@ export function mount(_root, { signal }) {
     await chooseShareBack(me, { name: person.name, accepting: false }, (share) => shareProfileWith(person.id, share));
   }
 
-  // A connected account's safety number (format 2), over the list.
-  $("#person-verify").addEventListener("click", async () => {
-    if (!linked) return;
-    const person = linked;
-    /** @type {HTMLDialogElement} */ ($("#person-dialog")).close();
-    if (await showSafetyNumber(person)) page.reload();
-  }, { signal });
   // Their account sent its profile again: reviewed over the list, not the form.
   $("#person-update-badge").addEventListener("click", async () => {
     if (!linked) return;
@@ -135,7 +168,9 @@ export function mount(_root, { signal }) {
     // (who is me is set at sign-up). Nor can that profile be archived or
     // deleted: the API refuses, so its buttons aren't shown.
     onEdit: (person) => {
+      editing = person;
       $("#person-self-badge").hidden = !person?.is_self;
+
       nameTip.button.hidden = !person?.is_self;
       nameTip.text.hidden = true;
       nameTip.button.setAttribute("aria-expanded", "false");
@@ -144,12 +179,20 @@ export function mount(_root, { signal }) {
       $("#person-linked").hidden = !linked;
       $("#person-update-badge").hidden = !(linked && pendingProfile(linked.id));
       const status = linked ? contactStatus(linked.id) : null;
-      const isVerified = !!status?.verified && !status.keyChanged;
-      $("#person-verify").hidden = !status;
-      $("#person-verify-icon").replaceChildren(shieldIcon(isVerified));
-      $("#person-verify-label").textContent = isVerified ? "Verified" : "Safety Number";
       $("#person-key-changed").hidden = !status?.keyChanged;
       aliasList.fill(readAliases(person?.aliases));
+    },
+    // Once the form has their fields: Default ("Me" is one until unticked;
+    // anyone else only once ticked), and for someone saved before City,
+    // State and Country, the old "Based in", split.
+    afterFill: (person) => {
+      isDefault.checked = person.is_self ? person.is_default !== 0 && person.is_default !== false : person.is_default === 1 || person.is_default === true;
+      if (!person.city && !person.state_province && !person.country && person.based_in) {
+        const place = splitBasedIn(person.based_in);
+        for (const field of /** @type {const} */ (["city", "state_province", "country"])) {
+          /** @type {HTMLInputElement} */ ($(`#person-${field}`)).value = place[field] ?? "";
+        }
+      }
     },
     canRemove: (person) => !person.is_self,
     // Share my profile, on my own: an invite to add what's saved, not
@@ -160,26 +203,36 @@ export function mount(_root, { signal }) {
       : canShareBack() && contactStatus(person.id)
         ? [iconButton("share", { id: "person-share-with", label: "Share my profile with them", onclick: () => shareWith(person) })]
         : []),
-    // Sealed whole, as JSON text (aliases.js).
-    prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()) }),
+    // The aliases sealed whole, as JSON text, the scene name first
+    // (aliases.js); Default ticked or not (unticked "Me" stops being one);
+    // the country as its two-letter code, or refused (places.js).
+    prepare: (data) => ({
+      ...data,
+      aliases: aliasesText(aliasList.collect()),
+      is_default: isDefault.checked ? 1 : 0,
+      country: countryField(data.country, true),
+    }),
 
     // The name (which opens the dialog), pronouns and usual role; then where
     // they're based and their other names. Notes are in the dialog only.
     renderItem: (person, _people, edit) => {
       if (!marksFor.has(_people)) marksFor.set(_people, { updates: peopleWithUpdates(), changed: peopleWithChangedKeys() });
       const { updates, changed } = /** @type {{ updates: Set<string>, changed: Set<string> }} */ (marksFor.get(_people));
-      const aka = akaText(readAliases(person.aliases));
+      const aliases = readAliases(person.aliases);
+      const aka = akaText(aliases);
+      const place = placeLabel(/** @type {any} */ (person));
+      // At the right: the educator's cap, then the link icon at the far right.
+      const icons = [person.is_educator ? educatorIcon() : null, person.connection_id ? linkIcon() : null].filter(Boolean);
       return [
         h("div", { className: "item-title name-title" },
-          h("button", { type: "button", className: "name-button", onclick: edit }, person.name),
+          h("button", { type: "button", className: "name-button", onclick: edit }, shownName(person.name, aliases, currentSceneMode(), "card")),
           person.is_self ? h("span", { className: "badge" }, "You") : null,
           person.pronouns ? h("span", { className: "item-meta" }, person.pronouns) : null,
           person.default_role ? h("span", { className: "tag outline role-tag" }, capitalise(roleName(person.default_role))) : null,
-          person.is_educator ? educatorIcon() : null,
-          person.connection_id ? linkIcon() : null,
           updates.has(person.id) ? h("span", { className: "badge update-badge" }, "Updates available") : null,
-          changed.has(person.id) ? h("span", { className: "badge key-badge" }, "Key changed") : null),
-        person.based_in ? h("div", { className: "item-meta" }, `based in ${person.based_in}`) : null,
+          changed.has(person.id) ? h("span", { className: "badge key-badge" }, "Key changed") : null,
+          icons.length ? h("span", { className: "card-icons" }, ...icons) : null),
+        place ? h("div", { className: "item-meta" }, `based in ${place}`) : null,
         aka ? h("div", { className: "item-meta" }, aka) : null,
       ];
     },

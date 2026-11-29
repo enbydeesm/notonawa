@@ -26,6 +26,7 @@ async function settingsRecord() {
 function merged(server, body) {
   return /** @type {Settings} */ ({
     ...server, top_label: body.top_label ?? null, bottom_label: body.bottom_label ?? null, default_shape: body.default_shape ?? null,
+    scene_names: body.scene_names ?? null, location_cards: body.location_cards ?? null,
   });
 }
 

@@ -15,8 +15,14 @@ new version, notes or not. After editing, run `node scripts/releases.mjs`.
 - The + at the top right of the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord.
 - Photo albums and event links now have hyperlinks next to labels in saved forms.
 - Various UI tweaks
-- Social & Scene Names has Discord and Website, and a saved FetLife, Instagram, X, Bluesky or website shows an Open link button.
-- Locations have Social & Scene Names too, with Shibari Study and Shibari Atlas.
+- People have a Scene Name beside their name, and "Aliases & Links" for everything else: Discord and Website are new, and a saved FetLife, Instagram, X, Bluesky, website or Other link has a button that opens it.
+- Locations have a Nickname and Aliases & Links too, with Shibari Study and Shibari Atlas, and a Street. Their cards show an icon when there are notes instead of the notes themselves.
+- New settings: whether scene names show before, after or in place of people's names, and whether cards show a location's name or nickname.
+- Choose default people: you, and one other person, are added to new ties and workshops with their usual role. Untick Default on yourself to stop being added.
+- "Based in" is now City, State and Country (a two-letter code), and what you'd saved before has been split into them. Locations' countries are two-letter codes too.
+- Linked people have a Linked dialog: whether you've shared your profile with them, their Safety Number, and Unlink.
+- Workshop cards show the cost under the date, and Album, Event and Maps links have a link icon.
+- In light mode, links, icons and outlines are now purple.
 - A ? by the name on your own profile explains it's the name sharing your profile suggests.
 
 ## 2026.11.27.0312

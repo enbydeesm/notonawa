@@ -26,9 +26,9 @@ export default async function () {
   check("the file has every tie, and the people", [exportDoc.format, exportDoc.ties?.length, exportDoc.people?.map((p) => p.name).sort()],
     ["notonawa-export", 1, ["Alex", "Me", "Sam"]]);
   check("…with the notes decrypted on the device, nothing left encrypted",
-    [exportDoc.ties?.find((t) => t.title === "Floor session")?.notes ?? null, exportDoc.people?.find((p) => p.name === "Sam")?.based_in ?? null,
-      exportText.includes('"e1.')],
-    ["Smooth transitions", "Seattle, WA", false]);
+    [exportDoc.ties?.find((t) => t.title === "Floor session")?.notes ?? null,
+      (({ city, state_province: state } = {}) => [city, state])(exportDoc.people?.find((p) => p.name === "Sam")), exportText.includes('"e1.')],
+    ["Smooth transitions", ["Seattle", "WA"], false]);
   // A location the journal already has, for the CSV to match.
   const place = exportDoc.locations?.[0]?.name ?? "";
   // Picks a file in the import box, as if chosen in the file dialog.

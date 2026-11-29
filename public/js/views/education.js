@@ -4,6 +4,7 @@
 // notes opened here), narrows all three tabs: Attended (my "this is me"
 // profile isn't one of the educators), Taught (it is) and Summary.
 
+import { rememberNames } from "../name-display.js";
 import { errorMessage } from "../api.js";
 import { h, $ } from "../dom.js";
 import { multiSelect } from "../multi-select.js";
@@ -287,7 +288,10 @@ export function mount(_root, { signal }) {
       // Everyone marked Educator, and anyone who's taught one of these.
       const taught = new Set(workshops.flatMap((w) => w.educators.map((e) => e.person_id)));
       educatorsFilter.setOptions(options.filter((o, i) => people[i].is_educator || taught.has(o.id)));
-      locationsFilter.setOptions(locations.map(option));
+      // Locations by name, found by their nickname and links too.
+      locationsFilter.setOptions(locations.map((l) => ({ ...option(l), aliases: readAliases(l.aliases), place: true })));
+      // And the cards' names, by the settings (name-display.js).
+      rememberNames(people, locations);
       loadProblem = null;
     } catch (err) {
       loadProblem = "Couldn't load your workshops: " + errorMessage(err);

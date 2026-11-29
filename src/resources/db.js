@@ -49,7 +49,7 @@ export async function listRows(db, name, ownerId, archived) {
  * @param {string} ownerId
  * @param {{ columns: string[], values: unknown[] }} fields
  * @param {boolean} archiveNow
- * @param {boolean} [makeDefault] locations: it's the new default, so the old
+ * @param {boolean} [makeDefault] a location, or a person other than "Me": it's the new default, so the old
  *   one is cleared in the same batch
  * @param {LinkStatements} [links] plans: its tags
  * @returns {Promise<string>} the new id
@@ -61,7 +61,7 @@ export async function insertRow(db, name, ownerId, { columns, values }, archiveN
      VALUES (?, ?, ${columns.map(() => "?").join(", ")}, ${archiveNow ? NOW : "NULL"})`
   ).bind(id, ownerId, ...values);
   await db.batch([
-    ...(makeDefault ? [clearDefaultLocation(db, ownerId, id)] : []),
+    ...(makeDefault ? [clearDefault(db, name, ownerId, id)] : []),
     insert,
     ...(links ? await links(id) : []),
   ]);
@@ -75,7 +75,7 @@ export async function insertRow(db, name, ownerId, { columns, values }, archiveN
  * @param {string} ownerId
  * @param {string} id
  * @param {{ columns: string[], values: unknown[] }} fields
- * @param {boolean} [makeDefault] locations: it's the new default, so the old
+ * @param {boolean} [makeDefault] a location, or a person other than "Me": it's the new default, so the old
  *   one is cleared in the same batch
  * @param {LinkStatements} [links] plans: its tags (the statements replace the old ones)
  */
@@ -94,7 +94,7 @@ export async function updateRow(db, name, ownerId, id, { columns, values }, make
     if (!mine) return null;
   }
   const results = await db.batch([
-    ...(makeDefault ? [clearDefaultLocation(db, ownerId, id)] : []),
+    ...(makeDefault ? [clearDefault(db, name, ownerId, id)] : []),
     update,
     ...(links ? await links(id) : []),
   ]);
@@ -102,24 +102,26 @@ export async function updateRow(db, name, ownerId, id, { columns, values }, make
 }
 
 /**
- * Stops my default location (other than `exceptId`) being the default. The
- * first statement of a batch that makes another one the default.
+ * Stops my default location, or default person other than "Me" (other than
+ * `exceptId`), being the default. The first statement of a batch that makes
+ * another one the default.
  * @param {D1Database} db
+ * @param {ResourceName} name locations or people
  * @param {string} ownerId
  * @param {string} exceptId
  */
-function clearDefaultLocation(db, ownerId, exceptId) {
+function clearDefault(db, name, ownerId, exceptId) {
   return db.prepare(
-    `UPDATE locations SET is_default = 0, updated_at = ${NOW}
-      WHERE owner_id = ? AND is_default = 1 AND id != ?`
+    `UPDATE ${name === "people" ? "people" : "locations"} SET is_default = 0, updated_at = ${NOW}
+      WHERE owner_id = ? AND is_default = 1 AND id != ?${name === "people" ? " AND is_self = 0" : ""}`
   ).bind(ownerId, exceptId);
 }
 
 /**
  * Archiving again keeps the original date. A plan's stage is left alone, so
- * restoring brings it back exactly as it was. An archived location stops
- * being the default (new ties never start at a hidden location); restoring
- * doesn't make it the default again.
+ * restoring brings it back exactly as it was. An archived location or
+ * person stops being a default (new ties never start with a hidden one);
+ * restoring doesn't make it one again.
  * @param {D1Database} db
  * @param {ResourceName} name
  * @param {string} ownerId
@@ -128,7 +130,7 @@ function clearDefaultLocation(db, ownerId, exceptId) {
 export function archiveRow(db, name, ownerId, id) {
   return db.prepare(
     `UPDATE ${name}
-        SET archived_at = COALESCE(archived_at, ${NOW}),${name === "locations" ? " is_default = 0," : ""} updated_at = ${NOW}
+        SET archived_at = COALESCE(archived_at, ${NOW}),${name === "locations" || name === "people" ? " is_default = 0," : ""} updated_at = ${NOW}
       WHERE id = ? AND owner_id = ?
      RETURNING id, archived_at`
   )

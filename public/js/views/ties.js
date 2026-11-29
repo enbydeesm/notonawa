@@ -2,6 +2,7 @@
 // the "Add a Tie" card's + or the nav's (tie-form.js); tapping a tie's title opens it in the same form
 // to edit or delete.
 
+import { rememberNames } from "../name-display.js";
 import { errorMessage } from "../api.js";
 import { h, $ } from "../dom.js";
 import { TIE_SAVED } from "../nav.js";
@@ -190,7 +191,10 @@ export function mount(_root, { signal }) {
       /** @param {Record<string, any>} item */
       const option = (item) => ({ id: item.id, name: item.name, archived: !!item.archived_at });
       peopleFilter.setOptions(people.map((person) => ({ ...option(person), aliases: readAliases(person.aliases) })));
-      locationsFilter.setOptions(locations.map(option));
+      // Locations by name, found by their nickname and links too.
+      locationsFilter.setOptions(locations.map((l) => ({ ...option(l), aliases: readAliases(l.aliases), place: true })));
+      // And the cards' names, by the settings (name-display.js).
+      rememberNames(people, locations);
     } catch (err) {
       count.textContent = "Couldn't load people and locations: " + errorMessage(err);
     }
@@ -269,7 +273,7 @@ export function mount(_root, { signal }) {
     try {
       // The keyword is searched for on the device (the store), never sent.
       if (state.q.trim().length > MAX_KEYWORD_LENGTH) throw new Error(`Search for ${MAX_KEYWORD_LENGTH} characters or fewer.`);
-      const { ties, total, all_total, page, page_size } = await findTies(state);
+      const [{ ties, total, all_total, page, page_size }] = await Promise.all([findTies(state), namesLoaded]);
       if (request !== latestRequest) return;
       const totalPages = Math.ceil(total / page_size);
       count.textContent = showingText(total, all_total);
@@ -291,7 +295,8 @@ export function mount(_root, { signal }) {
   }
 
   showState();
-  loadFilterOptions();
+  // The cards wait for people's and locations' names (loadFilterOptions keeps them).
+  const namesLoaded = loadFilterOptions();
   loadTags();
   loadTies();
 }

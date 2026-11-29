@@ -90,7 +90,7 @@ function showPlanForm(plan, start, fromWorkshop) {
       variationsList);
     const visuals = visualSection({ item: plan ? { plan_id: plan.id } : null, idPrefix: "plan" });
     // "Open Album", once a saved plan has one.
-    const albumLabel = labelWithOpenLink({ htmlFor: "plan-album_url", label: "Album link", link: "Open Album" });
+    const albumLabel = labelWithOpenLink({ htmlFor: "plan-album_url", label: "Album link", link: "Album" });
     const saveButton = h("button", { type: "submit", className: "primary", id: "plan-save" }, plan ? "Save changes" : "Add plan");
 
     const form = h("form", { id: "plan-form", onsubmit: save },

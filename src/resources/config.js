@@ -6,7 +6,7 @@
 import { BadInput } from "../http.js";
 import { toRoleOrNull, TIE_TYPES } from "../ties/parse.js";
 import {
-  cleanText, toIntOrNull, toNumberOrNull, toFlag, toChoiceOrNull, toUrlOrNull, encryptedText, toDateOrNull,
+  cleanText, toIntOrNull, toNumberOrNull, toFlag, toFlagOrNull, toChoiceOrNull, toUrlOrNull, encryptedText, toDateOrNull,
 } from "../parse.js";
 
 export const PLAN_STAGES = ["idea", "developing", "ready", "retired"];
@@ -92,11 +92,21 @@ export const RESOURCES = {
       about: { parse: encryptedText },
       // When their About was last shared by them (migration 0024): plain.
       about_shared_on: { parse: toDateOrNull },
+      // Added to new ties and workshops (migration 0037): null is unchosen,
+      // which counts for "Me" but no one else. One other person at most
+      // (routes.js clears the old one).
+      is_default: { parse: toFlagOrNull },
+      // Where they're based (migration 0037), in place of based_in:
+      // encrypted in the browser, like it. country: a two-letter code,
+      // checked there.
+      city: { parse: encryptedText },
+      state_province: { parse: encryptedText },
+      country: { parse: encryptedText },
     },
     // connection_id (migration 0026): my side of a connection to their
     // account, if it's on this card. Shown, never edited here: only the
     // connections routes set it.
-    columns: "id, name, pronouns, notes, is_self, default_role, is_educator, based_in, aliases, about, about_shared_on, connection_id, archived_at, created_at, updated_at",
+    columns: "id, name, pronouns, notes, is_self, default_role, is_educator, based_in, aliases, about, about_shared_on, is_default, city, state_province, country, connection_id, archived_at, created_at, updated_at",
     orderBy: "is_self DESC, name COLLATE NOCASE",
     // "Add & archive" in the tie form's people picker: someone tied with once.
     archiveOnCreate: true,
@@ -118,8 +128,11 @@ export const RESOURCES = {
       // Its socials and listings (migration 0036): a sealed JSON list of
       // { platform, alias }, as on people (public/js/aliases.js).
       aliases: { parse: encryptedText },
+      // Its street (migration 0037): plain, like the rest of the address,
+      // and not shown on its card.
+      street: { parse: cleanText },
     },
-    columns: "id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, aliases, archived_at, created_at, updated_at",
+    columns: "id, name, notes, maps_url, city, state_province, country, latitude, longitude, is_default, aliases, street, archived_at, created_at, updated_at",
     orderBy: "name COLLATE NOCASE",
     // "Archive now" on the add screen and "Add & archive" in the tie form: a
     // one-off spot, saved but kept out of pickers.

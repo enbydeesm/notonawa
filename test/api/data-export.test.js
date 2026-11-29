@@ -38,7 +38,8 @@ describe("GET /api/data/export", () => {
 
     expect(doc).toMatchObject({ format: "notonawa-export", version: 1 });
     expect(doc.account.recovery_email_set).toBe(true);
-    expect(doc.account.settings).toEqual({ top_label: "rigger", bottom_label: null, theme: "light", seen_release: "2026.10.19.001", hide_welcome: true, default_shape: [20, 70, 60, 165] });
+    expect(doc.account.settings).toEqual({ top_label: "rigger", bottom_label: null, theme: "light", seen_release: "2026.10.19.001", hide_welcome: true, default_shape: [20, 70, 60, 165],
+      scene_names: null, location_cards: null });
     expect(doc.account.feedback).toEqual([
       { kind: "idea", message: "Dark mode charts", app_version: "2026.10.20.001", created_at: expect.any(String) },
     ]);

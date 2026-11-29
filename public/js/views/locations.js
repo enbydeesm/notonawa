@@ -11,6 +11,25 @@ import { setupResourcePage } from "../resource-page.js";
 import { placeText } from "../list-order.js";
 import { LOCATION_PLATFORMS, readAliases, aliasesText } from "../aliases.js";
 import { aliasRows } from "../alias-rows.js";
+import { countryField } from "../places.js";
+import { iconLink } from "../open-link.js";
+
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Lines of text, shorter toward the bottom: the location has notes. */
+function notesIcon() {
+  const icon = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24", class: "notes-icon", role: "img", "aria-label": "Has notes",
+    fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round",
+  })) icon.setAttribute(k, v);
+  const title = document.createElementNS(SVG, "title");
+  title.textContent = "Has notes";
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", "M3 5h18M3 10h18M3 15h11M3 20h7");
+  icon.append(title, path);
+  return icon;
+}
 
 /**
  * @param {HTMLElement} _root the view's element
@@ -51,7 +70,10 @@ export function mount(_root, { signal }) {
 
   // Its socials and listings (alias-rows.js), with Shibari Study and Shibari
   // Atlas as well as people's platforms.
-  const aliasList = aliasRows({ container: $("#location-aliases"), addButton: $("#location-add-alias"), platforms: LOCATION_PLATFORMS, signal });
+  const aliasList = aliasRows({
+    container: $("#location-aliases"), addButton: $("#location-add-alias"), platforms: LOCATION_PLATFORMS,
+    scene: /** @type {HTMLInputElement} */ ($("#location-nickname")), signal,
+  });
 
   const page = setupResourcePage({
     resource: "locations",
@@ -64,9 +86,12 @@ export function mount(_root, { signal }) {
     // The default location stays at the top, whatever the order.
     searchable: { noun: "locations", pinned: (loc) => !!loc.is_default, slot: $("#locations-search") },
     onEdit: (loc) => { editingId = loc?.id ?? null; showDefaultFlag(); aliasList.fill(readAliases(loc?.aliases)); },
-    prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()) }),
+    // The nickname first of the aliases; the country as its two-letter code, or refused (places.js).
+    prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()), country: countryField(data.country, true) }),
 
-    // The name (which opens the dialog), then where it is and its notes.
+    // The name (which opens the dialog), with a notes icon at the right if
+    // it has notes (they're in the dialog only); then where it is (not its
+    // street), with Maps at the right.
     renderItem: (loc, _locations, edit) => {
       const place = placeText({ city: loc.city, state_province: loc.state_province, country: loc.country });
       // The API only accepts http(s) links; check again before making one clickable.
@@ -74,12 +99,11 @@ export function mount(_root, { signal }) {
       return [
         h("div", { className: "item-title name-title" },
           h("button", { type: "button", className: "name-button", onclick: edit }, loc.name),
-          loc.is_default ? h("span", { className: "badge" }, "Default") : null),
-        // Where it is, with Open in Maps at the right of the same row.
+          loc.is_default ? h("span", { className: "badge" }, "Default") : null,
+          loc.notes ? h("span", { className: "card-icons" }, notesIcon()) : null),
         place || maps ? h("div", { className: "place-row" },
           place ? h("span", { className: "item-meta" }, place) : null,
-          maps ? h("a", { className: "maps-link", href: loc.maps_url, target: "_blank", rel: "noopener noreferrer" }, "Open in Maps") : null) : null,
-        loc.notes ? h("div", { className: "item-notes" }, loc.notes) : null,
+          maps ? iconLink("Maps", loc.maps_url, "maps-link") : null) : null,
       ];
     },
 

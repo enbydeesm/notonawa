@@ -945,7 +945,14 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `LOCATION_PLATFORMS` with Shibari Study and Shibari Atlas); `aliasLink`,
   a saved one's profile or website link; `personMatch`, what a people search
   finds and shows), `alias-rows.js` (the People and Locations forms' rows of
-  platform and name, with Open link on saved ones), `list-tools.js` and `list-order.js`
+  platform and name, with Open link on saved ones, and the Scene Name or
+  Nickname field kept as the first scene alias), `places.js` (pure: City,
+  State and a two-letter Country; splitting an old "Based in"; country
+  codes from `countries.js`, data only) and `place-upgrade.js` (after each
+  unlock, saves people still on the old "Based in" and locations' countries
+  as codes), `name-display.js` (pure: the two name settings, and cards'
+  names for people and locations by id), `linked-dialog.js` (a linked
+  person's Linked dialog: shared or not, Safety Number, Unlink), `list-tools.js` and `list-order.js`
   (People and Locations: the search box and sort buttons, and the pure
   filtering and sorting; `placeText`, a location's "City, State,
   Country"), `csv.js`, `import-csv.js` and

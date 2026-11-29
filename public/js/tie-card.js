@@ -2,12 +2,14 @@
 // tie form. Shared by the Ties view and the Analytics view's list of the
 // ties behind a chart.
 
+import { cardParticipant, cardLocationName } from "./name-display.js";
+import { iconLink } from "./open-link.js";
 import { h, $, opensOnTap } from "./dom.js";
 import { selfLast } from "./people-order.js";
 import { openTieForm } from "./tie-form.js";
 import { cardDate, attachedText } from "./format.js";
 import { ratingHanks } from "./rope-rating.js";
-import { placeLine, participantLabel, peopleThatFit } from "./ties-view.js";
+import { placeLine, peopleThatFit } from "./ties-view.js";
 import { roleName } from "./roles.js";
 import { getTie } from "./store/index.js";
 import { isWebLink } from "./links.js";
@@ -26,17 +28,18 @@ function renderLabel(label) {
  * @param {(id: string) => void} onEdit runs when the card is tapped
  */
 export function tieCard(tie, onEdit) {
-  const place = placeLine(tie);
+  // The location by the setting (its nickname, if chosen); people too (name-display.js).
+  const place = placeLine({ ...tie, location_name: tie.location_name && cardLocationName(tie.location_id, tie.location_name) });
   // As entered, with "this is me" last.
   const people = selfLast(tie.participants).map((/** @type {any} */ p, /** @type {number} */ i) => {
-    const { name, role } = participantLabel(p);
+    const { name, role } = cardParticipant(p);
     return h("span", { className: "tie-person" }, i > 0 ? ", " : "", renderLabel(name), ` (${roleName(role)})`);
   });
 
   return opensOnTap(h("article", { className: "tie-card" },
     h("button", { type: "button", className: "tie-title", onclick: () => onEdit(tie.id) }, tie.title || "Untitled tie"),
     h("span", { className: "tie-date" }, cardDate(tie.tie_date)),
-    h("div", { className: "tie-place" }, place.flatMap((part, i) => (i === 0 ? [renderLabel(part)] : [" ", renderLabel(part)]))),
+    h("div", { className: "tie-place" }, placeParts(place)),
     tie.success_rating != null
       ? h("div", { className: "tie-rating" }, ratingHanks(tie.success_rating, `Rating ${tie.success_rating}/5`))
       : null,
@@ -50,6 +53,19 @@ export function tieCard(tie, onEdit) {
       visuals: tie.visual_count, plans: tie.plans.filter((/** @type {any} */ p) => p.plan_id !== null).length,
     }), tie.album_url)
   ), () => onEdit(tie.id));
+}
+
+/**
+ * The type and "at" the location: on one line when it fits; when it
+ * doesn't, "at …" moves to the next line as a whole.
+ * @param {import("./ties-view.js").Label[]} parts placeLine's
+ */
+function placeParts(parts) {
+  const at = parts.findIndex((p) => p.text === "at" && !p.deleted);
+  if (at < 0) return parts.flatMap((part, i) => (i === 0 ? [renderLabel(part)] : [" ", renderLabel(part)]));
+  const before = parts.slice(0, at).flatMap((part, i) => (i === 0 ? [renderLabel(part)] : [" ", renderLabel(part)]));
+  const after = h("span", { className: "tie-at" }, "at ", ...parts.slice(at + 1).map(renderLabel));
+  return before.length ? [...before, " ", after] : [after];
 }
 
 /**
@@ -70,15 +86,14 @@ export function visualsRow(text, url, { links = [], end = null } = {}) {
 }
 
 /**
- * "Open album", in a new tab: only for a web link (it was checked before
- * it was sealed, and is checked again here).
+ * "Album" and the open-link icon, in a new tab: only for a web link (it
+ * was checked before it was sealed, and is checked again here).
  * @param {unknown} url opened
  * @param {string} className
  */
 export function albumLink(url, className) {
   if (!isWebLink(url)) return null;
-  return h("span", { className },
-    h("a", { href: /** @type {string} */ (url), target: "_blank", rel: "noopener noreferrer" }, "Open album"));
+  return h("span", { className }, iconLink("Album", /** @type {string} */ (url)));
 }
 
 /**

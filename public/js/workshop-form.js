@@ -138,8 +138,8 @@ function showWorkshopForm(workshop, start) {
     const saveButton = h("button", { type: "submit", className: "primary", id: "workshop-save" }, workshop ? "Save changes" : "Save workshop");
     const visuals = visualSection({ item: workshop ? { workshop_id: workshop.id } : null, idPrefix: "workshop" });
     // "Open Album", once a saved workshop has one.
-    const albumLabel = labelWithOpenLink({ htmlFor: "workshop-album_url", label: "Album link", link: "Open Album" });
-    const eventLabel = labelWithOpenLink({ htmlFor: "workshop-event_url", label: "Event link", link: "Open Event" });
+    const albumLabel = labelWithOpenLink({ htmlFor: "workshop-album_url", label: "Album link", link: "Album" });
+    const eventLabel = labelWithOpenLink({ htmlFor: "workshop-event_url", label: "Event link", link: "Event" });
     const startInput = privateField(h("input", {
       id: "workshop-start_date", name: "start_date", type: "date", value: today(), required: true,
       onchange: () => { endInput.min = startInput.value; },
@@ -402,10 +402,19 @@ function showWorkshopForm(workshop, start) {
         selfId = people.find((p) => p.is_self)?.id ?? null;
         showCostLabel();
         startAtDefaultLocation();
+        startWithDefaultPeople();
         startOnLastCurrency(mine);
       } catch (err) {
         showMessage(message, "Couldn't load people and locations: " + errorMessage(err), true);
       }
+    }
+
+    // A new workshop's People start with my default people, as a new tie's do.
+    function startWithDefaultPeople() {
+      if (workshop || savedId) return;
+      const untouched = !changes.changed();
+      participants.addDefaults();
+      if (untouched) changes.reset();
     }
 
     // A new workshop starts at my default location, as a new tie does.

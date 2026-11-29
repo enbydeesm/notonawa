@@ -27,6 +27,7 @@ const KINDS = { people: "person", locations: "location" };
  *   renderItem: (item: Item, items: Item[], edit: () => void) => any,
  *   confirmDelete: (item: Item) => Promise<DeleteChoice>,
  *   beforeFill?: (item: Item) => void,
+ *   afterFill?: (item: Item) => void,
  *   onEdit?: (item: Item | null) => void,
  *   canRemove?: (item: Item) => boolean,
  *   onLoad?: (items: Item[], archived: boolean) => void,
@@ -48,6 +49,8 @@ const KINDS = { people: "person", locations: "location" };
  * signal: aborts when the view is left.
  * onEdit: runs whenever the form switches to editing an item, or back to
  *   adding one (null), after it's reset.
+ * afterFill: runs once an item's fields are filled in from it, for a field
+ *   that isn't simply its value (People's Default, its old Based in).
  * canRemove: false hides an item's Archive and Delete buttons (my own
  *   profile); the API refuses them too.
  * renderItem: draws an item's part of its row; edit opens it in the form.
@@ -127,6 +130,7 @@ export function setupResourcePage(config) {
         if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = !!item[el.name];
         else el.value = item[el.name] ?? "";
       }
+      config.afterFill?.(item);
       if (!dialog) form.scrollIntoView({ behavior: "smooth", block: "start" });
     }
     showMessage(message, "");

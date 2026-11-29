@@ -19,7 +19,7 @@ const CHECK_MAIL = `await (await import("/js/store/v2/contacts.js")).checkMailbo
 
 // A safety number's dialog for a person: its status, digits and QR code, closed again.
 const SAFETY = (/** @type {string} */ name) => `
-  await openPerson(${JSON.stringify(name)}); $("#person-verify").click();
+  await openPerson(${JSON.stringify(name)}); await linkedDialog("safety");
   for (let i = 0; i < 100 && !$("#verify-digits") && !$("#verify-waiting"); i++) await wait(100);
   const shown = [$("#verify-heading").textContent, $("#verify-status").textContent, $("#verify-digits")?.textContent ?? null,
     !!$(".contact-verify .qr-code path.qr-dark"), !$("#verify-mark").hidden];
@@ -55,7 +55,7 @@ export default async function () {
   await useTab("jude");
   await freshAccount();
   await go("/people");
-  await run(`await openPerson("Me"); set("#person-pronouns", "she/her"); set("#person-based_in", "York"); await submit();`);
+  await run(`await openPerson("Me"); set("#person-pronouns", "she/her"); set("#person-city", "York"); await submit();`);
   await loadPage("/signin");
   await go(link);
   check("Jude opens the invite, ticks Connect our accounts, adds Alex, and is asked to share back, with the same choices", await run(`
@@ -94,7 +94,7 @@ export default async function () {
     for (let i = 0; i < 50 && $(".connection-notice"); i++) await wait(100);
     for (let i = 0; i < 50 && !personNames().includes("Jude"); i++) await wait(100);
     await calm(300);
-    await openPerson("Jude"); const onCard = [$("#person-pronouns").value, $("#person-based_in").value, $("#person-update-badge").hidden];
+    await openPerson("Jude"); const onCard = [$("#person-pronouns").value, $("#person-city").value, $("#person-update-badge").hidden];
     $("[data-cancel-edit]").click(); await calm(200);
     return [suggested, onCard, (() => { ${CARDS} })()];`), ["Jude", ["she/her", "", true], [["Jude", true, []], ["Me", false, []]]]);
   const alexSees = await run(SAFETY("Jude"));
@@ -121,7 +121,7 @@ export default async function () {
     return [location.hash, $("#verify-said").textContent];`);
   await go("/people");
   check("scanning Alex's code verifies Alex, and their card says so", [verifiedSaid, await run(`
-    await openPerson("Alex"); const flag = $("#person-verify-label").textContent; $("[data-cancel-edit]").click(); await calm(200);
+    await openPerson("Alex"); const flag = (await linkedDialog()).verified ? "Verified" : "Safety Number"; $("[data-cancel-edit]").click(); await calm(200);
     return flag;`)],
   [["", "Verified: your account and Alex's are connected with no one in between. Their card now says so."], "Verified"]);
 
@@ -129,11 +129,21 @@ export default async function () {
   await useTab("main");
   await go("/people");
   check("Alex marks Jude verified once the numbers match", await run(`
-    await openPerson("Jude"); $("#person-verify").click();
+    await openPerson("Jude"); await linkedDialog("safety");
     for (let i = 0; i < 100 && !$("#verify-digits"); i++) await wait(100);
     $("#verify-mark").click(); for (let i = 0; i < 50 && $(".contact-verify"); i++) await wait(100); await calm(500);
-    await openPerson("Jude"); const flag = $("#person-verify-label").textContent; $("[data-cancel-edit]").click(); await calm(200);
+    await openPerson("Jude"); const flag = (await linkedDialog()).verified ? "Verified" : "Safety Number"; $("[data-cancel-edit]").click(); await calm(200);
     return flag;`), "Verified");
+  check("Linked opens a dialog saying whether I've shared my profile with them, with Safety Number and Unlink side by side", await run(`
+    await openPerson("Jude");
+    const linked = await linkedDialog();
+    $("#person-linked").click(); await calm(300);
+    const [safety, unlink] = [$("#linked-safety").getBoundingClientRect(), $("#linked-unlink").getBoundingClientRect()];
+    const row = Math.abs(safety.top - unlink.top) < 2 && safety.right <= unlink.left;
+    const broken = !!$("#linked-unlink .broken-link-icon");
+    $("#linked-close").click(); await calm(200); $("[data-cancel-edit]").click(); await calm(200);
+    return [/^You( haven't|'ve) shared your profile with Jude[.]$/.test(linked.status), linked.buttons, row, broken];`),
+    [true, ["Safety Number", "Unlink"], true, true]);
   // A key changes only when their account starts over, which a walkthrough
   // can't do: the mark is seeded here (the message bringing a new key is
   // unit-tested in store-contacts.test.js).
@@ -144,7 +154,7 @@ export default async function () {
   await go("/people");
   check("a changed key marks the card, warns in its dialog, and the safety number asks to check again", [
     await run(CARDS),
-    await run(`await openPerson("Jude"); const shown = [$("#person-key-changed").hidden, $("#person-verify-label").textContent];
+    await run(`await openPerson("Jude"); const shown = [$("#person-key-changed").hidden, (await linkedDialog()).verified ? "Verified" : "Safety Number"];
       $("[data-cancel-edit]").click(); await calm(200); return shown;`),
     (await run(SAFETY("Jude")))[1].startsWith("Their account's key has changed"),
   ], [[["Jude", true, ["Key changed"]], ["Me", false, []]], [false, "Safety Number"], true]);
@@ -180,7 +190,7 @@ export default async function () {
     await openPerson("Jude"); const badge = $("#person-update-badge").hidden; $("#person-update-badge").click(); await calm(400);
     const asked = [...document.querySelectorAll(".profile-update .merge-field legend")].map((l) => l.textContent);
     $("#update-save").click(); for (let i = 0; i < 50 && $(".profile-update"); i++) await wait(100); await calm(500);
-    await openPerson("Jude"); const basedIn = $("#person-based_in").value; $("[data-cancel-edit]").click(); await calm(200);
+    await openPerson("Jude"); const basedIn = $("#person-city").value; $("[data-cancel-edit]").click(); await calm(200);
     return [badge, asked, basedIn];`), [false, ["Based in"], "York"]);
   // Alex sends Jude a tie, through their connection.
   await run(`await store.saveTie(null, { title: "Rope jam", tie_date: "2026-11-01", tie_type: "floor", notes: "Lots of fun" });`);
@@ -233,7 +243,7 @@ export default async function () {
   await go("/people");
 
   check("Alex removes the connection, asking to clear their About from Jude's card", await run(`
-    await openPerson("Jude"); $("#person-unlink").click(); await calm(300);
+    await openPerson("Jude"); await linkedDialog("unlink");
     set("#connection-remove-about", true); await clickDialog("Remove connection");
     for (let i = 0; i < 50 && $("#person-dialog").open; i++) await wait(100); await calm(500);
     ${CARDS}`), [["Jude", false, []], ["Me", false, []]]);

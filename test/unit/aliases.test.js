@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { PLATFORMS, LOCATION_PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaText, personMatch, aliasLink } from "../../public/js/aliases.js";
+import {
+  PLATFORMS, LOCATION_PLATFORMS, tidyAliases, readAliases, aliasesText, sceneFirst, akaText, personMatch, aliasLink,
+  sceneName, withSceneName, shownName,
+} from "../../public/js/aliases.js";
 import { ALIAS_PLATFORMS } from "../../public/js/records/schema.js";
 
 /** @typedef {import("../../public/js/aliases.js").Alias} Alias */
@@ -12,24 +15,25 @@ const kitty = [
 ];
 
 describe("aliases", () => {
-  it("offers the platforms in the form's order", () => {
-    expect(PLATFORMS.map((p) => p.label)).toEqual(["Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"]);
+  it("offers the platforms in the form's order, without the scene name (it has its own field)", () => {
+    expect(PLATFORMS.map((p) => p.label)).toEqual(["FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Other"]);
   });
 
-  it("offers Locations the same, with Shibari Study and Shibari Atlas before Other", () => {
+  it("offers Locations its website and the directories first", () => {
     expect(LOCATION_PLATFORMS.map((p) => p.label)).toEqual([
-      "Scene name", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Website", "Shibari Study", "Shibari Atlas", "Other",
+      "Website", "Shibari Study", "Shibari Atlas", "FetLife", "Instagram", "X/Twitter", "Bluesky", "Discord", "Other",
     ]);
   });
 
-  it("asks for a link where one's wanted, a name or handle elsewhere", () => {
+  it("asks for a link where one's wanted, a name or handle elsewhere, either for Other", () => {
     const wantsLink = LOCATION_PLATFORMS.filter((p) => p.placeholder === "Website link").map((p) => p.value);
     expect(wantsLink).toEqual(["website", "shibari_study", "shibari_atlas"]);
-    expect(LOCATION_PLATFORMS.filter((p) => !wantsLink.includes(p.value)).every((p) => p.placeholder === "Name or handle")).toBe(true);
+    expect(LOCATION_PLATFORMS.find((p) => p.value === "other")?.placeholder).toBe("Name, handle or link");
+    expect(LOCATION_PLATFORMS.filter((p) => ![...wantsLink, "other"].includes(p.value)).every((p) => p.placeholder === "Name or handle")).toBe(true);
   });
 
   it("knows every platform the record schema accepts, and no others", () => {
-    expect(LOCATION_PLATFORMS.map((p) => p.value).sort()).toEqual([...ALIAS_PLATFORMS].sort());
+    expect(["scene", ...LOCATION_PLATFORMS.map((p) => p.value)].sort()).toEqual([...ALIAS_PLATFORMS].sort());
   });
 
   it("reads Discord, Website and the directories back as themselves, not as other", () => {
@@ -56,7 +60,14 @@ describe("aliases", () => {
     expect(aliasLink({ platform: "shibari_atlas", alias: "http://atlas.example" })).toBe("http://atlas.example");
   });
 
-  it("gives no link for a scene name, Discord or Other, nor for what can't be one", () => {
+  it("links Other when what's typed is a link, and not otherwise", () => {
+    expect(aliasLink({ platform: "other", alias: "linktr.ee/knotsam" })).toBe("https://linktr.ee/knotsam");
+    expect(aliasLink({ platform: "other", alias: "https://example.com" })).toBe("https://example.com");
+    expect(aliasLink({ platform: "other", alias: "Sammy" })).toBeNull();
+    expect(aliasLink({ platform: "other", alias: "sam.k" })).toBeNull();
+  });
+
+  it("gives no link for a scene name, Discord or Other's plain text, nor for what can't be one", () => {
     for (const platform of /** @type {const} */ (["scene", "discord", "other"])) expect(aliasLink({ platform, alias: "jude" })).toBeNull();
     expect(aliasLink({ platform: "website", alias: "not a link" })).toBeNull();
     expect(aliasLink({ platform: "website", alias: "javascript:alert(1)" })).toBeNull();
@@ -116,5 +127,31 @@ describe("aliases", () => {
     it("no match", () => {
       expect(personMatch("Jude", kitty, "zz").matches).toBe(false);
     });
+  });
+
+  it("keeps one scene name, first; another scene name becomes Other", () => {
+    expect(sceneName(kitty)).toBe("therawkitty");
+    expect(sceneName([])).toBeNull();
+    expect(withSceneName(" kat ", [{ platform: "scene", alias: "old" }, { platform: "x", alias: "k" }])).toEqual([
+      { platform: "scene", alias: "kat" }, { platform: "other", alias: "old" }, { platform: "x", alias: "k" }]);
+    expect(withSceneName("", [{ platform: "x", alias: "k" }])).toEqual([{ platform: "x", alias: "k" }]);
+  });
+
+  it("shows the scene name after the name, before it, or in its place, in lists and on cards", () => {
+    expect([shownName("Kat", kitty, "last", "list"), shownName("Kat", kitty, "last", "card")]).toEqual(["Kat (therawkitty)", "Kat"]);
+    expect([shownName("Kat", kitty, "first", "list"), shownName("Kat", kitty, "first", "card")]).toEqual(["therawkitty (Kat)", "therawkitty"]);
+    expect([shownName("Kat", kitty, "only", "list"), shownName("Kat", kitty, "only", "card")]).toEqual(["therawkitty", "therawkitty"]);
+    // Without a scene name, the name.
+    for (const mode of /** @type {const} */ (["first", "last", "only"])) expect(shownName("Sam", [], mode, "card")).toBe("Sam");
+  });
+
+  it("finds someone by any name or handle, labelled by the setting; only shows just the scene name", () => {
+    expect(personMatch("Kat", kitty, "@rawk", "first")).toEqual({ matches: true, label: "therawkitty (@rawk)" });
+    expect(personMatch("Kat", kitty, "@rawk", "last")).toEqual({ matches: true, label: "Kat (@rawk)" });
+    expect(personMatch("Kat", kitty, "kat", "first")).toEqual({ matches: true, label: "therawkitty (Kat)" });
+    expect(personMatch("Kat", kitty, "@rawk", "only")).toEqual({ matches: true, label: "therawkitty" });
+    expect(personMatch("Kat", kitty, "kat", "only")).toEqual({ matches: true, label: "therawkitty" });
+    expect(personMatch("Kat", kitty, "theraw", "last")).toEqual({ matches: true, label: "Kat (therawkitty)" });
+    expect(personMatch("Kat", kitty, "zz", "only").matches).toBe(false);
   });
 });

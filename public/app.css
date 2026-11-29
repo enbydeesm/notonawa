@@ -1,12 +1,13 @@
 :root {
   /* Native controls (date pickers, scrollbars) follow the mode too. */
   color-scheme: light;
-  /* --accent fills buttons and selected tags (with --accent-text on top) and
-     underlines. --accent-ink is the accent wherever it's text or a thin
-     outline: the yellow is too light to read on the light background, so
-     light mode uses a darker gold from the same hue (5.6:1). */
+  /* --accent fills buttons, selected tags and choices, and checked boxes
+     (with --accent-text on top). --accent-ink is the accent wherever it's
+     text, an icon, a thin outline or an underline: the yellow is too light
+     to read on the light background, so light mode uses the charts' purple
+     (5.5:1); dark mode uses the yellow for both. */
   --bg: #faf8f5; --card: #ffffff; --text: #222; --muted: #6b6b6b;
-  --line: #e4dfd8; --accent: #fec762; --accent-text: #222; --accent-ink: #8a5a00;
+  --line: #e4dfd8; --accent: #fec762; --accent-text: #222; --accent-ink: #7e51a2;
   --error: #b00020;
   --danger: #b00020; --danger-text: #fff;
   /* The analytics' chart colors, the same in both modes (only the grey
@@ -73,7 +74,7 @@ nav {
 }
 html { scroll-padding-top: 64px; }
 nav a { text-decoration: none; color: var(--muted); padding: 4px 0; }
-nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
+nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent-ink); }
 /* display: flex above would otherwise override [hidden] (see showNav). */
 nav[hidden] { display: none; }
 /* The room left over is shared out after each tab, so the poser's button
@@ -143,10 +144,12 @@ nav .nav-poser:disabled { opacity: 0.4; }
   justify-self: start; padding: 0; border: none; border-radius: 0; text-align: left;
   font-size: 1.05rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere;
 }
-.tie-title:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+.tie-title:hover { text-decoration: underline; text-decoration-color: var(--accent-ink); }
 .tie-date, .tie-rating { justify-self: end; white-space: nowrap; }
 .tie-date { font-size: 0.95rem; }
 .tie-place { grid-column: 1; font-size: 0.95rem; }
+/* "at" and the location: the rest of the line if it fits, else the next one, as a whole. */
+.tie-at { display: inline-block; max-width: 100%; }
 .tie-rating { grid-column: 2; }
 .tie-with, .tie-tags { grid-column: 1 / -1; }
 .tie-with { font-size: 0.95rem; white-space: nowrap; overflow: hidden; }
@@ -632,6 +635,8 @@ input, textarea, select {
   width: 100%; padding: 10px; font: inherit; color: var(--text);
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
 }
+/* Ticked boxes in the accent's fill (the poser's own boxes are grey). */
+input[type="checkbox"] { accent-color: var(--accent); }
 textarea { min-height: 90px; resize: vertical; }
 .row { display: flex; gap: 12px; }
 .row > div { flex: 1; min-width: 0; }
@@ -754,7 +759,7 @@ dialog .menu-title { margin: 4px 0 16px; text-align: center; }
   font-size: 1rem; font-weight: 400; text-align: left; text-decoration: none;
 }
 .menu-item svg { flex: none; width: 24px; height: 24px; }
-.menu-item[aria-current="page"] span { font-weight: 600; border-bottom: 2px solid var(--accent); }
+.menu-item[aria-current="page"] span { font-weight: 600; border-bottom: 2px solid var(--accent-ink); }
 .menu-message:empty { display: none; }
 /* The app's version, under everything in the menu and on sign-in. */
 .hint.app-version { margin-top: 12px; text-align: center; }
@@ -763,6 +768,17 @@ dialog .menu-title { margin: 4px 0 16px; text-align: center; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-row label { margin: 0; color: var(--text); font-size: 1rem; }
 .settings-heading { margin: 20px 0 0; font-size: 1rem; }
+/* How scene names and location nicknames show (settings-dialog.js): a row
+   of choices like the poser's mode switch, the chosen one filled, and what
+   it shows under it. */
+.setting-label { margin: 8px 0 4px; color: var(--muted); font-size: 0.95rem; }
+.setting-bar { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 4px; padding: 4px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.setting-bar .setting-choice { padding: 8px 4px; font-size: 1rem; border: 0; border-radius: 9px; background: transparent; color: var(--text); }
+.setting-bar .setting-choice[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.setting-formats { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 10px 0 0; font-size: 0.9rem; }
+.setting-formats dt { color: var(--muted); }
+.setting-formats dd { margin: 0; }
 .settings-form .message:empty { display: none; }
 /* An on/off switch: a pill with a knob, filled with the accent when on. */
 button.switch { flex: none; padding: 4px; border: none; border-radius: 999px; }
@@ -809,9 +825,13 @@ button.switch { flex: none; padding: 4px; border: none; border-radius: 999px; }
   font-size: 0.95rem; font-weight: 600; border-radius: 20%;
 }
 .label-add::after { content: ""; position: absolute; inset: -12px; }
-/* "Open Album" or "Open Event" after a link field's label, once the saved
-   item has one (open-link.js). */
-.open-link { font-size: 0.85rem; font-weight: 600; color: var(--accent-ink); }
+/* A word and the open-link icon after it ("Album ↗"), in a new tab
+   (open-link.js): after a link field's label, once the saved item has one,
+   and on cards. */
+.icon-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent-ink); text-decoration: none; }
+.icon-link[hidden] { display: none; }
+.icon-link .open-link-icon { width: 16px; height: 16px; flex: none; }
+.open-link { font-size: 0.85rem; }
 
 /* An "i" in a circle after a label: tapping it shows or hides an
    explanation under the label (a disclosure, so it works on touch screens
@@ -921,7 +941,7 @@ button.primary.save-changes[aria-disabled="true"] { background: transparent; col
 .pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin-top: 12px; }
 .pager:empty { display: none; }
 .pager button.link { padding: 4px 6px; }
-.pager button[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); border-radius: 0; }
+.pager button[aria-current="page"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent-ink); border-radius: 0; }
 .pager button:disabled { visibility: hidden; }
 .pager-gap { color: var(--muted); }
 
@@ -1189,15 +1209,27 @@ button.primary.save-changes[aria-disabled="true"] { background: transparent; col
 /* A label with its ? beside it (people.js), on the left of a name row. */
 .label-tip { display: inline-flex; align-items: center; gap: 8px; }
 .label-tip .info-button[hidden] { display: none; }
-/* The People dialog's "This is me", or a connection's link, under the
-   heading row at the right. */
-/* Safety Number at the left, Account linked at the right (alone, still at the right); the warning under both. */
-.person-flags { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-.person-flags .linked-flag { margin-left: auto; }
+/* The People form's first row: Linked at the left (on someone linked to
+   their account), Default and Educator at the right, the same on everyone;
+   a changed key's warning under them. */
+.person-flags { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 4px; }
+.person-checks { display: inline-flex; align-items: center; gap: 16px; margin-left: auto; }
+.person-checks input { width: auto; margin: 0; }
+.educator-flag .nav-icon, .educator-flag svg { width: 20px; height: 20px; flex: none; color: var(--accent-ink); }
 .person-flags .warning-note { flex-basis: 100%; }
-.verify-flag { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; }
-.verify-flag[hidden] { display: none; }
 .shield-icon { width: 18px; height: 18px; flex: none; }
+/* Name and Scene Name (or a location's Nickname) side by side, the same
+   width, their boxes level whatever their labels. */
+.name-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.name-pair label { white-space: nowrap; }
+.name-pair .label-tip { margin: 10px 0 4px; }
+.name-pair .label-tip label { margin: 0; }
+/* Pronouns and Default role: the box and the dropdown the same height. */
+.aligned-row { align-items: flex-end; }
+.aligned-row input, .aligned-row select { height: 2.75rem; }
+/* Based in City, State and a two-letter Country on one row. */
+.place-fields { display: grid; grid-template-columns: minmax(0, 1fr) 5rem 3.5rem; gap: 10px; align-items: end; }
+.place-fields label { white-space: nowrap; }
 button.update-flag { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-text); font: inherit; font-size: 0.75rem; font-weight: 600; }
 .person-flags:not(:has(> :not([hidden]))) { display: none; }
 .self-flag { display: inline-flex; align-items: center; gap: 6px; }
@@ -1211,10 +1243,13 @@ button.update-flag { border: 0; cursor: pointer; background: var(--accent); colo
    font; the name or link takes the rest. */
 .alias-row .alias-platform { flex: 0 0 auto; width: 7.6rem; padding-inline: 8px 4px; font-size: 0.85rem; }
 .alias-row .alias-field { position: relative; flex: 1; min-width: 0; }
-/* Open link inside the name box's right end (alias-rows.js), so the row
-   keeps its two boxes and its × on the corner. */
-.alias-field.has-link input { padding-right: 40px; }
-.alias-row .alias-open { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 34px; height: 34px; }
+/* Open link after the box, the × on the box's corner (alias-rows.js); a
+   row without one keeps the space, so the boxes line up. */
+.alias-row .alias-open, .alias-row .alias-open-space { flex: none; width: 40px; }
+.alias-row .alias-open {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--accent-ink);
+}
 .open-link-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* A person's or location's card: the name (which opens its dialog), then
@@ -1225,14 +1260,21 @@ button.update-flag { border: 0; cursor: pointer; background: var(--accent); colo
 /* A location card's place, with Open in Maps at the right of its row. */
 .place-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .place-row .maps-link { margin-left: auto; }
+.place-row .maps-link { font-size: 0.9rem; }
+/* A location card's notes icon, at the right of its name's row. */
+.notes-icon { width: 18px; height: 18px; flex: none; color: var(--accent-ink); }
+/* The Locations form's Default, under the heading at the left. */
+.location-flags { display: flex; margin-bottom: 4px; }
+.location-flags input { width: auto; margin: 0; }
+.location-flags .self-flag[hidden] { display: none; }
 .name-title .item-meta { font-weight: 400; }
 .name-button {
   padding: 0; border: none; border-radius: 0; background: none; text-align: left;
   font-size: 1rem; font-weight: 600; color: var(--text); overflow-wrap: anywhere;
 }
-.name-button:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+.name-button:hover { text-decoration: underline; text-decoration-color: var(--accent-ink); }
 .role-tag { padding: 1px 10px; font-size: 0.8rem; }
-.educator-icon { width: 22px; height: 22px; margin-left: auto; flex: none; stroke: var(--accent-ink); }
+.educator-icon { width: 22px; height: 22px; flex: none; stroke: var(--accent-ink); }
 
 /* People and Locations: a search box with the sort buttons beside it. */
 .list-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -1388,17 +1430,24 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
   padding: 4px 0; border: none; border-bottom: 2px solid transparent; border-radius: 0;
   background: transparent; color: var(--muted); font-weight: 600;
 }
-.subtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.subtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent-ink); }
 /* A workshop's days beside the title and its year (or, across years, the
    end date) under them, beside who taught it where: smaller and muted. */
 .workshop-card .tie-date, .workshop-card .tie-year { font-size: 0.85rem; color: var(--muted); }
-/* The two lines as one block in the top right corner, spanning the title's
-   and the teachers' rows, so neither row's height pulls them apart. */
+/* The date lines and the cost as one block in the top right corner,
+   spanning the title's, the teachers' and the place's rows, so no row's
+   height pulls them apart. */
 .workshop-card .workshop-dates {
-  grid-column: 2; grid-row: 1 / span 2; justify-self: end; align-self: start;
+  grid-column: 2; grid-row: 1 / span 3; justify-self: end; align-self: start;
   display: flex; flex-direction: column; align-items: flex-end; padding-top: 2px; line-height: 1.3;
 }
 .workshop-card .workshop-dates .tie-date, .workshop-card .workshop-dates .tie-year { white-space: nowrap; }
+/* What it cost: the symbol small and muted before the amount. */
+.workshop-cost { margin-top: 2px; font-size: 0.9rem; white-space: nowrap; }
+.workshop-cost-symbol { margin-right: 2px; font-size: 0.72rem; color: var(--muted); }
+/* At the bottom right: a taught one's attendees, then Event. */
+.workshop-end { display: inline-flex; align-items: baseline; gap: 12px; }
+.workshop-end .icon-link { align-self: center; }
 .summary-card .stat-pairs { margin-bottom: 12px; }
 .summary-card .item-meta { margin: 4px 0 0; }
 
@@ -1452,11 +1501,23 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
    dialog's heading, the inviter's banner, Shared by me's Connections, and
    the tickboxes that offer connecting. */
 .link-icon { width: 20px; height: 20px; flex: none; stroke: var(--accent-ink); }
-.name-title .link-icon { margin-left: auto; }
-.name-title .educator-icon + .link-icon { margin-left: 0; }
-.linked-flag { flex-wrap: wrap; justify-content: flex-end; font-size: 0.9rem; }
+/* A card's icons at the right: the educator's cap, then the link icon at the far right. */
+.card-icons { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+/* "Linked" on a linked person's form, opening the Linked dialog. */
+.linked-flag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; border: 0; background: none;
+  color: var(--accent-ink); font-weight: 600; font-size: 0.95rem;
+}
+.linked-flag[hidden] { display: none; }
 .linked-flag .link-icon { width: 18px; height: 18px; }
-.linked-flag button.link { font-size: 0.85rem; }
+/* The Linked dialog (linked-dialog.js): whether I've shared my profile,
+   then Safety Number and Unlink side by side. */
+.linked-status { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-weight: 600; }
+.linked-actions { display: flex; gap: 10px; margin-top: 16px; }
+.linked-actions button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; font-weight: 600; }
+.linked-actions button.outline { border: 1.5px solid var(--accent-ink); }
+.linked-actions button.danger { border-width: 1.5px; background: none; }
+.linked-actions svg { width: 20px; height: 20px; flex: none; }
 /* Any banner with a row of actions wraps, the actions under its words. */
 .notice:has(> .notice-actions) { flex-wrap: wrap; }
 .connection-title { display: flex; align-items: center; gap: 8px; }

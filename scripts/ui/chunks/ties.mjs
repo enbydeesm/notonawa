@@ -4,13 +4,13 @@ import { check, freshAccount, go, run, sleep } from "../harness.mjs";
 import { seedJournal } from "../seed.mjs";
 
 export default async function () {
-  await freshAccount();
+  await freshAccount({ meDefault: true });
   await seedJournal();
   console.log("Ties: logging");
   await go("/");
-  check("the Add a Tie card's + opens the log-a-tie dialog; pickers leave out archived items", await run(`
+  check("the Add a Tie card's + opens the log-a-tie dialog, starting with me (a default person); pickers leave out archived items", await run(`
     $("#add-tie").click(); await calm(600);
-    $("#tie-add-participant").click(); $("#tie-add-plan").click();
+    $("#tie-add-plan").click();
     const firstPerson = [lastBox("#tie-participants").value, $(".role").value];
     const hiddenAtFirst = $("#tie-location").offsetParent === null;
     $("#tie-location-show").click(); await wait(100);
@@ -47,7 +47,10 @@ export default async function () {
     second.closest(".picker-row").querySelector("button[aria-label=Remove]").click();
     return [listed, document.querySelectorAll("#tie-plans .picker-row").length];`),
     [["Hip harness, one-sided"], 1]);
-  check("incomplete person row is caught", await run(`set("#tie-title", "Floor session"); set("#tie-tie_type", "floor"); await choosePick(lastBox("#tie-participants"), "Me", "Me (you)"); $("#tie-save").click(); await calm(500); return [lastBox("#tie-participants").value, $("#tie-message").textContent];`),
+  check("incomplete person row is caught, a default person without a usual role too", await run(`
+    set("#tie-title", "Floor session"); set("#tie-tie_type", "floor");
+    $("#tie-save").click(); await calm(500);
+    return [lastBox("#tie-participants").value, $("#tie-message").textContent];`),
     ["Me (you)", "Couldn't save: Choose a person and a role for each row, or remove it."]);
   check("Edit tags opens an empty tag dialog", await run(`
     $("#tie-add-tags").click(); await calm(600);
@@ -104,7 +107,7 @@ export default async function () {
     hanks[1].click(); const two = value(); hanks[1].click(); const cleared = value(); hanks[3].click();
     return [two, cleared, value(), [...hanks].map((b) => b.classList.contains("filled") ? "x" : "o").join("")];`),
     ["2", "", "4", "xxxxo"]);
-  check("only the first person row starts with me; picking someone with a default role sets it, replacing a hand-picked one; someone without one keeps it", await run(`
+  check("only the first person row has me; a new one starts empty; picking someone with a default role sets it, replacing a hand-picked one; someone without one keeps it", await run(`
     $("#tie-add-participant").click(); await wait(50);
     const box = lastBox("#tie-participants"), role = () => document.querySelectorAll(".role")[1];
     const empty = [box.value, role().value];
@@ -126,12 +129,12 @@ export default async function () {
     const link = document.querySelector(".tie-card .tie-album a");
     const stored = (await store.findTies({})).ties[0];
     return [link?.textContent, link?.href, link?.target, link?.rel, !(await plainOnServer("photos.app.goo.gl/floor"))];`),
-    ["Open album", "https://photos.app.goo.gl/floor", "_blank", "noopener noreferrer", true]);
+    ["Album", "https://photos.app.goo.gl/floor", "_blank", "noopener noreferrer", true]);
   check("the card's date has no commas, and the album link follows what's attached, at the left", await run(`
     const c = document.querySelector(".tie-card"), album = c.querySelector(".tie-album").getBoundingClientRect();
     return [c.querySelector(".tie-date").textContent.includes(","), c.querySelector(".tie-visuals").innerText.replace(/\\s+/g, " "),
-      album.left - c.querySelector(".tie-photos").getBoundingClientRect().right < 20];`), [false, "1 plan Open album", true]);
-  check("the saved tie's form has Open Album by its album link's label; a new tie's doesn't", await run(`
+      album.left - c.querySelector(".tie-photos").getBoundingClientRect().right < 20];`), [false, "1 plan Album", true]);
+  check("the saved tie's form has Album, with its icon, by its album link's label; a new tie's doesn't", await run(`
     $(".tie-card .tie-title").click(); await calm(1000);
     const open = $("#tie-album_url-open");
     const saved = [open.hidden, open.textContent, open.getAttribute("href"), open.target, open.rel, open.closest(".label-row")?.querySelector("label")?.textContent];
@@ -140,7 +143,7 @@ export default async function () {
     const fresh = $("#tie-album_url-open").hidden;
     await closeDiscarding("#tie-close"); await calm(300);
     return [saved, fresh, !!document.querySelector("dialog[open]")];`),
-    [[false, "Open Album", "https://photos.app.goo.gl/floor", "_blank", "noopener noreferrer", "Album link"], true, false]);
+    [[false, "Album", "https://photos.app.goo.gl/floor", "_blank", "noopener noreferrer", "Album link"], true, false]);
   check("the nav stays pinned at the top while the list scrolls under it, and the people filter has no hint under it", await run(`
     const filler = document.createElement("div"); filler.className = "ui-filler"; filler.textContent = "x".repeat(20000);
     $("#view").append(filler); scrollTo(0, 2000); await wait(100);
@@ -193,7 +196,9 @@ export default async function () {
     await closeDiscarding("#tie-close"); await calm(300);
     return [kept, !!document.querySelector("dialog")];`), [[], false]);
 
-  await run(`$("#add-tie").click(); await calm(600); set("#tie-title", "Logged again"); set("#tie-tie_type", "floor"); $("#tie-save").click();`);
+  // Me starts in People (a default person), with no usual role: one's chosen.
+  await run(`$("#add-tie").click(); await calm(600); set("#tie-title", "Logged again"); set("#tie-tie_type", "floor");
+    document.querySelector("#tie-participants .role").value = "top"; $("#tie-save").click();`);
   await sleep(1500);
   check("saving a tie lists it first", await run(`return [location.pathname, titles()[0]];`), ["/", "Logged again"]);
   check("tapping a tie's card, not just its title, opens it", await run(`
@@ -213,7 +218,8 @@ export default async function () {
   check("its + opens the \"Add a tie\" dialog, and saving lists the new tie", await run(`
     $("#add-tie").click(); await calm(600);
     const heading = $("#tie-form-heading").textContent;
-    set("#tie-title", "Added from the card"); set("#tie-tie_type", "floor"); $("#tie-save").click(); await calm(1500);
+    set("#tie-title", "Added from the card"); set("#tie-tie_type", "floor");
+    document.querySelector("#tie-participants .role").value = "top"; $("#tie-save").click(); await calm(1500);
     return [heading, !!document.querySelector("dialog[open]"), titles()[0]];`),
     ["Add a tie", false, "Added from the card"]);
 }

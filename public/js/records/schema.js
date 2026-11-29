@@ -188,6 +188,10 @@ export const FIELDS = {
     default_role: oneOf(ROLES),
     is_educator: bool,
     based_in: text(LIMITS.shortText),
+    city: text(LIMITS.shortText),
+    state_province: text(LIMITS.shortText),
+    country: text(2),
+    is_default: bool,
     aliases: list(shape({ platform: required(oneOf(ALIAS_PLATFORMS)), alias: required(text(LIMITS.shortText)) }), 50),
     about: longText,
     about_shared_on: date,
@@ -208,6 +212,7 @@ export const FIELDS = {
     longitude: number(-180, 180),
     is_default: bool,
     aliases: list(shape({ platform: required(oneOf(ALIAS_PLATFORMS)), alias: required(text(LIMITS.shortText)) }), 50),
+    street: text(LIMITS.shortText),
     archived_at: timestamp,
   },
   workshop: {
@@ -236,7 +241,10 @@ export const FIELDS = {
   pose: { ...STAMPS, data: required(poseFormat), caption: text(LIMITS.caption), picture: id },
   pose_preset: { ...STAMPS, kind: required(oneOf(["body", "arms"])), name: text(LIMITS.shortText), data: required(object) },
   // default_shape: the poser's body sliders, [gender, muscle, weight, height] (records/settings.js checks their ranges).
-  settings: { ...STAMPS, top_label: text(LIMITS.roleName), bottom_label: text(LIMITS.roleName), default_shape: list(number(0, 1000), 4) },
+  settings: {
+    ...STAMPS, top_label: text(LIMITS.roleName), bottom_label: text(LIMITS.roleName), default_shape: list(number(0, 1000), 4),
+    scene_names: oneOf(["first", "last", "only"]), location_cards: oneOf(["name", "nickname"]),
+  },
   // Another account I'm connected to (contacts/rules.js): its pinned key and
   // account id, our mailboxes and pair key, the counters, and the person
   // it's on; or an invite of mine waiting.

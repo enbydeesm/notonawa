@@ -174,26 +174,37 @@
         <span class="dialog-icons" data-item-actions></span>
         <button type="button" class="icon-button" id="person-close" data-cancel-edit aria-label="Close" title="Close"></button>
       </div>
-      <!-- On someone linked to their account (connections.js): at the left,
-           their safety number (format 2, contact-verify.js); at the right,
-           the link icon, "Account linked" and Unlink. ("This is me" is a
-           badge after the heading, on my own profile only: people.js.) -->
-      <div class="person-flags">
-        <button type="button" class="link verify-flag" id="person-verify" hidden><span id="person-verify-icon"></span>
-          <span id="person-verify-label">Safety Number</span></button>
-        <span class="self-flag linked-flag" id="person-linked" hidden><span id="person-linked-icon"></span> Account linked
-          <button type="button" class="link" id="person-unlink">Unlink</button></span>
-        <p class="warning-note" id="person-key-changed" hidden>Their account's key has changed. Open Safety Number and check it with them in person.</p>
-      </div>
       <form id="form">
-        <div class="name-row">
-          <!-- On my own, a ? about the name my profile is shared with (people.js). -->
-          <span class="label-tip" id="person-name-label"><label for="person-name">Name</label></span>
-          <label class="self-flag"><input type="checkbox" name="is_educator"> Educator</label>
+        <!-- On someone linked to their account (connections.js): "Linked"
+             with the link icon at the left, opening the Linked dialog
+             (linked-dialog.js: shared or not, Safety Number and Unlink). At
+             the right, Default (added to new ties and workshops) and Educator.
+             ("This is me" is a badge after the heading, on my own profile
+             only: people.js.) -->
+        <div class="person-flags">
+          <button type="button" class="linked-flag" id="person-linked" hidden><span id="person-linked-icon"></span><span>Linked</span></button>
+          <span class="person-checks">
+            <label class="self-flag" id="person-default-flag" title="Added to new ties and workshops"><input type="checkbox" name="is_default" id="person-is_default"> Default</label>
+            <label class="self-flag educator-flag"><input type="checkbox" name="is_educator"><span id="person-educator-icon"></span> Educator</label>
+          </span>
+          <p class="warning-note" id="person-key-changed" hidden>Their account's key has changed. Tap Linked, open Safety Number and check it with them in person.</p>
         </div>
-        <input id="person-name" name="name" required autocomplete="off" spellcheck="false">
+        <!-- Name and the scene name, side by side. The scene name is saved
+             as the first of the aliases (alias-rows.js), so it has no name
+             of its own. On my own, a ? about the name my profile is shared
+             with (people.js). -->
+        <div class="name-pair">
+          <div>
+            <span class="label-tip" id="person-name-label"><label for="person-name">Name</label></span>
+            <input id="person-name" name="name" required autocomplete="off" spellcheck="false">
+          </div>
+          <div>
+            <label for="person-scene">Scene Name</label>
+            <input id="person-scene" autocapitalize="none" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
 
-        <div class="row">
+        <div class="row aligned-row">
           <div>
             <label for="person-pronouns">Pronouns</label>
             <input id="person-pronouns" name="pronouns" placeholder="e.g. they/them" autocapitalize="none" autocomplete="off" spellcheck="false">
@@ -207,14 +218,28 @@
           </div>
         </div>
 
-        <!-- Encrypted, like the notes and the names below. -->
-        <label for="person-based_in">Based in</label>
-        <input id="person-based_in" name="based_in" placeholder="e.g. Seattle, WA" autocomplete="off" spellcheck="false">
+        <!-- Where they're based: encrypted, like the notes and the names
+             below. Country is a two-letter code (places.js). Someone saved
+             before these has their old "Based in" split into them. -->
+        <div class="place-fields">
+          <div>
+            <label for="person-city">Based in City</label>
+            <input id="person-city" name="city" autocomplete="off" spellcheck="false">
+          </div>
+          <div>
+            <label for="person-state_province">State</label>
+            <input id="person-state_province" name="state_province" autocomplete="off" spellcheck="false" autocapitalize="characters">
+          </div>
+          <div>
+            <label for="person-country">Country</label>
+            <input id="person-country" name="country" maxlength="2" placeholder="US" autocomplete="off" spellcheck="false" autocapitalize="characters">
+          </div>
+        </div>
 
         <!-- Rows of platform and name or link, added with + (alias-rows.js). -->
         <div class="label-row">
-          <label id="person-aliases-label">Social &amp; Scene Names</label>
-          <button type="button" class="label-add" id="person-add-alias" aria-label="Add a social or scene name" title="Add a social or scene name"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
+          <label id="person-aliases-label">Aliases &amp; Links</label>
+          <button type="button" class="label-add" id="person-add-alias" aria-label="Add an alias or link" title="Add an alias or link"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
         </div>
         <div id="person-aliases" role="group" aria-labelledby="person-aliases-label"></div>
 
@@ -273,18 +298,32 @@
         <button type="button" class="icon-button" id="location-close" data-cancel-edit aria-label="Close" title="Close"></button>
       </div>
       <form id="form">
-        <!-- "Default": where new ties start. Only one location is the
-             default; ticking another asks whether to replace it
-             (locations.js). Not for one archived now. -->
-        <div class="name-row">
-          <label for="location-name">Name</label>
+        <!-- "Default": where new ties start, under the heading at the left.
+             Only one location is the default; ticking another asks whether
+             to replace it (locations.js). Not for one archived now. -->
+        <div class="location-flags">
           <label class="self-flag" id="location-default-flag" title="New ties start at this location"><input type="checkbox" name="is_default" id="location-is_default"> Default</label>
         </div>
-        <input id="location-name" name="name" required autocomplete="off" spellcheck="false">
+        <!-- Name and its nickname, side by side. The nickname is saved as the
+             first of the aliases (alias-rows.js), so it has no name of its own. -->
+        <div class="name-pair">
+          <div>
+            <label for="location-name">Name</label>
+            <input id="location-name" name="name" required autocomplete="off" spellcheck="false">
+          </div>
+          <div>
+            <label for="location-nickname">Nickname</label>
+            <input id="location-nickname" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
 
         <label for="location-maps_url">Google Maps link (dropped pins work best)</label>
         <input id="location-maps_url" name="maps_url" type="url" placeholder="https://maps.app.goo.gl/…" autocomplete="off" spellcheck="false">
         <p class="hint" id="location-maps-hint">Paste a link to fill in the latitude and longitude.</p>
+
+        <!-- Not shown on its card. -->
+        <label for="location-street">Street</label>
+        <input id="location-street" name="street" autocomplete="off" spellcheck="false">
 
         <div class="row">
           <div>
@@ -292,7 +331,7 @@
             <input id="location-city" name="city" autocomplete="off" spellcheck="false">
           </div>
           <div>
-            <label for="location-state_province">State/Province</label>
+            <label for="location-state_province">State</label>
             <input id="location-state_province" name="state_province" autocomplete="off" spellcheck="false" autocapitalize="characters">
           </div>
         </div>
@@ -301,7 +340,8 @@
         <div class="row">
           <div>
             <label for="location-country">Country</label>
-            <input id="location-country" name="country" autocomplete="off" spellcheck="false" autocapitalize="characters">
+            <!-- A two-letter code (places.js). -->
+            <input id="location-country" name="country" maxlength="2" placeholder="US" autocomplete="off" spellcheck="false" autocapitalize="characters">
           </div>
           <div class="coord-field">
             <label for="location-latitude">Lat</label>
@@ -315,8 +355,8 @@
 
         <!-- Rows of platform and name or link, added with + (alias-rows.js). -->
         <div class="label-row">
-          <label id="location-aliases-label">Social &amp; Scene Names</label>
-          <button type="button" class="label-add" id="location-add-alias" aria-label="Add a social or scene name" title="Add a social or scene name"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
+          <label id="location-aliases-label">Aliases &amp; Links</label>
+          <button type="button" class="label-add" id="location-add-alias" aria-label="Add an alias or link" title="Add an alias or link"><svg class="plus-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 9.3v13.4M9.3 16h13.4"/></svg></button>
         </div>
         <div id="location-aliases" role="group" aria-labelledby="location-aliases-label"></div>
 

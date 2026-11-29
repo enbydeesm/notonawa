@@ -1,9 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { parseSettings, MAX_ROLE_NAME } from "../../src/account/settings.js";
 
-const DEFAULTS = { top_label: null, bottom_label: null, theme: null, seen_release: null, hide_welcome: false, default_shape: null };
+const DEFAULTS = { top_label: null, bottom_label: null, theme: null, seen_release: null, hide_welcome: false, default_shape: null,
+  scene_names: null, location_cards: null };
 
 describe("parseSettings", () => {
+  it("takes how scene names and location nicknames show, or null for the default", () => {
+    expect(parseSettings({ scene_names: "only", location_cards: "nickname" }, DEFAULTS)).toEqual({ scene_names: "only", location_cards: "nickname" });
+    expect(parseSettings({ scene_names: null }, DEFAULTS)).toEqual({ scene_names: null });
+    expect(() => parseSettings({ scene_names: "middle" }, DEFAULTS)).toThrow("first, last or only");
+    expect(() => parseSettings({ location_cards: 1 }, DEFAULTS)).toThrow("name or nickname");
+  });
+
   it("changes only what's sent", () => {
     expect(parseSettings({ theme: "light" }, DEFAULTS)).toEqual({ theme: "light" });
     expect(parseSettings({ top_label: "rigger" }, DEFAULTS)).toEqual({ top_label: "rigger" });

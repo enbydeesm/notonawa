@@ -78,6 +78,38 @@ describe("plans, people and locations", () => {
     expect((await call("/api/plans", { method: "POST", body: { title: "x", plan_type: "stage" } })).status).toBe(400);
   });
 
+  it("keeps one default person besides me: setting another moves it, my own is left alone, archiving clears it", async () => {
+    /** @returns {Promise<[string, number | null][]>} */
+    const defaults = async () => (await call("/api/people?archived=all")).body
+      .filter((/** @type {any} */ p) => (p.is_self ? p.is_default !== 0 : p.is_default === 1))
+      .map((/** @type {any} */ p) => [p.name, p.is_default]);
+    const mine = (await call("/api/people?archived=all")).body.find((/** @type {any} */ p) => p.is_self);
+    const me = mine.id;
+    // Unchosen (null): "Me" counts as a default until unticked.
+    expect(await defaults()).toEqual([[mine.name, null]]);
+    const sam = await create("/api/people", { name: "Sam", is_default: 1 });
+    const kat = await create("/api/people", { name: "Kat" });
+    expect((await call(`/api/people/${kat}`, { method: "PUT", body: { name: "Kat", is_default: 1 } })).status).toBe(200);
+    expect((await defaults()).filter(([, d]) => d === 1)).toEqual([["Kat", 1]]);
+    // My own, ticked or not, doesn't move the other one.
+    await call(`/api/people/${me}`, { method: "PUT", body: { name: mine.name, is_default: 1 } });
+    await call(`/api/people/${me}`, { method: "PUT", body: { name: mine.name, is_default: 0 } });
+    expect(await defaults()).toEqual([["Kat", 1]]);
+    expect((await call(`/api/people/${kat}/archive`, { method: "POST" })).status).toBe(200);
+    expect(await defaults()).toEqual([]);
+    expect((await call(`/api/people/${sam}`, { method: "PUT", body: { name: "Sam", is_default: 1 } })).status).toBe(200);
+    expect(await call(`/api/people/${kat}`, { method: "PUT", body: { name: "Kat", is_default: 1 } }))
+      .toEqual({ status: 400, body: { error: "An archived person can't be a default. Restore them first." } });
+  });
+
+  it("keeps a location's street, and a person's City, State and Country sealed", async () => {
+    const id = await create("/api/locations", { name: "Loft", street: " 12 Pike St ", city: "Seattle", country: "US" });
+    expect((await call("/api/locations?archived=false")).body).toContainEqual(expect.objectContaining({ id, street: "12 Pike St", country: "US" }));
+    expect((await call("/api/people", { method: "POST", body: { name: "Sam", city: "Seattle" } })).status).toBe(400);
+    const sam = await create("/api/people", { name: "Sam", city: sealed("Seattle"), state_province: sealed("WA"), country: sealed("US") });
+    expect((await call("/api/people?archived=false")).body).toContainEqual(expect.objectContaining({ id: sam, city: sealed("Seattle") }));
+  });
+
   it("keeps one default location: setting another moves it, archiving clears it", async () => {
     /** @returns {Promise<string[]>} */
     const defaults = async () => (await call("/api/locations?archived=all")).body

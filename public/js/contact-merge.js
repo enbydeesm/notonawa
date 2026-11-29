@@ -6,7 +6,16 @@
 // date they shared it; an invite without one leaves both as they were. My
 // private notes are never touched.
 
+import { placeLabel } from "./places.js";
 import { readAliases, aliasesText, tidyAliases } from "./aliases.js";
+
+/**
+ * Where someone's based, as a person's fields: City, State and Country.
+ * @param {{ city?: string | null, state_province?: string | null, country?: string | null }} from
+ */
+function placeFields(from) {
+  return { city: from.city ?? null, state_province: from.state_province ?? null, country: from.country ?? null };
+}
 
 /** @typedef {import("./profile-share.js").SharedProfile} SharedProfile */
 /** @typedef {import("./aliases.js").Alias} Alias */
@@ -16,6 +25,7 @@ import { readAliases, aliasesText, tidyAliases } from "./aliases.js";
  * @typedef {{
  *   name: string, pronouns: string | null, notes: string | null, default_role: string | null,
  *   is_educator: number | boolean, based_in: string | null, aliases: string | null, about: string | null,
+ *   city?: string | null, state_province?: string | null, country?: string | null, is_default?: number | boolean | null,
  *   about_shared_on?: string | null,
  * }} Person
  */
@@ -61,7 +71,7 @@ export function fieldChoices(mine, theirs, roleLabel = (role) => role) {
       theirs: roleLabel(theirs.default_role), choice: mine.default_role ? "mine" : "theirs",
     });
   }
-  ask("based_in", "Based in", mine.based_in, theirs.based_in, "theirs");
+  ask("based_in", "Based in", placeLabel(mine) || null, placeLabel(theirs) || undefined, "theirs");
   if (theirs.is_educator && !mine.is_educator) ask("is_educator", "Educator", "No", "Yes", "theirs");
   return choices;
 }
@@ -101,7 +111,9 @@ export function mergedPerson(mine, theirs, choices, aliases, today) {
     notes: mine.notes,
     default_role: take("default_role") ? (theirs.default_role ?? null) : mine.default_role,
     is_educator: take("is_educator") ? true : !!mine.is_educator,
-    based_in: take("based_in") ? (theirs.based_in ?? null) : mine.based_in,
+    based_in: null,
+    ...(take("based_in") ? placeFields(theirs) : placeFields(mine)),
+    is_default: mine.is_default ?? null,
     aliases: aliasesText(aliasList),
     about: theirs.about ?? mine.about,
     about_shared_on: theirs.about ? today : (mine.about_shared_on ?? null),
@@ -120,7 +132,8 @@ export function newPerson(theirs, today) {
     notes: null,
     default_role: theirs.default_role ?? null,
     is_educator: !!theirs.is_educator,
-    based_in: theirs.based_in ?? null,
+    based_in: null,
+    ...placeFields(theirs),
     aliases: aliasesText(tidyAliases(theirs.aliases ?? [])),
     about: theirs.about ?? null,
     about_shared_on: theirs.about ? today : null,

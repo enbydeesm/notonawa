@@ -10,6 +10,7 @@ import {
 } from "./parse.js";
 import { PLAN_STAGES, PLAN_TYPES, TIE_TYPES, WORKSHOP_ROLES } from "./schema.js";
 import { readAliases } from "../aliases.js";
+import { personPlace, countryField } from "../places.js";
 
 /**
  * A record, opened.
@@ -34,6 +35,8 @@ export const ARCHIVED_DEFAULT = "An archived location can't be the default. Rest
 export function personBody(fields, prev, now) {
   const aliases = readAliases(cleanText(fields.aliases));
   const isSelf = prev ? prev.is_self : flag(fields.is_self);
+  // City, State and Country, or an old "Based in" split into them (places.js).
+  const place = personPlace(fields);
   return compact({
     ...prev,
     name: requiredText(fields.name, "Give the person a name."),
@@ -42,7 +45,11 @@ export function personBody(fields, prev, now) {
     is_self: isSelf || null,
     default_role: roleOrNull(fields.default_role),
     is_educator: flag(fields.is_educator),
-    based_in: cleanText(fields.based_in),
+    // Unchosen (null) unless sent: "Me" counts as a default until unticked.
+    is_default: fields.is_default === undefined || fields.is_default === null || fields.is_default === ""
+      ? prev?.is_default ?? null : flag(fields.is_default),
+    based_in: null,
+    ...place,
     aliases: aliases.length ? aliases : null,
     about: cleanText(fields.about),
     about_shared_on: dateOrNull(fields.about_shared_on),
@@ -72,7 +79,8 @@ export function locationBody(fields, prev, now) {
     maps_url: urlOrNull(fields.maps_url),
     city: cleanText(fields.city),
     state_province: cleanText(fields.state_province),
-    country: cleanText(fields.country),
+    country: countryField(fields.country, false),
+    street: cleanText(fields.street),
     latitude: numberOrNull(fields.latitude, -90, 90),
     longitude: numberOrNull(fields.longitude, -180, 180),
     is_default: isDefault,
@@ -98,6 +106,20 @@ export function clearOtherDefaults(locations, id, now) {
 }
 
 /**
+ * The writes that make one person (not "Me") the default: anyone else
+ * but "Me" stops being one.
+ * @param {Entry[]} people every person
+ * @param {string} id the new default's
+ * @param {string} now
+ * @returns {Write[]}
+ */
+export function clearOtherDefaultPeople(people, id, now) {
+  return people
+    .filter((p) => p.id !== id && !p.body?.is_self && p.body?.is_default)
+    .map((p) => ({ kind: "person", id: p.id, from: p.body ?? {}, body: { ...p.body, is_default: false, updated_at: now } }));
+}
+
+/**
  * Archiving: hidden from pickers and default lists. Archiving again keeps
  * the first date; an archived location stops being the default. "Me" can't
  * be archived.
@@ -110,7 +132,7 @@ export function archived(entry, now) {
   if (entry.kind === "person" && body.is_self) throw new BadEdit(SELF_KEPT);
   /** @type {Record<string, any>} */
   const next = { ...body, archived_at: body.archived_at ?? now, updated_at: now };
-  if (entry.kind === "location") next.is_default = false;
+  if (entry.kind === "location" || entry.kind === "person") next.is_default = false;
   return { kind: /** @type {any} */ (entry.kind), id: entry.id, from: body, body: next };
 }
 

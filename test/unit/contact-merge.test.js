@@ -8,7 +8,7 @@ const MINE = {
 };
 /** @type {import("../../public/js/profile-share.js").SharedProfile} */
 const THEIRS = {
-  v: 1, name: "Jude", pronouns: "they/them", default_role: "bottom", based_in: "Seattle, WA", is_educator: true,
+  v: 1, name: "Jude", pronouns: "they/them", default_role: "bottom", city: "Seattle", state_province: "WA", is_educator: true,
   about: "Rigger, mostly floor",
   aliases: [{ platform: "scene", alias: "KnotJude" }, { platform: "instagram", alias: "@jude" }],
 };
@@ -45,7 +45,7 @@ describe("mergedPerson", () => {
     const choices = fieldChoices(MINE, THEIRS);
     expect(mergedPerson(MINE, THEIRS, choices, "add", "2026-10-24")).toEqual({
       name: "Jude B", pronouns: "they/them", notes: "Met at Shibari Fest", default_role: "top", is_educator: true,
-      based_in: "Seattle, WA",
+      based_in: null, city: "Seattle", state_province: "WA", country: null, is_default: null,
       aliases: JSON.stringify([{ platform: "scene", alias: "knotjude" }, { platform: "instagram", alias: "@jude" }]),
       about: "Rigger, mostly floor", about_shared_on: "2026-10-24",
     });
@@ -71,11 +71,13 @@ describe("mergedPerson", () => {
 describe("newPerson", () => {
   it("is their profile as a card, with their usual role and no notes", () => {
     expect(newPerson(THEIRS, "2026-10-24")).toEqual({
-      name: "Jude", pronouns: "they/them", notes: null, default_role: "bottom", is_educator: true, based_in: "Seattle, WA",
+      name: "Jude", pronouns: "they/them", notes: null, default_role: "bottom", is_educator: true,
+      based_in: null, city: "Seattle", state_province: "WA", country: null,
       aliases: JSON.stringify(THEIRS.aliases), about: "Rigger, mostly floor", about_shared_on: "2026-10-24",
     });
     expect(newPerson({ v: 1, name: "Sam" }, "2026-10-24")).toEqual({
-      name: "Sam", pronouns: null, notes: null, default_role: null, is_educator: false, based_in: null, aliases: null, about: null,
+      name: "Sam", pronouns: null, notes: null, default_role: null, is_educator: false, based_in: null,
+      city: null, state_province: null, country: null, aliases: null, about: null,
       about_shared_on: null,
     });
   });

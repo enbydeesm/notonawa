@@ -70,13 +70,17 @@ export function journalExport(records) {
   const plans = records.plan ?? [];
 
   return {
-    settings: { top_label: settings.top_label ?? null, bottom_label: settings.bottom_label ?? null, default_shape: settings.default_shape ?? null },
+    settings: {
+      top_label: settings.top_label ?? null, bottom_label: settings.bottom_label ?? null, default_shape: settings.default_shape ?? null,
+      scene_names: settings.scene_names ?? null, location_cards: settings.location_cards ?? null,
+    },
     pose_presets: sorted(records.pose_preset ?? [], (p) => [p.body?.created_at ?? "", String(p.body?.order ?? 0).padStart(4, "0")]).map((p) => ({
       kind: p.body?.kind, name: p.body?.name ?? null, data: p.body?.data, created_at: p.body?.created_at ?? null, updated_at: p.body?.updated_at ?? null,
     })),
     people: sorted(records.person ?? [], made).map(({ id, body: b = {} }) => ({
       id, name: b?.name, pronouns: b?.pronouns ?? null, notes: b?.notes ?? null, is_self: !!b?.is_self, default_role: b?.default_role ?? null,
       is_educator: !!b?.is_educator, based_in: b?.based_in ?? null,
+      is_default: b?.is_default ?? null, city: b?.city ?? null, state_province: b?.state_province ?? null, country: b?.country ?? null,
       // As format 1's export has it: the opened field, JSON text.
       aliases: Array.isArray(b?.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
       about: b?.about ?? null, about_shared_on: b?.about_shared_on ?? null, connection_id: null,
@@ -90,7 +94,7 @@ export function journalExport(records) {
       id, name: b?.name, notes: b?.notes ?? null, maps_url: b?.maps_url ?? null,
       city: b?.city ?? null, state_province: b?.state_province ?? null, country: b?.country ?? null,
       latitude: b?.latitude ?? null, longitude: b?.longitude ?? null, is_default: !!b?.is_default,
-      aliases: Array.isArray(b?.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null,
+      aliases: Array.isArray(b?.aliases) && b.aliases.length ? JSON.stringify(b.aliases) : null, street: b?.street ?? null,
       archived_at: b?.archived_at ?? null, created_at: b?.created_at ?? null, updated_at: b?.updated_at ?? null,
     })),
     plans: sorted(plans, made).map((p) => {

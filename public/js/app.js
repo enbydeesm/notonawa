@@ -18,6 +18,7 @@ import { renderNav, showNav, setCurrent, preloadMenuLogo } from "./nav.js";
 import { $ } from "./dom.js";
 import { isUnlocked, onLock } from "./vault.js";
 import { sealLeftovers } from "./seal-leftovers.js";
+import { upgradePlaces } from "./place-upgrade.js";
 import { watchForLock } from "./lock.js";
 import { api } from "./api.js";
 import { consentState, setConsentState, onConsentRequired } from "./consent-state.js";
@@ -74,6 +75,8 @@ pushBox();
 let currentView = null;
 // Whether this unlock has checked for notes left in plain text (see below).
 let leftoversChecked = false;
+// Whether this unlock has checked for older places to update (see below).
+let placesChecked = false;
 // Whether this unlock has shown any release notes I haven't seen.
 let releasesChecked = false;
 // Whether this page has loaded the other views' code ahead (see warmUp).
@@ -135,6 +138,15 @@ async function show({ fresh, scroll, focus }) {
   if (route.needsKey && !leftoversChecked && accountFormat() === 1 && !conversionWantedNow()) {
     leftoversChecked = true;
     sealLeftovers().catch((err) => console.error("Couldn't encrypt older notes:", err));
+  }
+  // And, either format, save anyone with only the old "Based in" as City,
+  // State and Country, and locations' countries as codes (place-upgrade.js).
+  if (route.needsKey && !placesChecked && !conversionWantedNow()) {
+    placesChecked = true;
+    // Anything saved: the view shows it (redrawn, as for new settings).
+    upgradePlaces()
+      .then((saved) => { if (saved) document.dispatchEvent(new CustomEvent(SETTINGS_SAVED)); })
+      .catch((err) => console.error("Couldn't update older places:", err));
   }
   // Then, once per unlock, the welcome tour (until I've finished or skipped
   // it) and the release notes I haven't seen, one after the other (not
@@ -238,6 +250,7 @@ watchForLock();
 // which shows Unlock in place of anything that needs the key.
 onLock(() => {
   leftoversChecked = false;
+  placesChecked = false;
   releasesChecked = false;
   // Asked again after the next unlock (it may be someone else signing in).
   setConsentState(null);

@@ -36,6 +36,8 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
   const options = workshop ? workshopRoleOptions() : roleOptions();
   const element = h("div", { id });
   let addedPerson = !startWithMe;
+  /** Each row's picker's pick, for addDefaults. @type {WeakMap<Element, (item: any) => void>} */
+  const picks = new WeakMap();
 
   /** @param {HTMLElement} row */
   const removeButton = (row) => removeX("Remove", () => row.remove());
@@ -43,8 +45,9 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
   /**
    * Adds a row, empty or with one of the item's people in it.
    * @param {any} [existing] as the API lists them: { id, person_id, person_name, role }
+   * @param {boolean} [focus] an empty one takes the focus (or its role does, with me in it)
    */
-  function add(existing) {
+  function add(existing, focus = true) {
     if (existing && !existing.person_id) {
       const { name, role } = participantLabel(existing);
       const row = h("div", { className: "picker-row removable kept-deleted", "data-link-id": existing.id },
@@ -74,6 +77,7 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
     const hidden = /** @type {HTMLInputElement} */ ($(".person", person.element));
     row.append(person.element, role, removeButton(row));
     element.append(row);
+    picks.set(row, (/** @type {import("./search-choices.js").PickerItem} */ item) => person.pick(item));
 
     if (existing) {
       // Without a role (one from a workshop that ties don't have, audit),
@@ -87,8 +91,8 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
     const me = source.active.find((item) => item.isSelf);
     if (!addedPerson && me) {
       person.pick(me);
-      role.focus();
-    } else {
+      if (focus) role.focus();
+    } else if (focus) {
       person.focus();
     }
     addedPerson = true;
@@ -96,7 +100,8 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
 
   /**
    * The people chosen, as the API takes them. Empty rows are skipped; a
-   * half-filled one is an error.
+   * half-filled one is an error (a default person without a usual role
+   * too, so the save asks for one).
    * @returns {{ person_id: string, role: string }[]}
    */
   function collect() {
@@ -116,10 +121,33 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
     return [...element.querySelectorAll(".person")].map((input) => /** @type {HTMLInputElement} */ (input).value).filter(Boolean);
   }
 
+  /**
+   * A new tie's or workshop's people: "Me" first, unless unticked as a
+   * default, then the other default person (People's Default), each with
+   * their usual role. Only while no one's chosen yet: into the empty rows
+   * first (one added while they loaded), then new ones.
+   */
+  function addDefaults() {
+    if (element.querySelector(".kept-deleted") || chosenIds().length) return;
+    const me = source.active.find((item) => item.isSelf && item.isDefault);
+    const other = source.active.find((item) => !item.isSelf && item.isDefault);
+    addedPerson = true;
+    const empty = /** @type {HTMLElement[]} */ ([...element.querySelectorAll(".person-row")]);
+    for (const item of [me, other]) {
+      if (!item) continue;
+      let row = empty.shift();
+      if (!row) {
+        add(undefined, false);
+        row = /** @type {HTMLElement} */ (element.lastElementChild);
+      }
+      picks.get(row)?.(item);
+    }
+  }
+
   /** The link ids of the "(person deleted)" rows still there. */
   function kept() {
     return [...element.querySelectorAll(".kept-deleted")].map((row) => /** @type {string} */ (/** @type {HTMLElement} */ (row).dataset.linkId));
   }
 
-  return { element, add, collect, chosenIds, kept };
+  return { element, add, addDefaults, collect, chosenIds, kept };
 }

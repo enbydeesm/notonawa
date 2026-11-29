@@ -44,9 +44,11 @@ export async function handleResources(request, env, user, url) {
       const body = await readJson(request);
       const fields = parseFields(RESOURCES[name], body);
       const archiveNow = !!RESOURCES[name].archiveOnCreate && toFlag(body.archive_now) === 1;
-      // An archived location can't be the default.
+      // An archived location or person can't be the default.
       if (archiveNow) setValue(fields, "is_default", 0);
-      const id = await db.insertRow(env.DB, name, user.id, fields, archiveNow, isNewDefault(name, fields),
+      // "Me" being a default doesn't stop anyone else being one.
+      const self = name === "people" && fields.values[fields.columns.indexOf("is_self")] === 1;
+      const id = await db.insertRow(env.DB, name, user.id, fields, archiveNow, isNewDefault(name, fields) && !self,
         tagLinks(env.DB, user.id, name, body));
       return json({ id }, 201);
     }
@@ -80,12 +82,14 @@ export async function handleResources(request, env, user, url) {
       const fields = parseFields(RESOURCES[name], body, { editing: true });
       checkEdit(name, id, fields);
       if (isNewDefault(name, fields) && (await db.isArchived(env.DB, name, user.id, id))) {
-        throw new BadInput("An archived location can't be the default. Restore it first.");
+        throw new BadInput(name === "people" ? "An archived person can't be a default. Restore them first."
+          : "An archived location can't be the default. Restore it first.");
       }
       const links = tagLinks(env.DB, user.id, name, body);
       const replaceTags = links && (async (/** @type {string} */ itemId) =>
         [clearTagsStatement(env.DB, user.id, "plan", itemId), ...await links(itemId)]);
-      const row = await db.updateRow(env.DB, name, user.id, id, fields, isNewDefault(name, fields), replaceTags);
+      const makeDefault = isNewDefault(name, fields) && !(name === "people" && (await db.isSelf(env.DB, user.id, id)));
+      const row = await db.updateRow(env.DB, name, user.id, id, fields, makeDefault, replaceTags);
       return row ? json(row) : notFound();
     }
 
@@ -137,7 +141,7 @@ function tagLinks(database, ownerId, name, body) {
  * @param {{ columns: string[], values: unknown[] }} fields
  */
 function isNewDefault(name, { columns, values }) {
-  return name === "locations" && values[columns.indexOf("is_default")] === 1;
+  return (name === "locations" || name === "people") && values[columns.indexOf("is_default")] === 1;
 }
 
 /**

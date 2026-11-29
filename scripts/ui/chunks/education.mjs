@@ -6,7 +6,7 @@ import { check, freshAccount, go, run, send } from "../harness.mjs";
 import { seedJournal } from "../seed.mjs";
 
 export default async function () {
-  await freshAccount();
+  await freshAccount({ meDefault: true });
   // Sam is an educator; Me isn't yet; Alex is archived.
   await seedJournal();
   console.log("Education");
@@ -59,23 +59,26 @@ export default async function () {
     const educator = lastBox("#workshop-educators"); educator.focus(); await wait(50);
     const offered = pickerList(educator); educator.blur();
     searchIn(educator, "me"); await wait(50); const me = pickerList(educator); educator.blur();
+    // People start with me (a default person); a new row offers the rest.
+    const defaults = [...document.querySelectorAll("#workshop-participants [role=combobox]")].map((b) => b.value);
     $("#workshop-add-participant").click(); await wait(50);
     const participant = lastBox("#workshop-participants"); participant.focus(); await wait(50);
     const participants = pickerList(participant).sort(); participant.blur();
-    return [start, opened, offered, me, participants, leakyFields()];`),
+    return [start, opened, offered, me, defaults, participants, leakyFields()];`),
     [[1, "", true], ["Add a workshop", true, false, true, "End date (optional)", "10", "Size", "How many attended", true, false, "Paid", "USD", "USD CAD EUR GBP",
       false, "How it was originally described by educator, or summary of what it covered", "Your takeaways, how it went",
       "To log a workshop you taught, tick Educator on your own profile in People."], ["Sam"],
-      ["No matches.", '"Me" isn\'t marked as an educator. Tick Educator on them in People to choose them here.'], ["Me (you)", "Sam"], []]);
-  check("someone chosen as an educator isn't offered as a participant", await run(`
+      ["No matches.", '"Me" isn\'t marked as an educator. Tick Educator on them in People to choose them here.'], ["Me (you)"], ["Sam"], []]);
+  check("someone chosen as an educator isn't offered as a participant (nor me, already one)", await run(`
     // "Sam" also finds their alias knotsam, so they're listed with it.
     await choosePick(lastBox("#workshop-educators"), "Sam", "Sam (knotsam)");
     const participant = lastBox("#workshop-participants"); participant.focus(); await wait(50);
     const listed = pickerList(participant); participant.blur();
     return [listed, document.querySelector("#workshop-educators .role").value];`),
-    [["Me (you)"], "bottom"]);
+    [["No people yet. Type a name to add one."], "bottom"]);
   check("saving an attended workshop lists it under Attended, encrypted on the server", await run(`
-    await choosePick(lastBox("#workshop-participants"), "Me", "Me (you)");
+    // Me is already there: the empty row goes, and Me gets a role.
+    lastBox("#workshop-participants").closest(".picker-row").querySelector("button[aria-label=Remove]").click();
     document.querySelectorAll("#workshop-participants .role")[0].value = "top";
     set("#workshop-title", "Intro to floor"); set("#workshop-start_date", "2026-03-01"); set("#workshop-end_date", "2026-03-02");
     set("#workshop-attendee_count", "12"); document.querySelectorAll("#workshop-form .hank-button")[3].click();
@@ -102,14 +105,15 @@ export default async function () {
         stored.attendee_count, stored.rating, stored.difficulty, stored.rating_content, stored.rating_value],
       order, beside, c.querySelector(".tie-place").textContent,
       [...c.querySelectorAll(".tie-visuals-start a")].map((a) => [a.textContent, a.getAttribute("href"), a.target]),
-      c.querySelector(".tie-visuals-end"),
+      // Event, with its icon, at the bottom right.
+      (() => { const e = c.querySelector(".tie-visuals-end a"); return e && [e.textContent, e.getAttribute("href"), e.target]; })(),
       // The days and the year sit close, one under the other, level with the title's top.
       c.querySelector(".tie-year").getBoundingClientRect().top - c.querySelector(".tie-date").getBoundingClientRect().bottom < 3 &&
         Math.abs(c.querySelector(".tie-date").getBoundingClientRect().top - c.querySelector(".tie-title").getBoundingClientRect().top) < 6];`),
     [true, "Intro to floor", "Mar 1–2", "2026", 0, ["With: Me (top)"], ["floor"], "1 workshop",
       [true, true, true, true, 12, 4, 2, null, 5],
       ["Location", "People", "Event link", "Paid", "Workshop description", "How was it?", "Notes"], true, "Sam",
-      [["Open link", "https://example.com/intro", "_blank"], ["Open album", "https://example.com/album", "_blank"]], null, true]);
+      [["Album", "https://example.com/album", "_blank"]], ["Event", "https://example.com/intro", "_blank"], true]);
   check("Taught is empty until I'm one of the educators, and says so", await run(`
     $("#tab-taught").click(); await wait(100);
     return [$("#tab-taught").getAttribute("aria-selected"), $("#tab-attended").getAttribute("aria-selected"), flat($("#education-panel"))];`),
@@ -124,6 +128,9 @@ export default async function () {
     $("#add-workshop").click(); await calm(800);
     const hint = $("[aria-controls=workshop-self-hint]").hidden;
     const before = $("#workshop-cost-label").textContent;
+    // I'm in People as a default person; someone is on a workshop once, so
+    // I come out of People before being chosen to teach.
+    document.querySelector("#workshop-participants .picker-row button[aria-label=Remove]").click();
     await choosePick(lastBox("#workshop-educators"), "Me", "Me (you)");
     const earned = $("#workshop-cost-label").textContent;
     document.querySelector("#workshop-educators .role").value = "top";
@@ -155,7 +162,7 @@ export default async function () {
       ["Workshops 1", "Days 1", "Attendees 8", "Co-teachers 0", "Locations 0", "Partners 0", "Avg rating –", "Earned –"],
       ["Learned most from: Sam (1)", "Top tags: floor (1)", "First: Intro to floor, Mar 1, 2026"]],
       "Attended | No workshops match the search.", "Workshops 1"]);
-  check("a taught workshop's card says who taught it at the location (linking to the event), the attendees bottom right", await run(`
+  check("a taught workshop's card says who taught it, then at the location (plain text) on its own line, the attendees and Event bottom right", await run(`
     await store.saveItem("locations", null, { name: "Dojo" });
     $("#search-clear").click(); $("#tab-taught").click(); await wait(100);
     const wcard = () => $(".workshop-card");
@@ -168,11 +175,11 @@ export default async function () {
     await choosePick($("#workshop-location"), "Dojo");
     set("#workshop-event_url", "https://example.com/gote");
     $("#workshop-save").click(); await calm(1500);
-    const link = wcard().querySelector(".tie-place a");
-    return [before, wcard().querySelector(".tie-place").innerText, link?.getAttribute("href"), link?.target,
-      [...wcard().querySelectorAll(".tie-visuals a")].map((a) => a.textContent), wcard().querySelector(".tie-visuals-end").innerText,
+    const link = wcard().querySelector(".tie-visuals-end a");
+    return [before, [...wcard().querySelectorAll(".tie-place")].map((p) => p.innerText), !!wcard().querySelector(".tie-place a"),
+      link?.textContent, link?.getAttribute("href"), link?.target, wcard().querySelector(".tie-visuals-end").innerText.replace(/\\n+/g, " | "),
       wcard().querySelector(".tie-visuals-end").getBoundingClientRect().right > wcard().getBoundingClientRect().right - 20];`),
-    [["Me", "2026", "Attendees: 8"], "Me & Sam at Dojo", "https://example.com/gote", "_blank", [], "Attendees: 8", true]);
+    [["Me", "2026", "Attendees: 8"], ["Me & Sam", "at Dojo"], false, "Event", "https://example.com/gote", "_blank", "Attendees: 8 | Event", true]);
   check("a workshop's title opens it to edit; saving changes the card, and Delete removes it", await run(`
     $("#search-clear").click(); await wait(100); $("#tab-attended").click(); await wait(100);
     $(".workshop-card .tie-title").click(); await calm(1200);
@@ -190,10 +197,12 @@ export default async function () {
     await calm(1500);
     return [editing, renamed, flat($("#education-panel"))];`),
     [["Edit workshop", "Intro to floor", "Gote basics", "2026-03-02", ["floor"], "Sam", true, "EUR 180.00", true,
-      [false, "Open Album", "https://example.com/album", "_blank"], [false, "Open Event", "https://example.com/intro", "_blank"]], ["Intro to floor, day one"],
+      [false, "Album", "https://example.com/album", "_blank"], [false, "Event", "https://example.com/intro", "_blank"]], ["Intro to floor, day one"],
       "Workshops attended | 0 workshops | No workshops yet. Add one with the + above."]);
   check("a workshop's roles add Audit; picking someone without a usual role keeps the role chosen, someone with one sets it", await run(`
     $("#add-workshop").click(); await wait(800);
+    // It starts with me, a default person: taken out, to choose by hand.
+    document.querySelector("#workshop-participants .picker-row button[aria-label=Remove]").click();
     $("#workshop-add-participant").click(); await wait(50);
     const roles = [...document.querySelector("#workshop-participants .role").options].map((o) => o.text);
     document.querySelectorAll("#workshop-participants .role")[0].value = "audit";

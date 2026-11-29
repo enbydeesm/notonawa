@@ -94,7 +94,8 @@ describe("pickerSource", () => {
     expect(pickerSource(rows, ["p2"])).toEqual({
       active: [
         { id: "p1", name: "Sam", created_at: "t1", defaultRole: "bottom" },
-        { id: "p2", name: "Me", label: "Me (you)", isSelf: true, created_at: "t2" },
+        // "Me" is a default person until unticked.
+        { id: "p2", name: "Me", label: "Me (you)", isSelf: true, created_at: "t2", isDefault: true },
         { id: "pl", name: "Hip harness", created_at: "t4" },
       ],
       archived: [{ id: "p3", name: "Alex", created_at: "t3" }],
@@ -143,5 +144,23 @@ describe("people's aliases in the picker", () => {
     expect(choiceLabel(sam, "sa")).toBe("Sam");
     expect(choiceLabel(me, "")).toBe("Me (dee) (you)");
     expect(choiceLabel({ id: "x", name: "Studio", created_at: "t" }, "")).toBe("Studio");
+  });
+});
+
+describe("locations in a picker", () => {
+  it("are found by their nickname and links too, and shown by their name alone", () => {
+    const rows = [{ id: "fs", name: "Flower & Snake", maps_url: null, aliases: JSON.stringify([{ platform: "scene", alias: "F&S" }]),
+      archived_at: null, created_at: "t1" }];
+    const { active } = pickerSource(rows, []);
+    expect(active[0].place).toBe(true);
+    expect(searchChoices(active, [], "f&s").map((i) => i.id)).toEqual(["fs"]);
+    expect(choiceLabel(active[0], "f&s")).toBe("Flower & Snake");
+  });
+
+  it("shows people by the setting", () => {
+    const { active } = pickerSource([{ id: "s", name: "Sam", aliases: JSON.stringify([{ platform: "scene", alias: "knotsam" }]),
+      archived_at: null, created_at: "t" }], []);
+    expect([choiceLabel(active[0], "", "last"), choiceLabel(active[0], "", "first"), choiceLabel(active[0], "", "only")])
+      .toEqual(["Sam (knotsam)", "knotsam (Sam)", "knotsam"]);
   });
 });

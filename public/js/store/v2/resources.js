@@ -8,7 +8,7 @@ import { records, record, save } from "./journal.js";
 import { newId } from "../../records/ids.js";
 import { stamp, BadEdit } from "../../records/parse.js";
 import {
-  personBody, locationBody, planBody, clearOtherDefaults, archived, restored, personDeleted, locationDeleted, planDeleted,
+  personBody, locationBody, planBody, clearOtherDefaults, clearOtherDefaultPeople, archived, restored, personDeleted, locationDeleted, planDeleted,
 } from "../../records/edits.js";
 import { linkTags } from "../../records/tags.js";
 import { listPeople, listLocations } from "../queries/resources.js";
@@ -64,7 +64,11 @@ export async function saveItem(kind, id, fields) {
     if (!prev && body.is_self && records("person").some((p) => p.body?.is_self)) {
       throw new BadEdit("There's already a profile marked as you.");
     }
-    await save({ writes: [{ kind: "person", id: itemId, body, from: prev?.body ?? undefined }] });
+    if (body.is_default && body.archived_at && !body.is_self) throw new BadEdit("An archived person can't be a default. Restore them first.");
+    await save({ writes: [
+      ...(body.is_default && !body.is_self ? clearOtherDefaultPeople(records("person"), itemId, now) : []),
+      { kind: "person", id: itemId, body, from: prev?.body ?? undefined },
+    ] });
     // My own: my contacts get it, the fields each was shared (in the background).
     if (body.is_self) sendProfileUpdates().catch(() => {});
     return itemId;

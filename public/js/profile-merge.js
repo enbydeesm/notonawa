@@ -4,6 +4,7 @@
 // reviewing a connected account's update (profile-update.js). What they
 // shared comes from another account: it's shown as text only.
 
+import { placeLabel } from "./places.js";
 import { h, privateField } from "./dom.js";
 import { fieldChoices, newAliases, mergedPerson } from "./contact-merge.js";
 import { roleName } from "./roles.js";
@@ -25,7 +26,7 @@ export function profileCard(profile, prefix = "open") {
       profile.pronouns ? h("span", { className: "item-meta" }, profile.pronouns) : null,
       profile.default_role ? h("span", { className: "tag outline role-tag" }, capitalise(roleName(profile.default_role))) : null,
       profile.is_educator ? h("span", { className: "badge" }, "Educator") : null),
-    profile.based_in ? h("div", { className: "item-meta" }, `based in ${profile.based_in}`) : null,
+    placeLabel(profile) ? h("div", { className: "item-meta" }, `based in ${placeLabel(profile)}`) : null,
     aka ? h("div", { className: "item-meta" }, aka) : null,
     profile.about ? h("p", { className: "item-notes shared-about" }, profile.about) : null);
 }
@@ -54,7 +55,7 @@ export function mergeFields({ root, person, profile, prefix }) {
   const extra = newAliases(person, profile);
   const aliasRow = profile.aliases?.length
     ? h("fieldset", { className: "merge-field", id: `${prefix}-merge-aliases` },
-      h("legend", {}, "Social & scene names"),
+      h("legend", {}, "Aliases & links"),
       radios(`${prefix}-aliases`, [
         ["add", extra.length ? `Add their ${extra.length} new one${extra.length === 1 ? "" : "s"} to yours` : "Add theirs (you have them all)", true],
         ["replace", "Replace yours with theirs", false],

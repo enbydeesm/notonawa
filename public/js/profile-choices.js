@@ -3,6 +3,7 @@
 // sharing back on accepting one, and sharing with a connected account from
 // their card. Private notes are never offered.
 
+import { placeLabel } from "./places.js";
 import { h, privateField, infoTip } from "./dom.js";
 import { readAliases, PLATFORMS } from "./aliases.js";
 import { buildProfile, suggestedName } from "./profile-share.js";
@@ -12,6 +13,7 @@ import { capitalise } from "./format.js";
 
 /**
  * @typedef {{ name: string, pronouns: string | null, default_role: string | null, based_in: string | null, is_educator: unknown,
+ *   city?: string | null, state_province?: string | null, country?: string | null,
  *   aliases: string | null, about: string | null }} MyProfile mine, as saved, opened
  * @typedef {import("./profile-share.js").SharedProfile} SharedProfile
  */
@@ -42,7 +44,7 @@ export function profileChoices(me, prefix) {
     me.pronouns ? tick("pronouns", "Pronouns:", me.pronouns) : null,
     me.default_role ? tick("default_role", "Usual role:", capitalise(roleName(me.default_role))) : null,
     ...aliases.map((a, i) => tick(`alias-${i}`, `${platform(a.platform)}:`, a.alias)),
-    me.based_in ? tick("based_in", "Based in:", me.based_in) : null,
+    placeLabel(me) ? tick("based_in", "Based in:", placeLabel(me)) : null,
     // Shown either way; only a yes is shared (profile-share.js), so "No"
     // leaves their card for me as they set it.
     tick("is_educator", "Educator:", me.is_educator ? "Yes" : "No"),

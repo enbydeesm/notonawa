@@ -3,10 +3,11 @@
 // title opens the tie in the tie form; saving or deleting it reloads the
 // list and tells the view, so its numbers catch up.
 
+import { rememberNames } from "./name-display.js";
 import { errorMessage } from "./api.js";
 import { h } from "./dom.js";
 import { tieCard, fitPeople, editTie } from "./tie-card.js";
-import { findTies } from "./store/index.js";
+import { findTies, listItems } from "./store/index.js";
 
 const PAGE_SIZE = 100;
 
@@ -36,7 +37,8 @@ export function openTieList({ heading, tieIds, onChange }) {
     message.textContent = "";
     more.disabled = true;
     try {
-      const res = await findTies({ ids: tieIds, page: n, page_size: PAGE_SIZE });
+      // The cards show names by the settings (name-display.js).
+      const [res] = await Promise.all([findTies({ ids: tieIds, page: n, page_size: PAGE_SIZE }), loadNames()]);
       const ties = res.ties;
       if (n === 1) list.replaceChildren();
       list.append(...ties.map((/** @type {Record<string, any>} */ tie) => tieCard(tie, openTie)));
@@ -84,5 +86,15 @@ export async function openOneTie(id, onChange, onError) {
     if (await editTie(id)) onChange();
   } catch (err) {
     onError("Couldn't open the tie: " + errorMessage(err));
+  }
+}
+
+/** The people and locations, for the cards' names (name-display.js); without them, the names as saved. */
+async function loadNames() {
+  try {
+    const [people, locations] = await Promise.all([listItems("people", "all"), listItems("locations", "all")]);
+    rememberNames(people, locations);
+  } catch {
+    // the names as saved on the ties
   }
 }

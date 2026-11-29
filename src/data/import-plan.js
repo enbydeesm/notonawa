@@ -25,7 +25,7 @@ import { tagKey, matchTags } from "../tags/parse.js";
 /** @typedef {import("./import-parse.js").WorkshopImport} WorkshopImport */
 
 /**
- * @typedef {{ id: string, name: string, archived_at: string | null, is_self?: number, is_default?: number }} ExistingItem
+ * @typedef {{ id: string, name: string, archived_at: string | null, is_self?: number, is_default?: number | null }} ExistingItem
  * @typedef {{
  *   people: ExistingItem[], locations: ExistingItem[], plans: ExistingItem[],
  *   tags: { id: string, name: string }[],
@@ -53,6 +53,9 @@ export function planItems(items, existing, newId) {
   // one), and only if I don't have one already.
   const defaultLocation = existing.locations.some((l) => l.is_default) ? null
     : items.locations.find((l, i) => l.is_default && !l.archived_at && !locations[i].matched)?.file_id ?? null;
+  // One default person besides "Me" at most, the same way.
+  const defaultPerson = existing.people.some((p) => !p.is_self && p.is_default) ? null
+    : items.people.find((p, i) => !p.is_self && p.is_default && !p.archived_at && !people[i].matched)?.file_id ?? null;
   const plans = items.plans.map((p) =>
     result(p.file_id, p.title, p.always_new ? undefined : findByName(existing.plans, p.title), newId));
   const planIds = new Map(plans.map((p) => [p.file_id, p.id]));
@@ -81,6 +84,8 @@ export function planItems(items, existing, newId) {
       is_self: p.is_self && !mySelf ? 1 : 0,
       default_role: p.default_role,
       is_educator: p.is_educator, based_in: p.based_in, aliases: p.aliases, about: p.about, about_shared_on: p.about_shared_on,
+      is_default: p.is_self && !mySelf ? p.is_default : p.file_id === defaultPerson ? 1 : p.is_default === null ? null : 0,
+      city: p.city, state_province: p.state_province, country: p.country,
       archived_at: p.archived_at, created_at: p.created_at, updated_at: p.updated_at,
       connection_id: keepLink(p, p.is_self && !mySelf ? 1 : 0),
     }]),
@@ -91,7 +96,7 @@ export function planItems(items, existing, newId) {
       id: locations[i].id, name: l.name, notes: l.notes, maps_url: l.maps_url,
       city: l.city, state_province: l.state_province, country: l.country,
       latitude: l.latitude, longitude: l.longitude,
-      is_default: l.file_id === defaultLocation ? 1 : 0, aliases: l.aliases,
+      is_default: l.file_id === defaultLocation ? 1 : 0, aliases: l.aliases, street: l.street,
       archived_at: l.archived_at, created_at: l.created_at, updated_at: l.updated_at,
     }]),
     // Inserted without variation_of, which is set afterwards (variations), so

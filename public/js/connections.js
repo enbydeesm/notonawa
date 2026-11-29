@@ -79,6 +79,28 @@ export async function removeConnection(id, name) {
 }
 
 /**
+ * The link icon broken: its two halves pulled apart, with cracks between
+ * them (the Linked dialog's Unlink).
+ * @returns {SVGSVGElement}
+ */
+export function brokenLinkIcon() {
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24", class: "broken-link-icon", "aria-hidden": "true",
+    fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round",
+  })) svg.setAttribute(k, v);
+  for (const [d, move] of [["M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "translate(1.2 -1.2)"],
+    ["M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", "translate(-1.2 1.2)"],
+    ["M8 2.5v2.5", ""], ["M2.5 8h2.5", ""], ["M16 21.5V19", ""], ["M21.5 16H19", ""]]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    if (move) path.setAttribute("transform", move);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/**
  * My active people other than me, opened, for choosing who a connection is.
  * @returns {Promise<any[]>}
  */

@@ -20,6 +20,7 @@
 
 import { compact } from "../records/parse.js";
 import { readAliases } from "../aliases.js";
+import { personPlace, countryField } from "../places.js";
 import { tagKey } from "../tags.js";
 import { mergeVisuals } from "../visual-order.js";
 import { recordProblems } from "../records/schema.js";
@@ -141,6 +142,7 @@ export function planConversion(doc, presetIds, ids, now) {
   const settings = doc.account?.settings ?? {};
   records.push({ kind: "settings", id: ids.settings, body: compact({
     top_label: settings.top_label ?? null, bottom_label: settings.bottom_label ?? null, default_shape: settings.default_shape ?? null,
+    scene_names: settings.scene_names ?? null, location_cards: settings.location_cards ?? null,
     created_at: now, updated_at: now,
   }) });
 
@@ -166,7 +168,8 @@ export function planConversion(doc, presetIds, ids, now) {
   for (const p of each(doc.people)) {
     records.push({ kind: "person", id: /** @type {string} */ (idOf("people", p.id)), body: compact({
       name: p.name, pronouns: p.pronouns ?? null, notes: p.notes ?? null, is_self: p.is_self ? true : null,
-      default_role: p.default_role ?? null, is_educator: !!p.is_educator, based_in: p.based_in ?? null,
+      default_role: p.default_role ?? null, is_educator: !!p.is_educator,
+      is_default: p.is_default === null || p.is_default === undefined ? null : !!p.is_default, ...personPlace(p),
       aliases: (() => { const a = readAliases(p.aliases ?? null); return a.length ? a : null; })(),
       about: p.about ?? null, about_shared_on: p.about_shared_on ?? null, archived_at: p.archived_at ?? null,
       profile_notes: (() => {
@@ -183,7 +186,8 @@ export function planConversion(doc, presetIds, ids, now) {
   for (const l of each(doc.locations)) {
     records.push({ kind: "location", id: /** @type {string} */ (idOf("locations", l.id)), body: compact({
       name: l.name, notes: l.notes ?? null, maps_url: l.maps_url ?? null, city: l.city ?? null, state_province: l.state_province ?? null,
-      country: l.country ?? null, latitude: l.latitude ?? null, longitude: l.longitude ?? null, is_default: !!l.is_default,
+      country: countryField(l.country, false), latitude: l.latitude ?? null, longitude: l.longitude ?? null, is_default: !!l.is_default,
+      street: l.street ?? null,
       aliases: (() => { const a = readAliases(l.aliases ?? null); return a.length ? a : null; })(),
       archived_at: l.archived_at ?? null, ...stamps(l),
     }) });

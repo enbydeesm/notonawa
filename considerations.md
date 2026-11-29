@@ -1308,6 +1308,58 @@ Built for release 2026.10.20.002 (migration 0016).
   with their platform), and a cap, in the accent outline, for educators.
   The workshops that use the educator flag came next (see "Education").
 
+## Scene names, default people, places and name settings (November 2026)
+
+- **The scene name (a location's nickname) has its own field, but is kept
+  as the first "scene" alias**, not a new column: what's saved, shared in
+  profiles and exported stays the same shape, and older versions read it.
+  The form shows one; any other scene name already saved becomes an Other
+  row, so nothing is lost.
+- **How names show is two settings** (Settings, kept with the role names:
+  the server's for format 1, the sealed settings record for format 2).
+  "Scene names appear" First, Last (the default) or Only: lists and search
+  results show both names (Only, just the scene name, though a search by
+  name or any alias still finds them); cards show one. "Cards display"
+  Name or Nickname is for tie and workshop cards; pickers and search
+  results always show a location by its name, found by its nickname and
+  links too. Cards are drawn from the tie's saved name, so the views give
+  name-display.js their people and locations to look the rest up by id.
+  Choosing redraws the view once Settings closes, since redrawing closes
+  any dialog.
+- **Default people: "Me" and one other.** `is_default` can be null,
+  meaning unchosen, which counts as a default for "Me" only, so no
+  existing record needed rewriting. New ties and workshops start with
+  them in People, each in their usual role. One without a usual role
+  needs one chosen before saving, as any row does. On a workshop, someone
+  is still on it once: to teach, a default person comes out of People
+  first.
+- **Where people are based is City, State and Country**, as locations
+  have it, encrypted like "Based in" was. The old line is split at the
+  commas: the first part the city; with two, the second the state; with
+  three or more, the last the country (as its two-letter code if it is
+  one, else left out) and the one before it the state. That happens when
+  the person is next saved, in conversion, and after each unlock
+  (place-upgrade.js, through the same saves as the forms, so both formats
+  and every device end up the same). Profiles share them as the three
+  fields too: anyone accepting a share already has this version.
+- **Countries are two-letter codes (ISO 3166-1 alpha-2)**, so the box is
+  small. A three-letter code or a name typed (or saved before) becomes its
+  code (countries.js, generated from the ISO list with everyday names
+  added); one that isn't a country is refused in the form, and dropped
+  from older data. A search by the country's name still finds it.
+- **A location's street is plain**, like the rest of its address on format
+  1 (format 2 seals the whole record), and isn't on its card.
+- **Light mode's ink is the charts' purple**: links, icons, outlines and
+  underlines (5.5:1 on the background); fills (+, chosen options, ticked
+  boxes, Save) stay the yellow. Dark mode is yellow for both.
+- **The Linked dialog** gathers what was on the person's form: whether
+  I've shared my profile with them (a format 2 contact keeps the fields it
+  was sent), Safety Number and Unlink. A format 1 connection has neither
+  profiles nor safety numbers, so it says to send a profile invite.
+- **Workshop costs on cards** are rounded to whole units with the
+  browser's currency symbol ("$", "CA$", "€"), so dollars other than the
+  US's are told apart.
+
 ## Social links, and social names on locations (November 2026)
 
 - **Discord and Website join the platforms; locations get the same list
@@ -1321,13 +1373,13 @@ Built for release 2026.10.20.002 (migration 0016).
   where a page can be worked out (`aliasLink`): FetLife, Instagram, X and
   Bluesky from the handle (a leading @ dropped, a pasted link used as it
   is, Bluesky's `.bsky.social` added when there's no domain), and a
-  website or listing from the link (https:// added to a bare address). A
-  scene name, Discord (handles don't make a link) and Other get none, nor
-  does anything that isn't an http(s) link. Editing the row hides it until
+  website or listing from the link (https:// added to a bare address).
+  Other gets one when what's in it is a link. A scene name and Discord
+  (handles don't make a link) get none, nor does anything that isn't an
+  http(s) link. Editing the row hides it until
   it's saved again, so it never opens something stale.
-- **The button sits inside the name box's right end**, not beside it: the
-  row's × sits on the row's corner, so a third box would collide with it and
-  rows without a link would stop lining up.
+- **The button sits after the name box**, the × on the box's corner, and
+  a row without one keeps the space, so the boxes line up.
 - **The platform dropdown is a fixed width, just enough for "Shibari
   Study"**, rather than sharing the row; on a phone that's about what it
   was, and on wider screens it's much narrower.

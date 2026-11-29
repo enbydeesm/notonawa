@@ -2,7 +2,8 @@
 // and bottom roles, and light or dark mode (migration 0013), and the last
 // release whose notes I've seen (migration 0014), and whether to stop
 // showing the welcome (migration 0015), and the body new poses start with
-// (migration 0028). Pure, so it's easy to test. The page's side is
+// (migration 0028), and how scene names and location nicknames show
+// (migration 0037). Pure, so it's easy to test. The page's side is
 // public/js/roles.js, theme.js, whats-new.js, welcome.js and pose-editor.js.
 //
 // A role name is stored only when it differs from the role itself, so an
@@ -15,6 +16,10 @@ import { cleanText, APP_VERSION_FORMAT } from "../parse.js";
 import { SHAPE_RANGES } from "../poses/parse.js";
 
 export const THEMES = ["light", "dark"];
+/** How a person's scene name shows (migration 0037): after the name, before it, or in its place. */
+export const SCENE_NAMES = ["first", "last", "only"];
+/** What a tie's or workshop's card calls a location: its name or its nickname. */
+export const LOCATION_CARDS = ["name", "nickname"];
 export const MAX_ROLE_NAME = 24;
 /** Words a role name can't be, as they'd be confused with another role. */
 // Audit is a workshop role (migration 0029): top and bottom can't be called that either.
@@ -24,6 +29,7 @@ const OTHER_ROLES = ["self tie", "spotter", "photographer", "audit"];
  * @typedef {{
  *   top_label: string | null, bottom_label: string | null, theme: string | null, seen_release: string | null,
  *   hide_welcome: boolean, default_shape: number[] | null,
+ *   scene_names: string | null, location_cards: string | null,
  * }} Settings
  * @typedef {Partial<Settings>} SettingsChange only the settings sent
  */
@@ -59,12 +65,27 @@ export function parseSettings(body, current) {
     change.hide_welcome = body.hide_welcome;
   }
   if (body.default_shape !== undefined) change.default_shape = defaultShape(body.default_shape);
+  if (body.scene_names !== undefined) change.scene_names = choiceOrNull(body.scene_names, SCENE_NAMES, "Choose first, last or only.");
+  if (body.location_cards !== undefined) change.location_cards = choiceOrNull(body.location_cards, LOCATION_CARDS, "Choose name or nickname.");
   if (!Object.keys(change).length) throw new BadInput("Nothing to change.");
 
   const top = shown("top", "top_label" in change ? change.top_label : current.top_label);
   const bottom = shown("bottom", "bottom_label" in change ? change.bottom_label : current.bottom_label);
   if (top.toLowerCase() === bottom.toLowerCase()) throw new BadInput("Give the two roles different names.");
   return change;
+}
+
+/**
+ * One of `choices`, or null for the default.
+ * @param {unknown} value
+ * @param {string[]} choices
+ * @param {string} message
+ * @returns {string | null}
+ */
+function choiceOrNull(value, choices, message) {
+  if (value === null) return null;
+  if (typeof value !== "string" || !choices.includes(value)) throw new BadInput(message);
+  return value;
 }
 
 /**
@@ -110,7 +131,7 @@ function shown(role, label) {
  * The settings a format 2 account keeps in its sealed settings record
  * instead (public/js/records/settings.js): never stored here for it.
  */
-export const RECORD_SETTINGS = /** @type {const} */ (["top_label", "bottom_label", "default_shape"]);
+export const RECORD_SETTINGS = /** @type {const} */ (["top_label", "bottom_label", "default_shape", "scene_names", "location_cards"]);
 
 /**
  * What GET /api/account/settings gives an account: a format 2 one gets
@@ -120,7 +141,9 @@ export const RECORD_SETTINGS = /** @type {const} */ (["top_label", "bottom_label
  * @returns {Settings}
  */
 export function settingsFor(settings, format) {
-  return format === 2 ? { ...settings, top_label: null, bottom_label: null, default_shape: null } : settings;
+  return format === 2
+    ? { ...settings, top_label: null, bottom_label: null, default_shape: null, scene_names: null, location_cards: null }
+    : settings;
 }
 
 /**

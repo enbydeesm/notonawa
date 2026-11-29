@@ -22,6 +22,7 @@ import { TIE_TYPES, PLAN_STAGES, PLAN_TYPES, PROFILE_NOTE_TYPES, WORKSHOP_ROLES 
 import { tagKey, findTag } from "../tags.js";
 import { tagNames } from "./tags.js";
 import { readAliases } from "../aliases.js";
+import { personPlace, countryField } from "../places.js";
 
 /** @typedef {import("./edits.js").Entry} Entry */
 /** @typedef {import("./edits.js").Write} Write */
@@ -222,6 +223,10 @@ export function importItems(body, mine, newId, now) {
   const hasDefault = myLocations.some((l) => l.body?.is_default);
   const defaultFile = hasDefault ? null
     : locations.find((l, i) => flag(l.l.is_default) && !l.l.archived_at && !locationResults[i].matched)?.file_id ?? null;
+  // One default person besides "Me" at most, the same way.
+  const hasDefaultPerson = myPeople.some((p) => !p.body?.is_self && p.body?.is_default);
+  const defaultPersonFile = hasDefaultPerson ? null
+    : people.find(({ p, is_self: isSelf }, i) => !isSelf && flag(p.is_default) && !p.archived_at && !peopleResults[i].matched)?.p.id ?? null;
   let linksDropped = 0;
 
   /** @type {Write[]} */
@@ -233,7 +238,9 @@ export function importItems(body, mine, newId, now) {
       writes.push({ kind: "person", id: peopleResults[i].id, body: compact({
         name: people[i].name, pronouns: cleanText(p.pronouns), notes: cleanText(p.notes),
         is_self: isSelf && !mySelf ? true : null, default_role: roleOrNull(p.default_role), is_educator: flag(p.is_educator),
-        based_in: cleanText(p.based_in), aliases: (() => { const a = readAliases(cleanText(p.aliases)); return a.length ? a : null; })(),
+        is_default: isSelf && !mySelf ? (p.is_default === null || p.is_default === undefined ? null : flag(p.is_default))
+          : defaultPersonFile !== null && p.id === defaultPersonFile ? true : null,
+        ...personPlace(p), aliases: (() => { const a = readAliases(cleanText(p.aliases)); return a.length ? a : null; })(),
         about: cleanText(p.about), about_shared_on: dateOrNull(p.about_shared_on),
         profile_notes: (() => {
           const notes = list(p.profile_notes, "Profile notes", MAX_ITEMS).map((n) => {
@@ -258,10 +265,11 @@ export function importItems(body, mine, newId, now) {
     withContext(`Locations ${i + 1}`, l.name, () => {
       writes.push({ kind: "location", id: locationResults[i].id, body: compact({
         name: locations[i].name, notes: cleanText(l.notes), maps_url: urlOrNull(l.maps_url),
-        city: cleanText(l.city), state_province: cleanText(l.state_province), country: cleanText(l.country),
+        city: cleanText(l.city), state_province: cleanText(l.state_province), country: countryField(l.country, false),
         latitude: numberOrNull(l.latitude, -90, 90), longitude: numberOrNull(l.longitude, -180, 180),
         is_default: locations[i].file_id === defaultFile,
-        aliases: (() => { const a = readAliases(cleanText(l.aliases)); return a.length ? a : null; })(), ...times(l, now),
+        aliases: (() => { const a = readAliases(cleanText(l.aliases)); return a.length ? a : null; })(),
+        street: cleanText(l.street), ...times(l, now),
       }) });
     });
   });

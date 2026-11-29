@@ -1,7 +1,9 @@
-// A person's or location's scene names, social handles and links ("Social &
-// Scene Names" on the People and Locations forms). Stored as one encrypted
-// field (people.aliases, locations.aliases): a JSON list of
-// { platform, alias }, opened on the device. Pure, so it's easy to test.
+// A person's or location's scene name (a location's nickname), social
+// handles and links (the Scene Name or Nickname field and "Aliases & Links"
+// on the People and Locations forms). Stored as one encrypted field
+// (people.aliases, locations.aliases): a JSON list of { platform, alias },
+// opened on the device, the scene name as the first "scene" one. Pure, so
+// it's easy to test (how names show: name-display.js keeps the setting).
 
 import { isWebLink } from "./links.js";
 
@@ -15,37 +17,37 @@ import { isWebLink } from "./links.js";
 const HANDLE = "Name or handle";
 const LINK = "Website link";
 
-/**
- * The People form's platforms, in its order. short: how the "aka" line
- * names it (a scene name, or "other", is just the name); placeholder: what
- * its box says while it's empty.
- * @type {PlatformInfo[]}
- */
-export const PLATFORMS = [
-  { value: "scene", label: "Scene name", short: null, placeholder: HANDLE },
-  { value: "fetlife", label: "FetLife", short: "fetlife", placeholder: HANDLE },
-  { value: "instagram", label: "Instagram", short: "instagram", placeholder: HANDLE },
-  { value: "x", label: "X/Twitter", short: "x", placeholder: HANDLE },
-  { value: "bluesky", label: "Bluesky", short: "bluesky", placeholder: HANDLE },
-  { value: "discord", label: "Discord", short: "discord", placeholder: HANDLE },
-  { value: "website", label: "Website", short: "website", placeholder: LINK },
-  { value: "other", label: "Other", short: null, placeholder: HANDLE },
-];
+/** @param {Platform} value @param {string} label @param {string | null} short @param {string} placeholder */
+const info = (value, label, short, placeholder) => ({ value, label, short, placeholder });
+const SCENE = info("scene", "Scene name", null, HANDLE);
+const FETLIFE = info("fetlife", "FetLife", "fetlife", HANDLE);
+const INSTAGRAM = info("instagram", "Instagram", "instagram", HANDLE);
+const X = info("x", "X/Twitter", "x", HANDLE);
+const BLUESKY = info("bluesky", "Bluesky", "bluesky", HANDLE);
+const DISCORD = info("discord", "Discord", "discord", HANDLE);
+const WEBSITE = info("website", "Website", "website", LINK);
+const SHIBARI_STUDY = info("shibari_study", "Shibari Study", "shibari study", LINK);
+const SHIBARI_ATLAS = info("shibari_atlas", "Shibari Atlas", "shibari atlas", LINK);
+// Anything: a link gets Open link too (aliasLink).
+const OTHER = info("other", "Other", null, "Name, handle or link");
 
 /**
- * The Locations form's: the same, with the shibari directories' pages
- * before Other.
+ * The People form's Aliases & Links platforms, in its order (the scene
+ * name has its own field). short: how the "aka" line names it ("other" is
+ * just the name); placeholder: what its box says while it's empty.
  * @type {PlatformInfo[]}
  */
-export const LOCATION_PLATFORMS = [
-  ...PLATFORMS.filter((p) => p.value !== "other"),
-  { value: "shibari_study", label: "Shibari Study", short: "shibari study", placeholder: LINK },
-  { value: "shibari_atlas", label: "Shibari Atlas", short: "shibari atlas", placeholder: LINK },
-  ...PLATFORMS.filter((p) => p.value === "other"),
-];
+export const PLATFORMS = [FETLIFE, INSTAGRAM, X, BLUESKY, DISCORD, WEBSITE, OTHER];
+
+/**
+ * The Locations form's: its website and the shibari directories' pages
+ * first, then the rest.
+ * @type {PlatformInfo[]}
+ */
+export const LOCATION_PLATFORMS = [WEBSITE, SHIBARI_STUDY, SHIBARI_ATLAS, FETLIFE, INSTAGRAM, X, BLUESKY, DISCORD, OTHER];
 
 /** Every platform, for reading what's saved. */
-const ALL = LOCATION_PLATFORMS;
+const ALL = [SCENE, ...LOCATION_PLATFORMS];
 const KNOWN = new Set(ALL.map((p) => p.value));
 
 /** Each platform's profile page, from a handle ("@" taken off), or a link as typed. */
@@ -59,21 +61,29 @@ const PROFILE = /** @type {Partial<Record<Platform, (handle: string) => string |
 const LINKED = new Set(/** @type {Platform[]} */ (["website", "shibari_study", "shibari_atlas"]));
 
 /**
+ * A web link from what was typed: as it is, or https:// added to a bare
+ * address (example.com/page); null if it isn't one.
+ * @param {string} text
+ */
+function linkFrom(text) {
+  if (isWebLink(text)) return text;
+  const bare = /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(text) ? `https://${text}` : null;
+  return bare && isWebLink(bare) ? bare : null;
+}
+
+/**
  * Where an alias's Open link goes, or null for none: a FetLife, Instagram,
  * X or Bluesky profile from its handle (or the profile link itself, if
  * that's what was typed); a website or directory page as typed (https://
- * added to a bare address like example.com). Scene names, Discord and
- * Other have none.
+ * added to a bare address like example.com); Other, if what's typed is a
+ * link. Scene names and Discord have none.
  * @param {Alias} alias
  * @returns {string | null}
  */
 export function aliasLink({ platform, alias }) {
   const text = alias.trim();
-  if (LINKED.has(platform)) {
-    if (isWebLink(text)) return text;
-    const bare = /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text) ? `https://${text}` : null;
-    return bare && isWebLink(bare) ? bare : null;
-  }
+  if (LINKED.has(platform)) return linkFrom(text);
+  if (platform === "other") return linkFrom(text);
   const profile = PROFILE[platform];
   if (!profile) return null;
   if (isWebLink(text)) return text;
@@ -150,23 +160,78 @@ export function akaText(aliases) {
 }
 
 /**
+ * The scene name (a location's nickname): the first "scene" alias, or null.
+ * @param {Alias[]} aliases
+ * @returns {string | null}
+ */
+export function sceneName(aliases) {
+  return aliases.find((a) => a.platform === "scene")?.alias ?? null;
+}
+
+/**
+ * The aliases with `scene` as the scene name, first, and any other scene
+ * names kept as Other (the form shows only one).
+ * @param {string} scene what's in the Scene Name (or Nickname) field
+ * @param {Alias[]} rest what's in the Aliases & Links rows
+ * @returns {Alias[]}
+ */
+export function withSceneName(scene, rest) {
+  const others = rest.map((a) => (a.platform === "scene" ? { ...a, platform: /** @type {Platform} */ ("other") } : a));
+  return tidyAliases(scene.trim() ? [{ platform: "scene", alias: scene }, ...others] : others);
+}
+
+/**
+ * How scene names show (Settings): after the name ("last", the default),
+ * before it ("first"), or in its place ("only").
+ * @typedef {"first" | "last" | "only"} SceneMode
+ */
+
+/**
+ * A person's name as shown, by `mode`: in lists and search results
+ * ("list"), or on cards ("card"). Without a scene name, just the name.
+ * - last: "Name (Scene)" in lists, "Name" on cards;
+ * - first: "Scene (Name)" in lists, "Scene" on cards;
+ * - only: "Scene" in both.
+ * @param {string} name
+ * @param {Alias[]} aliases
+ * @param {SceneMode} mode
+ * @param {"list" | "card"} where
+ * @returns {string}
+ */
+export function shownName(name, aliases, mode, where) {
+  const scene = sceneName(aliases);
+  if (!scene) return name;
+  if (mode === "only") return scene;
+  if (mode === "first") return where === "card" ? scene : `${scene} (${name})`;
+  return where === "card" ? name : `${name} (${scene})`;
+}
+
+/**
  * Whether a person matches what's typed in a search (their name or any
- * alias, ignoring capitals), and how to show them:
- * - an alias matches: "Name (that alias)";
- * - otherwise (the name matches, or nothing's typed): "Name (first scene
- *   name)", or just the name if they have no scene name.
+ * alias, ignoring capitals), and how to show them, by `mode` (shownName's
+ * list form):
+ * - an alias other than the scene name matches (even if a name does too):
+ *   the name (or, with "first", the scene name) and "(that alias)";
+ *   "only" shows just the scene name;
+ * - otherwise (a name matches, or nothing's typed): as shownName lists it.
  * @param {string} name
  * @param {Alias[]} aliases
  * @param {string} query
+ * @param {SceneMode} [mode]
  * @returns {{ matches: boolean, label: string }}
  */
-export function personMatch(name, aliases, query) {
+export function personMatch(name, aliases, query, mode = "last") {
+  const listed = shownName(name, aliases, mode, "list");
   const wanted = query.trim().toLocaleLowerCase();
-  if (wanted) {
-    const hit = sceneFirst(aliases).find((a) => a.alias.toLocaleLowerCase().includes(wanted));
-    if (hit) return { matches: true, label: `${name} (${hit.alias})` };
-    if (!name.toLocaleLowerCase().includes(wanted)) return { matches: false, label: name };
+  if (!wanted) return { matches: true, label: listed };
+  const scene = sceneName(aliases);
+  // Scene names first, as before: a scene name that matches shows as listed.
+  const hit = sceneFirst(aliases).find((a) => a.alias.toLocaleLowerCase().includes(wanted));
+  if (hit?.platform === "scene") return { matches: true, label: listed };
+  if (hit) {
+    if (mode === "only" && scene) return { matches: true, label: scene };
+    return { matches: true, label: `${mode === "last" || !scene ? name : scene} (${hit.alias})` };
   }
-  const scene = aliases.find((a) => a.platform === "scene");
-  return { matches: true, label: scene ? `${name} (${scene.alias})` : name };
+  const nameHit = name.toLocaleLowerCase().includes(wanted) || !!scene?.toLocaleLowerCase().includes(wanted);
+  return { matches: nameHit, label: listed };
 }

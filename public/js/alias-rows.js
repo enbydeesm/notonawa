@@ -1,37 +1,31 @@
-// The Social & Scene Names rows on the People and Locations forms: a
-// platform and a name or link per row, each with ✕. A row loaded from what's
-// saved has an Open link button at the right end of its name box when its
-// platform has a page
-// (aliasLink: a profile, a website, a directory listing), opening it in a new
-// tab; editing the row hides it until it's saved again. The rows have no
-// name attributes, so the page's form reading skips them; collect reads them.
+// The Aliases & Links rows on the People and Locations forms: a platform
+// and a name, handle or link per row, ✕ on its box's corner. A row loaded
+// from what's saved has an Open link button after its box when there's a
+// page to open (aliasLink: a profile, a website, a directory listing, or
+// Other's link), in a new tab; editing the row hides it until it's saved
+// again. Rows without one keep the space, so the boxes line up.
+//
+// The scene name (a location's nickname) has its own field, on the Name
+// row: it's saved as the first "scene" alias, and any other scene name
+// shows here as Other (withSceneName). The rows have no name attributes, so
+// the page's form reading skips them; collect reads them.
 
 import { h, $, privateField, removeX } from "./dom.js";
-import { aliasLink } from "./aliases.js";
-
-const SVG = "http://www.w3.org/2000/svg";
-
-/** A box with an arrow out of its top-right corner, for Open link. */
-export function openLinkIcon() {
-  const icon = document.createElementNS(SVG, "svg");
-  for (const [attr, value] of Object.entries({ viewBox: "0 0 24 24", "aria-hidden": "true", class: "open-link-icon" })) icon.setAttribute(attr, value);
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", "M10.5 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-3.5M14 4.5h5.5V10M19.5 4.5 11 13");
-  icon.append(path);
-  return icon;
-}
+import { aliasLink, sceneName, withSceneName } from "./aliases.js";
+import { openLinkIcon } from "./open-link.js";
 
 /**
  * @param {{
  *   container: HTMLElement, addButton: HTMLElement, signal: AbortSignal,
- *   platforms: import("./aliases.js").PlatformInfo[],
+ *   platforms: import("./aliases.js").PlatformInfo[], scene: HTMLInputElement,
  * }} options container: where the rows go; addButton: the section's +;
- *   platforms: the dropdown's choices (aliases.js)
- * @returns {{ fill: (aliases: import("./aliases.js").Alias[]) => void, collect: () => { platform: string, alias: string }[] }}
- *   fill: the saved ones, replacing any rows; collect: what's in the rows
- *   (empty ones are dropped when saved, tidyAliases)
+ *   platforms: the dropdown's choices (aliases.js); scene: the Scene Name
+ *   (or Nickname) field
+ * @returns {{ fill: (aliases: import("./aliases.js").Alias[]) => void, collect: () => import("./aliases.js").Alias[] }}
+ *   fill: the saved ones, replacing any rows; collect: the scene name and
+ *   what's in the rows (empty ones dropped)
  */
-export function aliasRows({ container, addButton, platforms, signal }) {
+export function aliasRows({ container, addButton, platforms, scene, signal }) {
   let count = 0;
 
   /**
@@ -48,25 +42,26 @@ export function aliasRows({ container, addButton, platforms, signal }) {
     if (alias && platforms.some((p) => p.value === alias.platform)) platform.value = alias.platform;
     else if (alias) platform.value = "other";
     if (alias) name.value = alias.alias;
+    const label = () => platforms.find((p) => p.value === platform.value)?.label ?? "";
     const placeholder = () => { name.placeholder = platforms.find((p) => p.value === platform.value)?.placeholder ?? ""; };
     placeholder();
 
-    const href = saved && alias ? aliasLink(alias) : null;
+    const href = saved && alias ? aliasLink({ ...alias, platform: /** @type {any} */ (platform.value) }) : null;
+    const space = h("span", { className: "alias-open-space", "aria-hidden": "true" });
     const open = href
       ? h("a", {
-        className: "icon-button alias-open", href, target: "_blank", rel: "noopener noreferrer",
-        "aria-label": `Open ${platforms.find((p) => p.value === platform.value)?.label ?? ""} link`, title: "Open link",
+        className: "alias-open", href, target: "_blank", rel: "noopener noreferrer",
+        "aria-label": `Open ${label()} link`, title: "Open link",
       }, openLinkIcon())
       : null;
     // Changed since it was saved: the link would be to what was there.
-    const field = h("div", { className: "alias-field" }, name, open);
-    field.classList.toggle("has-link", Boolean(open));
-    const changed = () => { if (open?.isConnected) { open.remove(); field.classList.remove("has-link"); } };
+    const changed = () => { if (open?.isConnected) open.replaceWith(space); };
     platform.addEventListener("change", () => { placeholder(); changed(); });
     name.addEventListener("input", changed);
 
-    const row = h("div", { className: "picker-row removable alias-row" }, platform, field,
-      removeX("Remove", () => row.remove()));
+    const row = h("div", { className: "picker-row removable alias-row" }, platform,
+      h("div", { className: "alias-field" }, name, removeX("Remove", () => row.remove())),
+      open ?? space);
     container.append(row);
     return platform;
   }
@@ -76,11 +71,21 @@ export function aliasRows({ container, addButton, platforms, signal }) {
   return {
     fill(aliases) {
       container.replaceChildren();
-      for (const alias of aliases) add(alias, true);
+      const first = sceneName(aliases);
+      scene.value = first ?? "";
+      let skipped = false;
+      for (const alias of aliases) {
+        // The scene name is in its own field; any other one is a row (as Other).
+        if (!skipped && alias.platform === "scene" && alias.alias === first) {
+          skipped = true;
+          continue;
+        }
+        add(alias, true);
+      }
     },
-    collect: () => [...container.querySelectorAll(".alias-row")].map((row) => ({
-      platform: /** @type {HTMLSelectElement} */ ($(".alias-platform", /** @type {HTMLElement} */ (row))).value,
+    collect: () => withSceneName(scene.value, [...container.querySelectorAll(".alias-row")].map((row) => ({
+      platform: /** @type {any} */ (/** @type {HTMLSelectElement} */ ($(".alias-platform", /** @type {HTMLElement} */ (row))).value),
       alias: /** @type {HTMLInputElement} */ ($(".alias-name", /** @type {HTMLElement} */ (row))).value,
-    })),
+    }))),
   };
 }

@@ -4,25 +4,25 @@ import { call, createOtherUser, sessionCookieFor, signedInUser, sql } from "../h
 describe("account settings", () => {
   it("starts on the defaults, and saves only what's sent", async () => {
     await signedInUser();
-    expect((await call("/api/account/settings")).body).toEqual({ top_label: null, bottom_label: null, theme: null, seen_release: null, hide_welcome: false, default_shape: null });
+    expect((await call("/api/account/settings")).body).toEqual({ top_label: null, bottom_label: null, theme: null, seen_release: null, hide_welcome: false, default_shape: null, scene_names: null, location_cards: null });
 
     const saved = await call("/api/account/settings", { method: "PUT", body: { top_label: " rigger ", theme: "light" } });
     expect(saved.status).toBe(200);
-    expect(saved.body).toEqual({ top_label: "rigger", bottom_label: null, theme: "light", seen_release: null, hide_welcome: false, default_shape: null });
+    expect(saved.body).toEqual({ top_label: "rigger", bottom_label: null, theme: "light", seen_release: null, hide_welcome: false, default_shape: null, scene_names: null, location_cards: null });
 
     await call("/api/account/settings", { method: "PUT", body: { bottom_label: "bunny" } });
-    expect((await call("/api/account/settings")).body).toEqual({ top_label: "rigger", bottom_label: "bunny", theme: "light", seen_release: null, hide_welcome: false, default_shape: null });
+    expect((await call("/api/account/settings")).body).toEqual({ top_label: "rigger", bottom_label: "bunny", theme: "light", seen_release: null, hide_welcome: false, default_shape: null, scene_names: null, location_cards: null });
 
     // Empty goes back to the default.
     await call("/api/account/settings", { method: "PUT", body: { top_label: "", bottom_label: "Bottom" } });
-    expect((await call("/api/account/settings")).body).toEqual({ top_label: null, bottom_label: null, theme: "light", seen_release: null, hide_welcome: false, default_shape: null });
+    expect((await call("/api/account/settings")).body).toEqual({ top_label: null, bottom_label: null, theme: "light", seen_release: null, hide_welcome: false, default_shape: null, scene_names: null, location_cards: null });
   });
 
   it("remembers the last release notes seen, leaving the rest alone", async () => {
     await signedInUser();
     const cookie = await sessionCookieFor(await createOtherUser());
     const saved = await call("/api/account/settings", { method: "PUT", body: { seen_release: "2026.10.19.001" }, cookie });
-    expect(saved.body).toEqual({ top_label: null, bottom_label: null, theme: null, seen_release: "2026.10.19.001", hide_welcome: false, default_shape: null });
+    expect(saved.body).toEqual({ top_label: null, bottom_label: null, theme: null, seen_release: "2026.10.19.001", hide_welcome: false, default_shape: null, scene_names: null, location_cards: null });
     expect((await call("/api/account/settings", { cookie })).body.seen_release).toBe("2026.10.19.001");
     expect((await call("/api/account/settings", { method: "PUT", body: { seen_release: "newest" }, cookie })).status).toBe(400);
     // Another account's is its own.
@@ -86,5 +86,13 @@ describe("account settings", () => {
       expect((await call("/api/account/settings", { method: "PUT", body, cookie })).status).toBe(400);
     }
     expect((await call("/api/account/settings", { method: "PUT", body: { theme: "light" }, cookie })).body).toMatchObject({ theme: "light", top_label: null });
+  });
+
+  it("keeps how scene names and location nicknames show (format 1), refusing anything else", async () => {
+    await signedInUser();
+    const saved = await call("/api/account/settings", { method: "PUT", body: { scene_names: "only", location_cards: "nickname" } });
+    expect(saved.body).toMatchObject({ scene_names: "only", location_cards: "nickname" });
+    expect((await call("/api/account/settings", { method: "PUT", body: { scene_names: "middle" } })).status).toBe(400);
+    expect((await call("/api/account/settings")).body).toMatchObject({ scene_names: "only", location_cards: "nickname" });
   });
 });

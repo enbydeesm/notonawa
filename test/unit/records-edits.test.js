@@ -3,7 +3,7 @@
 // database kept for format 1.
 import { describe, it, expect } from "vitest";
 import {
-  personBody, locationBody, clearOtherDefaults, archived, restored, personDeleted, locationDeleted, SELF_KEPT, ARCHIVED_DEFAULT,
+  personBody, locationBody, clearOtherDefaults, clearOtherDefaultPeople, archived, restored, personDeleted, locationDeleted, SELF_KEPT, ARCHIVED_DEFAULT,
 } from "../../public/js/records/edits.js";
 import { roleOrNull, dateOrNull, urlOrNull, numberOrNull, flag, compact } from "../../public/js/records/parse.js";
 import { recordProblems } from "../../public/js/records/schema.js";
@@ -50,6 +50,30 @@ describe("personBody", () => {
   it("adds one already archived with archive_now, but never me", () => {
     expect(personBody({ name: "Once", archive_now: true }, null, NOW).archived_at).toBe(NOW);
     expect(personBody({ name: "Me", is_self: true, archive_now: true }, null, NOW).archived_at).toBeUndefined();
+  });
+});
+
+describe("people: place and default", () => {
+  it("splits an old Based in into City, State and Country, and keeps Default unchosen unless sent", () => {
+    const body = personBody({ name: "Sam", based_in: "Toronto, ON, Canada" }, null, NOW);
+    expect(body).toMatchObject({ city: "Toronto", state_province: "ON", country: "CA" });
+    expect(body).not.toHaveProperty("based_in");
+    expect(body).not.toHaveProperty("is_default");
+    expect(personBody({ name: "Sam", is_default: "1" }, null, NOW).is_default).toBe(true);
+    // Unticked is kept as unticked (for "Me", it stops being a default).
+    expect(personBody({ name: "Me", is_default: 0 }, { name: "Me", is_self: true, is_default: true }, LATER).is_default).toBe(false);
+    expect(personBody({ name: "Me" }, { name: "Me", is_self: true, is_default: false }, LATER).is_default).toBe(false);
+    expect(recordProblems("person", body)).toEqual([]);
+  });
+
+  it("makes one other person the default, never touching me", () => {
+    /** @type {any[]} */
+    const people = [
+      { kind: "person", id: "me", body: { name: "Me", is_self: true, is_default: true } },
+      { kind: "person", id: "sam", body: { name: "Sam", is_default: true } },
+      { kind: "person", id: "kat", body: { name: "Kat" } },
+    ];
+    expect(clearOtherDefaultPeople(people, "kat", NOW).map((w) => [w.id, w.body.is_default])).toEqual([["sam", false]]);
   });
 });
 

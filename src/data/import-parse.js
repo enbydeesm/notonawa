@@ -33,12 +33,13 @@ const MAX_ID_LENGTH = 100;
  *   file_id: string, name: string, pronouns: string | null, notes: string | null, is_self: 0 | 1,
  *   default_role: string | null, is_educator: 0 | 1, based_in: string | null, aliases: string | null,
  *   about: string | null, about_shared_on: string | null, connection_id: string | null,
+ *   is_default: 0 | 1 | null, city: string | null, state_province: string | null, country: string | null,
  *   archived_at: string | null, profile_notes: ProfileNoteInput[], always_new: boolean,
  * }} PersonInput
  * @typedef {Times & {
  *   file_id: string, name: string, notes: string | null,
  *   maps_url: string | null, city: string | null, state_province: string | null, country: string | null,
- *   latitude: number | null, longitude: number | null, is_default: 0 | 1, aliases: string | null,
+ *   latitude: number | null, longitude: number | null, is_default: 0 | 1, aliases: string | null, street: string | null,
  *   archived_at: string | null, always_new: boolean,
  * }} LocationInput
  * @typedef {Times & {
@@ -279,12 +280,13 @@ function parseImportTiePlans(value) {
 /** @param {Record<string, unknown>} p @returns {PersonInput} */
 function parsePerson(p) {
   const { values } = parseFields(RESOURCES.people, p);
-  const [name, pronouns, notes, isSelf, defaultRole, isEducator, basedIn, aliases, about, aboutSharedOn] =
-    /** @type {[string, string | null, string | null, 0 | 1, string | null, 0 | 1, string | null, string | null, string | null, string | null]} */ (values);
+  const [name, pronouns, notes, isSelf, defaultRole, isEducator, basedIn, aliases, about, aboutSharedOn, isDefault, city, state, country] =
+    /** @type {[string, string | null, string | null, 0 | 1, string | null, 0 | 1, string | null, string | null, string | null, string | null, 0 | 1 | null, string | null, string | null, string | null]} */ (values);
   return {
     file_id: /** @type {string} */ (parseId(p.id)),
     name, pronouns, notes, is_self: isSelf, default_role: defaultRole,
     is_educator: isEducator, based_in: basedIn, aliases, about, about_shared_on: aboutSharedOn,
+    is_default: isDefault, city, state_province: state, country,
     // Checked against my connections when it's planned (import-plan.js).
     connection_id: parseId(p.connection_id, true),
     ...archiveAndTimes(p),
@@ -311,11 +313,11 @@ function parseProfileNote(n) {
 /** @param {Record<string, unknown>} l @returns {LocationInput} */
 function parseLocation(l) {
   const { values } = parseFields(RESOURCES.locations, l);
-  const [name, notes, mapsUrl, city, stateProvince, country, latitude, longitude, isDefault, aliases] =
-    /** @type {[string, string | null, string | null, string | null, string | null, string | null, number | null, number | null, 0 | 1, string | null]} */ (values);
+  const [name, notes, mapsUrl, city, stateProvince, country, latitude, longitude, isDefault, aliases, street] =
+    /** @type {[string, string | null, string | null, string | null, string | null, string | null, number | null, number | null, 0 | 1, string | null, string | null]} */ (values);
   return {
     file_id: /** @type {string} */ (parseId(l.id)),
-    name, notes, maps_url: mapsUrl, city, state_province: stateProvince, country, latitude, longitude, is_default: isDefault, aliases,
+    name, notes, maps_url: mapsUrl, city, state_province: stateProvince, country, latitude, longitude, is_default: isDefault, aliases, street,
     ...archiveAndTimes(l),
     always_new: l.match === false,
   };

@@ -64,6 +64,14 @@ export function toFlag(value) {
   return value === true || value === 1 || value === "1" || value === "on" || value === "true" ? 1 : 0;
 }
 
+/**
+ * A flag that can be unset: null when nothing (or "") was sent, else 1 or 0.
+ * @param {unknown} value @returns {0 | 1 | null}
+ */
+export function toFlagOrNull(value) {
+  return value === undefined || value === null || value === "" ? null : toFlag(value);
+}
+
 /** @param {unknown} value @param {readonly string[]} choices @returns {string | null} */
 export function toChoiceOrNull(value, choices) {
   const text = cleanText(value);

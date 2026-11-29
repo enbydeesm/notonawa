@@ -1,14 +1,16 @@
 // A drop-down of checkboxes with a search box, for choosing several people or
 // locations. Archived options show in muted text.
 
+import { currentSceneMode } from "./name-display.js";
 import { h, privateField } from "./dom.js";
 import { sortByName } from "./tie-search.js";
 import { personMatch } from "./aliases.js";
 
 /**
  * aliases: a person's scene names and handles, searched too (and shown
- * as "Name (alias)", as personMatch says).
- * @typedef {{ id: string, name: string, archived: boolean, aliases?: import("./aliases.js").Alias[] }} Option
+ * as personMatch says, by the setting), or a location's nickname and
+ * links, searched too (place: shown by its name alone).
+ * @typedef {{ id: string, name: string, archived: boolean, aliases?: import("./aliases.js").Alias[], place?: boolean }} Option
  * @typedef {{
  *   labelledBy: string,
  *   placeholder: string,
@@ -60,8 +62,10 @@ export function multiSelect({ labelledBy, placeholder, searchLabel, onChange }) 
   }
 
   function renderOptions() {
-    const shown = options.map((o) => ({ o, ...personMatch(o.name, o.aliases ?? [], search.value) }))
-      .filter(({ matches }) => matches);
+    const shown = options.map((o) => {
+      const match = personMatch(o.name, o.aliases ?? [], search.value, currentSceneMode());
+      return { o, matches: match.matches, label: o.place ? o.name : match.label };
+    }).filter(({ matches }) => matches);
     list.replaceChildren(
       ...shown.map(({ o, label }) =>
         h("label", { className: o.archived ? "inline archived" : "inline" },
