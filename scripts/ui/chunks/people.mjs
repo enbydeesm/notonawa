@@ -103,7 +103,7 @@ export default async function () {
     list.style.width = ""; await wait(50);
     return [shown, akas.map((i) => getComputedStyle(i).display), accent, together, lines > 1, line().textContent.startsWith("aka")];`),
     [[[0, "Sammy"], [1, "knotsam"], [1, "@sam"]], ["inline-block", "inline-block", "inline-block"], true, true, true, false]);
-  check("with scene names first, the card's name is the scene name and it isn't listed again among the other names", await run(`
+  check("with scene names first, the card's name is the scene name and the name comes first on the line under it; with only, the name isn't on the card", await run(`
     const sceneMode = async (label) => {
       await openMenu(); $(".menu-settings").click(); await calm(500);
       [...document.querySelectorAll("#settings-scene-names .setting-choice")].find((b) => b.textContent === label).click(); await calm(600);
@@ -114,7 +114,7 @@ export default async function () {
     await sceneMode("Only"); const only = akaOf("Sammy");
     await sceneMode("Last"); const last = akaOf("Sam");
     return [first, only, last];`),
-    ["FetLife: knotsam · Instagram: @sam", "FetLife: knotsam · Instagram: @sam", "Sammy · FetLife: knotsam · Instagram: @sam"]);
+    ["Sam · FetLife: knotsam · Instagram: @sam", "FetLife: knotsam · Instagram: @sam", "Sammy · FetLife: knotsam · Instagram: @sam"]);
   check("Aliases & Links' dropdown has each platform's logo before its name (a space for those without), the chosen one's too", await run(`
     await openPerson("Sam");
     const sel = $(".alias-row select");
@@ -135,7 +135,7 @@ export default async function () {
     return [tobyCard[4], fields, [toby.based_in ?? null, toby.city, toby.state_province, toby.country]];`),
     [["based in Toronto, ON, CA"], ["Toronto", "ON", "CA"], [null, "Toronto", "ON", "CA"]]);
   await go("/people");
-  check("a saved profile, website or Other's link has Open link after its box; Discord doesn't, and editing hides it", await run(`
+  check("a saved profile, website or Other's link has Open link after its box; Discord doesn't, and editing hides it; the card leaves the website off", await run(`
     await openPerson("Sam");
     for (let i = 0; i < 3; i++) $("#person-add-alias").click();
     const rows = [...document.querySelectorAll(".alias-row")];
@@ -156,10 +156,13 @@ export default async function () {
     $(".alias-name").value = "otherhandle"; $(".alias-name").dispatchEvent(new Event("input"));
     const afterEdit = [!document.querySelector(".alias-row").querySelector(".alias-open"), document.querySelectorAll(".alias-open").length];
     $("[data-cancel-edit]").click(); await calm(200);
-    return [placeholders, unsaved, links, safe, inBox, narrow, afterEdit];`),
+    // The card has the new handles, but not the website (only the dialog has it).
+    const samLine = [...document.querySelectorAll(".name-button")].find((b) => b.textContent === "Sam").closest(".item").querySelector(".aka-line").textContent;
+    return [placeholders, unsaved, links, safe, inBox, narrow, afterEdit, samLine];`),
     [["Website link", "Name or handle", "Name or handle", "Name, handle or link"], 2,
       ["https://fetlife.com/knotsam", "https://www.instagram.com/sam/", "https://sam.example/rope", null, "https://bsky.app/profile/sam.bsky.social"],
-      ["_blank", "noopener noreferrer", "Open FetLife link"], true, true, [true, 3]]);
+      ["_blank", "noopener noreferrer", "Open FetLife link"], true, true, [true, 3],
+      "Sammy · FetLife: knotsam · Instagram: @sam · Discord: sam#1 · Bluesky: @sam"]);
   check("on my own profile only, a ? by Name says it's the name sharing suggests", await run(`
     await openPerson("Sam"); const onSam = $("#person-name-label .info-button").hidden; $("[data-cancel-edit]").click(); await calm(200);
     await openPerson("Me"); const button = $("#person-name-label .info-button");

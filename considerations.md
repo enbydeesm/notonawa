@@ -1368,11 +1368,12 @@ Built for release 2026.10.20.002 (migration 0016).
 
 - **A card's other names show each platform's logo, not its name**
   (`akaItems` in `aliases.js`, drawn by `aka-line.js`, logos in
-  `platform-icons.js`): FetLife, Instagram, X, Bluesky and Discord; a
-  website or directory keeps its "website: …" words, as it has no logo,
-  and Other and the scene name show as they are. There's no "aka", and the
-  scene name is left out when it's the card's name already (First or
-  Only). Each logo and its name are one inline-block, joined by " · ", so a
+  `platform-icons.js`): FetLife, Instagram, X, Bluesky and Discord, and the
+  scene name as it is. Websites, directories and Other aren't on cards at
+  all, only in the dialog (with Open link). There's no "aka". Whichever of
+  the name and scene name isn't the card's title starts the line: the
+  scene name with Last, the name with First; with Only the name isn't on
+  the card. Each logo and its name are one inline-block, joined by " · ", so a
   wrapped line breaks before a logo. The logo's platform is in visually
   hidden text for screen readers.
 - **The Aliases & Links dropdown is still a `<select>`**, drawn as styled

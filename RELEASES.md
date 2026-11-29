@@ -11,22 +11,17 @@ a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
 ## Next
-- New hand-drawn icons across the top navigation bar.
-- The + at the top right of the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord.
-- Photo albums and event links now have hyperlinks next to labels in saved forms.
-- Various UI tweaks
-- People have a Scene Name beside their name, and "Aliases & Links" for everything else: Discord and Website are new, and a saved FetLife, Instagram, X, Bluesky, website or Other link has a button that opens it.
-- Locations have a Nickname and Aliases & Links too, with Shibari Study and Shibari Atlas, and a Street. Their cards show an icon when there are notes instead of the notes themselves.
+People, Location, and icon updates
+- The navigation bar has all new hand-drawn icons. Also the [+] button in the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord. Also an updated logo on Sign in, Unlock, the menu and the welcome tour.
+- Photo albums, event links, and social aliases now have hyperlinks next to labels in saved forms.
+- Scene Name has moved next to Name, Socials is renamed to "Aliases & Links" and has new values for Discord and Website, and dropdown and cards now display icons for social platforms.
+- Locations have a Nickname and Aliases & Links too, with Shibari Study and Shibari Atlas, and a Street field for address. Their cards show an icon when there are notes instead of the notes themselves.
 - New settings: whether scene names show before, after or in place of people's names, and whether cards show a location's name or nickname.
 - Choose default people: you, and one other person, are added to new ties and workshops with their usual role. Untick Default on yourself to stop being added.
-- "Based in" is now City, State and Country (a two-letter code), and what you'd saved before has been split into them. Locations' countries are two-letter codes too.
-- Linked people have a Linked dialog: whether you've shared your profile with them, their Safety Number, and Unlink.
+- "Based in" on People forms is now City, State and Country, and what you'd saved before has been split into them where possible.
+- Linked people have a Linked dialog: whether you've shared your profile with them, their Safety Number, and Unlink button.
 - Workshop cards show the cost under the date, a cap by who taught it and a rope hank by who you tied with; Album, Event and Maps links have a link icon.
 - In light mode, links, icons and outlines are now purple. The poser's sliders are purple in both modes.
-- A new logo on Sign in, Unlock, the menu and the welcome tour.
-- A ? by the name on your own profile explains it's the name sharing your profile suggests.
-- People cards show FetLife, Instagram, X, Bluesky and Discord names with the platform's logo, and no "aka". When scene names come first or only, the scene name isn't listed again under it.
-- The Aliases & Links dropdown shows each platform's logo before its name.
 
 ## 2026.11.27.0312
 - Join the nōtonawa Discord from the menu, under Tutorial.

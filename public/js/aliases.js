@@ -11,30 +11,29 @@ import { isWebLink } from "./links.js";
  * @typedef {"scene" | "fetlife" | "instagram" | "x" | "bluesky" | "discord" | "website"
  *   | "shibari_study" | "shibari_atlas" | "other"} Platform
  * @typedef {{ platform: Platform, alias: string }} Alias
- * @typedef {{ value: Platform, label: string, short: string | null, placeholder: string }} PlatformInfo
+ * @typedef {{ value: Platform, label: string, placeholder: string }} PlatformInfo
  */
 
 const HANDLE = "Name or handle";
 const LINK = "Website link";
 
-/** @param {Platform} value @param {string} label @param {string | null} short @param {string} placeholder */
-const info = (value, label, short, placeholder) => ({ value, label, short, placeholder });
-const SCENE = info("scene", "Scene name", null, HANDLE);
-const FETLIFE = info("fetlife", "FetLife", "fetlife", HANDLE);
-const INSTAGRAM = info("instagram", "Instagram", "instagram", HANDLE);
-const X = info("x", "X/Twitter", "x", HANDLE);
-const BLUESKY = info("bluesky", "Bluesky", "bluesky", HANDLE);
-const DISCORD = info("discord", "Discord", "discord", HANDLE);
-const WEBSITE = info("website", "Website", "website", LINK);
-const SHIBARI_STUDY = info("shibari_study", "Shibari Study", "shibari study", LINK);
-const SHIBARI_ATLAS = info("shibari_atlas", "Shibari Atlas", "shibari atlas", LINK);
+/** @param {Platform} value @param {string} label @param {string} placeholder */
+const info = (value, label, placeholder) => ({ value, label, placeholder });
+const SCENE = info("scene", "Scene name", HANDLE);
+const FETLIFE = info("fetlife", "FetLife", HANDLE);
+const INSTAGRAM = info("instagram", "Instagram", HANDLE);
+const X = info("x", "X/Twitter", HANDLE);
+const BLUESKY = info("bluesky", "Bluesky", HANDLE);
+const DISCORD = info("discord", "Discord", HANDLE);
+const WEBSITE = info("website", "Website", LINK);
+const SHIBARI_STUDY = info("shibari_study", "Shibari Study", LINK);
+const SHIBARI_ATLAS = info("shibari_atlas", "Shibari Atlas", LINK);
 // Anything: a link gets Open link too (aliasLink).
-const OTHER = info("other", "Other", null, "Name, handle or link");
+const OTHER = info("other", "Other", "Name, handle or link");
 
 /**
  * The People form's Aliases & Links platforms, in its order (the scene
- * name has its own field). short: how a card names one without a logo ("other" is
- * just the name); placeholder: what its box says while it's empty.
+ * name has its own field); placeholder: what its box says while it's empty.
  * @type {PlatformInfo[]}
  */
 export const PLATFORMS = [FETLIFE, INSTAGRAM, X, BLUESKY, DISCORD, WEBSITE, OTHER];
@@ -149,26 +148,29 @@ const LOGOS = new Set(/** @type {Platform[]} */ (["fetlife", "instagram", "x", "
 
 /**
  * The People card's other names, each with its platform, scene names first:
- * a platform with a logo by its handle alone (the card draws the logo),
- * a website or directory as "website: example.com", a scene name or Other as
- * it is. The scene name is left out when it's the card's name already
- * (mode "first" or "only").
+ * the scene name and the handles of platforms with a logo (the card draws
+ * the logo). Websites, directories and Other aren't on cards, only in the
+ * dialog. Whichever of the name and scene name isn't the card's title
+ * comes first (shownName): the scene name with "last", the name with
+ * "first"; with "only" the name isn't on the card at all.
  * @param {Alias[]} aliases
  * @param {SceneMode} [mode]
- * @returns {{ platform: Platform, text: string, logo: boolean }[]}
+ * @param {string} [name] the person's name, shown first with "first"
+ * @returns {{ platform: Platform | "name", text: string, logo: boolean }[]}
  */
-export function akaItems(aliases, mode = "last") {
+export function akaItems(aliases, mode = "last", name = "") {
   const scene = sceneName(aliases);
   let dropped = mode === "last";
-  return sceneFirst(aliases).flatMap(({ platform, alias }) => {
+  /** @type {{ platform: Platform | "name", text: string, logo: boolean }[]} */
+  const first = mode === "first" && scene && name ? [{ platform: "name", text: name, logo: false }] : [];
+  return [...first, ...sceneFirst(aliases).flatMap(({ platform, alias }) => {
     if (!dropped && platform === "scene" && alias === scene) {
       dropped = true;
       return [];
     }
     const logo = LOGOS.has(platform);
-    const short = ALL.find((p) => p.value === platform)?.short;
-    return [{ platform, text: !logo && short ? `${short}: ${alias}` : alias, logo }];
-  });
+    return logo || platform === "scene" ? [{ platform, text: alias, logo }] : [];
+  })];
 }
 
 /**

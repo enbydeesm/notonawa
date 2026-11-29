@@ -96,12 +96,12 @@ describe("aliases", () => {
     expect(sceneFirst(kitty).map((a) => a.alias)).toEqual(["therawkitty", "rawkitty", "@rawk"]);
   });
 
-  it("lists a card's other names, scene names first, logo platforms by their handle alone", () => {
+  it("lists a card's other names, scene names first, logo platforms by their handle alone, no websites or Other", () => {
     const names = (/** @type {Alias[]} */ list, /** @type {any} */ mode = "last") => akaItems(list, mode).map((i) => [i.platform, i.text, i.logo]);
     expect(names(kitty)).toEqual([["scene", "therawkitty", false], ["fetlife", "rawkitty", true], ["instagram", "@rawk", true]]);
     /** @type {Alias[]} */
     const others = [{ platform: "other", alias: "Kit" }, { platform: "x", alias: "@k" }, { platform: "website", alias: "kit.example" }];
-    expect(names(others)).toEqual([["other", "Kit", false], ["x", "@k", true], ["website", "website: kit.example", false]]);
+    expect(names(others)).toEqual([["x", "@k", true]]);
     expect(akaItems([])).toEqual([]);
   });
 
@@ -109,6 +109,12 @@ describe("aliases", () => {
     const texts = (/** @type {any} */ mode) => akaItems(kitty, mode).map((i) => i.text);
     expect(texts("last")).toEqual(["therawkitty", "rawkitty", "@rawk"]);
     expect(texts("first")).toEqual(["rawkitty", "@rawk"]);
+    // The name, when given, comes first instead.
+    expect(akaItems(kitty, "first", "Kat").map((i) => i.text)).toEqual(["Kat", "rawkitty", "@rawk"]);
+    expect(akaItems(kitty, "last", "Kat").map((i) => i.text)).toEqual(["therawkitty", "rawkitty", "@rawk"]);
+    expect(akaItems(kitty, "only", "Kat").map((i) => i.text)).toEqual(["rawkitty", "@rawk"]);
+    // Without a scene name the name is the title in every mode.
+    expect(akaItems([{ platform: "x", alias: "@k" }], "first", "Kat").map((i) => i.text)).toEqual(["@k"]);
     expect(texts("only")).toEqual(["rawkitty", "@rawk"]);
     // Another scene name (saved before the form kept just one) still shows.
     /** @type {Alias[]} */

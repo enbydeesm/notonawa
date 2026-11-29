@@ -10,13 +10,14 @@ import { platformIcon } from "./platform-icons.js";
 /**
  * @param {import("./aliases.js").Alias[]} aliases
  * @param {import("./aliases.js").SceneMode} [mode]
+ * @param {string} [name] the person's name (first on the line with "first")
  * @returns {HTMLElement | null} null when there's nothing to show
  */
-export function akaLine(aliases, mode = "last") {
-  const items = akaItems(aliases, mode);
+export function akaLine(aliases, mode = "last", name = "") {
+  const items = akaItems(aliases, mode, name);
   if (!items.length) return null;
   const parts = items.flatMap((item, i) => {
-    const icon = item.logo ? platformIcon(item.platform) : null;
+    const icon = item.logo && item.platform !== "name" ? platformIcon(item.platform) : null;
     // The logo is a picture, so its platform's name is there for screen readers.
     const label = icon ? PLATFORMS.find((p) => p.value === item.platform)?.label : null;
     const part = h("span", { className: "aka-item" },

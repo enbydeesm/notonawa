@@ -234,7 +234,7 @@ export function mount(_root, { signal }) {
           changed.has(person.id) ? h("span", { className: "badge key-badge" }, "Key changed") : null,
           icons.length ? h("span", { className: "card-icons" }, ...icons) : null),
         place ? h("div", { className: "item-meta" }, `based in ${place}`) : null,
-        akaLine(aliases, mode),
+        akaLine(aliases, mode, person.name),
       ];
     },
 
