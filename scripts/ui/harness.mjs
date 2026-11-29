@@ -447,9 +447,10 @@ const PAGE_HELPERS = `
   const logo = (sel) => {
     const el = $(sel);
     const parts = el ? ["::before", "::after"].map((p) => getComputedStyle(el, p)) : [];
-    const files = parts.map((s) => new URL(s.maskImage.slice(5, -2)).pathname);
+    // The mark is a picture (its own colors); the name a mask over the text color.
+    const files = parts.map((s, i) => new URL((i === 0 ? s.backgroundImage : s.maskImage).slice(5, -2)).pathname);
     return [files.length > 0 && files.every((f) => fetched(f) || loadedImage(f)), el?.getAttribute("aria-label") ?? null, files,
-      parts.map((s) => s.backgroundColor)];
+      parts[1] ? parts[1].backgroundColor : null];
   };
   // People's and Locations' cards: each name is a button that opens its dialog.
   const personNames = () => [...document.querySelectorAll(".name-button")].map((b) => b.textContent);

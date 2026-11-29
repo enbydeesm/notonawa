@@ -56,12 +56,12 @@ export default async function () {
     await openPerson("Sam"); const sam = [layout(), $("#person-is_default").checked]; $("[data-cancel-edit]").click(); await calm(200);
     return [plusFirst, me, sam];`),
     [[true, true, true], [[true, true, true, true, true, true, true, "Scene Name"], true], [[true, true, true, true, true, true, true, "Scene Name"], false]]);
-  check("pronouns and social names aren't capitalized as they're typed; the platform's text is smaller", await run(`
+  check("pronouns and social names aren't capitalized as they're typed, a scene name starts with a capital; the platform's text is smaller", await run(`
     $("#add-person").click(); await calm(300); $("#person-add-alias").click();
-    const caps = [$("#person-pronouns").autocapitalize, $(".alias-name").autocapitalize];
+    const caps = [$("#person-pronouns").autocapitalize, $(".alias-name").autocapitalize, $("#person-scene").autocapitalize];
     const smaller = parseFloat(getComputedStyle($(".alias-platform")).fontSize) < parseFloat(getComputedStyle($("#person-pronouns")).fontSize);
     $("[data-cancel-edit]").click(); await calm(200);
-    return [caps, smaller];`), [["none", "none"], true]);
+    return [caps, smaller];`), [["none", "none", "sentences"], true]);
   check("tapping a name opens their details, with where they're based, educator and social names", await run(`
     await openPerson("Sam");
     const state = [$("#person-form-heading").textContent, $("#person-name").value, $("#person-dialog button[type=submit]").textContent,

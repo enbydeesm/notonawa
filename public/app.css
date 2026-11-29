@@ -95,17 +95,17 @@ nav .nav-poser:disabled { opacity: 0.4; }
 }
 
 /* The app's logo, the knotted pencil over "nōtonawa": on Sign in, Unlock
-   and Consent, which have no nav, and at the top of the menu. Two black
-   drawings on the same canvas, /img/logo-mark-v4.svg (the pencil) and
-   logo-word-v4.svg (the name), cut from logo-v4.svg, each a mask over a color:
-   both the text color in light mode; in dark mode the pencil in the accent. */
+   and Consent, which have no nav, and at the top of the menu. The pencil is
+   /img/logo-mark-v5.svg as it is, yellow with its black outline in both
+   modes, in the top 63% of the box (where the earlier pencil was); the name
+   is logo-word-v4.svg (cut from logo-v4.svg, whose canvas the box keeps), a
+   mask over the text color. */
 .logo { display: block; position: relative; max-width: 100%; margin: 0 auto; aspect-ratio: 171.1 / 86.9; }
-.logo::before, .logo::after { content: ""; position: absolute; inset: 0; background-color: var(--text); }
-.logo::before { mask: url("/img/logo-mark-v4.svg") center / contain no-repeat; }
-.logo::after { mask: url("/img/logo-word-v4.svg") center / contain no-repeat; }
-:root[data-theme="dark"] .logo::before { background-color: var(--accent); }
-/* High-contrast modes replace background colors, which would hide it. */
-@media (forced-colors: active) { .logo::before, .logo::after { forced-color-adjust: none; background-color: CanvasText; } }
+.logo::before, .logo::after { content: ""; position: absolute; inset: 0; }
+.logo::before { bottom: 36.7%; background: url("/img/logo-mark-v5.svg") center / contain no-repeat; }
+.logo::after { background-color: var(--text); mask: url("/img/logo-word-v4.svg") center / contain no-repeat; }
+/* High-contrast modes replace background colors, which would hide the name. */
+@media (forced-colors: active) { .logo::after { forced-color-adjust: none; background-color: CanvasText; } }
 .app-title { text-align: center; }
 .app-title .logo { width: 280px; }
 /* Sign in and Unlock: a gap under the logo about as tall as their buttons. */
@@ -637,6 +637,8 @@ input, textarea, select {
 }
 /* Ticked boxes in the accent's fill (the poser's own boxes are grey). */
 input[type="checkbox"] { accent-color: var(--accent); }
+/* Sliders (the poser's) in the charts' purple, in both modes. */
+input[type="range"] { accent-color: var(--chart-purple); }
 textarea { min-height: 90px; resize: vertical; }
 .row { display: flex; gap: 12px; }
 .row > div { flex: 1; min-width: 0; }
@@ -1401,15 +1403,12 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
 .tour-card.tour-welcome, .tour-card.tour-finish { width: min(364px, calc(100vw - 32px)); padding: 28px 24px 20px; text-align: center; }
 .tour-welcome h2, .tour-finish h2 { font-size: 1.5rem; line-height: 1.2; }
 .tour-card.tour-note { padding: 18px 16px 12px; }
-/* The logo's pencil and knot alone, in the accent, 44px tall. logo-mark-v4.svg
-   shares its canvas with the name, so it's cropped to the mark: the canvas
-   drawn 136.89 × 69.53px, moved so the mark's own box (0.10px in from the
-   left, 0.08px down) fills this one. */
+/* The logo's pencil and knot, as the picture it is (the same as .logo's), 44px
+   tall; the width keeps the drawing's 639 × 222 shape. */
 .tour-mark {
-  display: block; width: 136.72px; height: 44px; margin: 0 auto 4px; background-color: var(--accent);
-  mask: url("/img/logo-mark-v4.svg") -0.10px -0.08px / 136.89px 69.53px no-repeat;
+  display: block; width: 126.65px; height: 44px; margin: 0 auto 4px;
+  background: url("/img/logo-mark-v5.svg") center / contain no-repeat;
 }
-@media (forced-colors: active) { .tour-mark { forced-color-adjust: none; background-color: CanvasText; } }
 .tour-welcome button.primary { margin-top: 16px; }
 /* Skip tour beside the note on replaying it, left-aligned under Start. */
 .tour-later { display: flex; align-items: center; gap: 12px; margin-top: 4px; text-align: left; }
@@ -1442,9 +1441,14 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
   display: flex; flex-direction: column; align-items: flex-end; padding-top: 2px; line-height: 1.3;
 }
 .workshop-card .workshop-dates .tie-date, .workshop-card .workshop-dates .tie-year { white-space: nowrap; }
-/* What it cost: the symbol small and muted before the amount. */
+/* What it cost: the symbol in the amount's size and color. */
 .workshop-cost { margin-top: 2px; font-size: 0.9rem; white-space: nowrap; }
-.workshop-cost-symbol { margin-right: 2px; font-size: 0.72rem; color: var(--muted); }
+/* The cap before a workshop's educators, the hank before the people tied
+   with (a rating's hank, so its size and fill are set again here). */
+.workshop-card svg.card-line-icon {
+  display: inline-block; width: 16px; height: 16px; margin-right: 5px; vertical-align: -2px; color: var(--accent-ink);
+}
+.workshop-card svg.hank.card-line-icon { fill: currentColor; }
 /* At the bottom right: a taught one's attendees, then Event. */
 .workshop-end { display: inline-flex; align-items: baseline; gap: 12px; }
 .workshop-end .icon-link { align-self: center; }

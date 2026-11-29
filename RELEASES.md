@@ -21,8 +21,9 @@ new version, notes or not. After editing, run `node scripts/releases.mjs`.
 - Choose default people: you, and one other person, are added to new ties and workshops with their usual role. Untick Default on yourself to stop being added.
 - "Based in" is now City, State and Country (a two-letter code), and what you'd saved before has been split into them. Locations' countries are two-letter codes too.
 - Linked people have a Linked dialog: whether you've shared your profile with them, their Safety Number, and Unlink.
-- Workshop cards show the cost under the date, and Album, Event and Maps links have a link icon.
-- In light mode, links, icons and outlines are now purple.
+- Workshop cards show the cost under the date, a cap by who taught it and a rope hank by who you tied with; Album, Event and Maps links have a link icon.
+- In light mode, links, icons and outlines are now purple. The poser's sliders are purple in both modes.
+- A new logo on Sign in, Unlock, the menu and the welcome tour.
 - A ? by the name on your own profile explains it's the name sharing your profile suggests.
 
 ## 2026.11.27.0312

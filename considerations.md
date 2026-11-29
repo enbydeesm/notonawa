@@ -1359,6 +1359,12 @@ Built for release 2026.10.20.002 (migration 0016).
 - **Workshop costs on cards** are rounded to whole units with the
   browser's currency symbol ("$", "CA$", "€"), so dollars other than the
   US's are told apart.
+- **A chosen person's box shows their card name** (by the setting: their
+  scene name with First or Only), so the tie or workshop form matches the
+  card it makes; the dropdown shows both names, to find them by.
+- **The logo's pencil is a picture, not a mask**: yellow with a black
+  outline in both modes (traced from the drawing into logo-mark-v5.svg);
+  only the name under it follows the text color.
 
 ## Social links, and social names on locations (November 2026)
 
@@ -4253,9 +4259,10 @@ encryption branch, to ship with it.
   card goes under the nav at a fixed 66px (the nav's own height) or in the
   middle, by class; the progress bar is a `<progress>`. The pointer is a
   second SVG over the card, so it covers the card's border where they join.
-- **The welcome card's logo** is `logo-mark-v4.svg`, the pencil and knot, as a
-  mask in `--accent` in both modes, 44px tall; the file shares its canvas
-  with the name, so the mask is sized and moved to crop to the mark.
+- **The welcome card's logo** is `logo-mark-v5.svg`, the same pencil and knot
+  picture as Sign in and the menu, 44px tall, in both modes. (It was
+  `logo-mark-v4.svg` as a mask in `--accent`, cropped from a canvas it shared
+  with the name.)
 
 
 ## Poser: layers, points added beside, see-through ropes (November 2026)

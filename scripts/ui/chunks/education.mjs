@@ -99,7 +99,7 @@ export default async function () {
     const stored = (await store.listWorkshops())[0];
     const c = $(".workshop-card");
     return [$("dialog[open]") === null, c.querySelector(".tie-title").textContent, c.querySelector(".tie-date").textContent,
-      c.querySelector(".tie-year").textContent, c.querySelectorAll(".hank").length, [...c.querySelectorAll(".tie-with")].map((l) => l.innerText),
+      c.querySelector(".tie-year").textContent, c.querySelectorAll(".hank:not(.card-line-icon)").length, [...c.querySelectorAll(".tie-with")].map((l) => l.innerText),
       tagChips(".workshop-card"), $("#workshop-count").textContent,
       [...await Promise.all(["Gote basics", "Practise the stem", "EUR 180", "example.com/intro"].map(async (t) => !(await plainOnServer(t)))),
         stored.attendee_count, stored.rating, stored.difficulty, stored.rating_content, stored.rating_value],
@@ -162,7 +162,15 @@ export default async function () {
       ["Workshops 1", "Days 1", "Attendees 8", "Co-teachers 0", "Locations 0", "Partners 0", "Avg rating –", "Earned –"],
       ["Learned most from: Sam (1)", "Top tags: floor (1)", "First: Intro to floor, Mar 1, 2026"]],
       "Attended | No workshops match the search.", "Workshops 1"]);
-  check("a taught workshop's card says who taught it, then at the location (plain text) on its own line, the attendees and Event bottom right", await run(`
+  check("a workshop card has the cap before who taught it and the rope hank before who I tied with, both in the accent", await run(`
+    $("#search-clear").click(); $("#tab-attended").click(); await wait(100);
+    const c = $(".workshop-card");
+    const cap = c.querySelector(".workshop-teachers").firstElementChild, hank = c.querySelector(".tie-with").firstElementChild;
+    const color = (e) => getComputedStyle(e).color;
+    return [cap.matches("svg.card-line-icon"), hank.matches("svg.hank.card-line-icon"),
+      color(cap) === color(hank) && color(cap) !== color(c.querySelector(".tie-with"))];`),
+    [true, true, true]);
+  check("a taught workshop's card says who taught it at the location (plain text; on the next line if it doesn't fit), the attendees and Event bottom right", await run(`
     await store.saveItem("locations", null, { name: "Dojo" });
     $("#search-clear").click(); $("#tab-taught").click(); await wait(100);
     const wcard = () => $(".workshop-card");
@@ -179,7 +187,7 @@ export default async function () {
     return [before, [...wcard().querySelectorAll(".tie-place")].map((p) => p.innerText), !!wcard().querySelector(".tie-place a"),
       link?.textContent, link?.getAttribute("href"), link?.target, wcard().querySelector(".tie-visuals-end").innerText.replace(/\\n+/g, " | "),
       wcard().querySelector(".tie-visuals-end").getBoundingClientRect().right > wcard().getBoundingClientRect().right - 20];`),
-    [["Me", "2026", "Attendees: 8"], ["Me & Sam", "at Dojo"], false, "Event", "https://example.com/gote", "_blank", "Attendees: 8 | Event", true]);
+    [["Me", "2026", "Attendees: 8"], ["Me & Sam at Dojo"], false, "Event", "https://example.com/gote", "_blank", "Attendees: 8 | Event", true]);
   check("a workshop's title opens it to edit; saving changes the card, and Delete removes it", await run(`
     $("#search-clear").click(); await wait(100); $("#tab-attended").click(); await wait(100);
     $(".workshop-card .tie-title").click(); await calm(1200);

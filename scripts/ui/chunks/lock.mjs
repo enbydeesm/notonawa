@@ -25,7 +25,7 @@ export default async function () {
   check("loading a page locks the journal: Unlock shows instead, at the same address, without the nav, not even while it loads", await run(`
     return [location.pathname, ...(() => { ${shown} })(), window.navShownWhileLoading];`),
     ["/plans", "Unlock · nōtonawa", "nōtonawa", true, "unlock-choose", false, false]);
-  check("Unlock shows the logo", await run(`return logo("#view h1 .logo");`), [true, "nōtonawa", ["/img/logo-mark-v4.svg", "/img/logo-word-v4.svg"], ["rgb(254, 199, 98)", "rgb(238, 238, 238)"]]);
+  check("Unlock shows the logo", await run(`return logo("#view h1 .logo");`), [true, "nōtonawa", ["/img/logo-mark-v5.svg", "/img/logo-word-v4.svg"], "rgb(238, 238, 238)"]);
   check("Unlock says who to email for help, on its own centred line", await run(HELP_LINE),
     ["Trouble signing in?\nEmail contact@notonawa.app for assistance.", "mailto:contact@notonawa.app", true, "center"]);
   check("Unlock shows the app's version at the bottom, and a gap under the logo about as tall as its button", await run(`

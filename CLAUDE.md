@@ -96,10 +96,11 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   (the pages' CSP lives there); keep the shared headers the same in both.
   Pages stay `no-store`; `/js/*` and `app.css` are `no-cache` and
   `/img/*` is cached a week, so **a changed image needs a new file name**.
-  The logo is `/img/logo-mark-v4.svg` (the pencil) and `logo-word-v4.svg` (the
-  name), cut from `logo-v4.svg` on the same canvas, black drawings used as
-  masks over colors (`.logo`'s `::before` and `::after` in `app.css`):
-  `--text` in light mode, the pencil `--accent` in dark.
+  The logo is `/img/logo-mark-v5.svg` (the pencil, yellow with a black
+  outline, shown as it is in both modes) over `logo-word-v4.svg` (the name,
+  cut from `logo-v4.svg`, a black drawing used as a mask over `--text`):
+  `.logo`'s `::before` and `::after` in `app.css`. The welcome card's mark
+  (`.tour-mark`) is the same `logo-mark-v5.svg`.
 - `src/http.js`: `json`, `notFound`, `readJson`, `BadInput`.
   `src/parse.js`: field parsers. `src/sql.js`: `NOW`.
 - `src/auth/`: sign-in. `session.js` (pure: tokens, hashes, expiry rules),

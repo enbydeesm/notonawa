@@ -1,6 +1,8 @@
 // A workshop drawn as a card in the Education view's lists, like a tie's
 // card (the same classes, so fitPeople() fits its people lines too).
 
+import { drawnIcon } from "./nav-art.js";
+import { hankIcon } from "./rope-rating.js";
 import { cardParticipant, cardLocationName } from "./name-display.js";
 import { iconLink } from "./open-link.js";
 import { costParts } from "./currency.js";
@@ -24,7 +26,10 @@ function withLine(people) {
     return h("span", { className: "tie-person" }, i > 0 ? ", " : "",
       name.deleted ? h("span", { className: "deleted" }, name.text) : name.text, ` (${roleName(role)})`);
   });
-  return h("div", { className: "tie-with" }, h("span", { className: "tie-with-label" }, "With: "), names,
+  // The rope hank before them: the people I tied with (the educators have the cap).
+  const hank = hankIcon();
+  hank.classList.add("card-line-icon");
+  return h("div", { className: "tie-with" }, hank, h("span", { className: "tie-with-label" }, "With: "), names,
     h("span", { className: "tie-more", hidden: true }));
 }
 
@@ -44,25 +49,26 @@ function teachersLine(workshop) {
 }
 
 /**
- * Where it was, on its own line: "at Studio" (its nickname, by the
- * setting), plain text; null for nowhere.
+ * Where it was: "at Studio" (its nickname, by the setting), plain text, as
+ * one piece that moves to the next line, whole, if it doesn't fit after
+ * who taught it (as a tie's place does); null for nowhere.
  * @param {Record<string, any>} workshop
  */
-function placeLine(workshop) {
-  if (workshop.location_name) return ["at ", cardLocationName(workshop.location_id, workshop.location_name)];
-  if (workshop.location_deleted) return ["at ", h("span", { className: "deleted" }, "(location deleted)")];
+function placePart(workshop) {
+  if (workshop.location_name) return h("span", { className: "tie-at" }, "at ", cardLocationName(workshop.location_id, workshop.location_name));
+  if (workshop.location_deleted) return h("span", { className: "tie-at" }, "at ", h("span", { className: "deleted" }, "(location deleted)"));
   return null;
 }
 
 /**
- * What it cost, under its dates: the currency's symbol small and muted,
- * then the amount to the nearest whole ("$" 45 for USD 44.78); null for none.
+ * What it cost, under its dates: the currency's symbol and the amount to
+ * the nearest whole ("$45" for USD 44.78); null for none.
  * @param {unknown} cost as saved, e.g. "USD 44.78"
  */
 function costLine(cost) {
   const parts = costParts(cost);
   if (!parts) return null;
-  return h("span", { className: "workshop-cost" }, h("span", { className: "workshop-cost-symbol" }, parts.symbol), parts.amount);
+  return h("span", { className: "workshop-cost" }, `${parts.symbol}${parts.amount}`);
 }
 
 /**
@@ -80,7 +86,10 @@ export function workshopCard(workshop, onEdit, { taught = false } = {}) {
   const [days, second] = dateRangeLines(/** @type {any} */ (workshop));
   const event = isWebLink(workshop.event_url);
   const teachers = teachersLine(workshop);
-  const place = placeLine(workshop);
+  const place = placePart(workshop);
+  // The cap before who taught it: the educators (the people tied with have the hank).
+  const cap = drawnIcon("education");
+  cap.classList.add("card-line-icon");
   const counts = attachedText({
     visuals: workshop.visual_count,
     plans: workshop.linked.filter((/** @type {any} */ l) => l.kind === "plan").length,
@@ -98,8 +107,9 @@ export function workshopCard(workshop, onEdit, { taught = false } = {}) {
       h("span", { className: "tie-date" }, days),
       h("span", { className: "tie-year" }, second),
       costLine(workshop.cost)),
-    teachers ? h("div", { className: "tie-place workshop-teachers" }, teachers) : null,
-    place ? h("div", { className: "tie-place workshop-place" }, place) : null,
+    teachers || place
+      ? h("div", { className: "tie-place workshop-teachers" }, ...(teachers ? [cap, ...teachers] : []), teachers && place ? " " : "", place)
+      : null,
     withLine(workshop.participants),
     workshop.tags.length
       ? h("div", { className: "tag-row tie-tags" }, workshop.tags.map((/** @type {string} */ name) => h("span", { className: "tag outline" }, name)))

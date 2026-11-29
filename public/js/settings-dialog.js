@@ -68,6 +68,9 @@ export async function openSettings() {
     h("div", { className: "settings-row" },
       h("label", { htmlFor: "settings-dark", id: "settings-dark-label" }, "Dark mode"), darkSwitch),
     pushSettings(),
+    h("h3", { className: "settings-heading" }, "Customize role names"),
+    h("label", { htmlFor: "settings-top" }, "Person tying is called:"), top,
+    h("label", { htmlFor: "settings-bottom" }, "Person being tied is called:"), bottom,
     h("h3", { className: "settings-heading" }, "People"),
     choiceSetting({
       id: "settings-scene-names", label: "Scene names appear", message, current: currentSceneMode(), formats: SCENE_FORMATS,
@@ -80,9 +83,6 @@ export async function openSettings() {
       choices: [["name", "Name"], ["nickname", "Nickname"]],
       save: async (value) => { await saveNameSettings({ location_cards: /** @type {any} */ (value) }); namesChanged = true; },
     }),
-    h("h3", { className: "settings-heading" }, "Customize role names"),
-    h("label", { htmlFor: "settings-top" }, "Person tying is called:"), top,
-    h("label", { htmlFor: "settings-bottom" }, "Person being tied is called:"), bottom,
     message,
     save,
     h("button", { type: "button", className: "dialog-cancel", onclick: () => dialog.close() }, "Cancel"));

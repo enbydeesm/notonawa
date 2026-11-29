@@ -7,6 +7,7 @@
 // input, so the form can read it with the rest.
 
 import { currentSceneMode } from "./name-display.js";
+import { shownName as nameByMode } from "./aliases.js";
 import { errorMessage } from "./api.js";
 import { h, privateField } from "./dom.js";
 import { searchChoices, addOffer, choiceLabel } from "./search-choices.js";
@@ -128,9 +129,17 @@ export function searchPicker({
     box.removeAttribute("aria-activedescendant");
   }
 
-  /** @param {PickerItem | null} item */
+  /**
+   * What the box shows once someone is chosen: their name as cards show it,
+   * by the setting (Name, or their scene name with First or Only), mine
+   * with "(you)"; a location by its name.
+   * @param {PickerItem | null} item
+   */
   function shownName(item) {
-    return item ? item.label ?? item.name : "";
+    if (!item) return "";
+    if (item.place || !item.aliases) return item.label ?? item.name;
+    const name = nameByMode(item.name, item.aliases, currentSceneMode(), "card");
+    return item.isSelf ? `${name} (you)` : name;
   }
 
   /** @param {string} text */

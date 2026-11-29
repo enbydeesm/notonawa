@@ -19,7 +19,7 @@ export default async function () {
   // The app's code and images hold none of the journal: kept by the
   // browser, the code checked with the server before each use.
   for (const [path, cache] of [["/js/api.js", "no-cache"], ["/js/views/plans.js", "no-cache"], ["/app.css", "no-cache"],
-    ["/img/logo-mark-v4.svg", "max-age=604800"], ["/img/favicon-v4.png", "max-age=604800"]]) {
+    ["/img/logo-mark-v5.svg", "max-age=604800"], ["/img/favicon-v4.png", "max-age=604800"]]) {
     const res = await fetch(BASE + path);
     check(`${path}: cached (${cache}), with the security headers`, [res.headers.get("cache-control"), res.headers.get("x-frame-options")], [cache, "DENY"]);
   }
@@ -35,7 +35,7 @@ export default async function () {
     const res = await fetch(BASE + path);
     check(`${path} is a PNG`, [res.status, res.headers.get("content-type")], [200, "image/png"]);
   }
-  for (const path of ["/img/logo-mark-v4.svg", "/img/logo-word-v4.svg"]) {
+  for (const path of ["/img/logo-mark-v4.svg", "/img/logo-mark-v5.svg", "/img/logo-word-v4.svg"]) {
     const res = await fetch(BASE + path);
     check(`${path} is an SVG, with no script in it`, [res.status, res.headers.get("content-type"), (await res.text()).includes("<script")],
       [200, "image/svg+xml", false]);
@@ -44,7 +44,7 @@ export default async function () {
   await go("/");
   check("signed out, the journal goes to the sign-in page, without the nav, its title centered, the logo's pencil in the accent and its name in dark mode's light text", await run(`
     return [location.pathname, visibleCard(), getComputedStyle($("nav")).display, getComputedStyle($("#view h1")).textAlign, logo("#view h1 .logo")];`),
-    ["/signin", "choose", "none", "center", [true, "nōtonawa", ["/img/logo-mark-v4.svg", "/img/logo-word-v4.svg"], ["rgb(254, 199, 98)", "rgb(238, 238, 238)"]]]);
+    ["/signin", "choose", "none", "center", [true, "nōtonawa", ["/img/logo-mark-v5.svg", "/img/logo-word-v4.svg"], "rgb(238, 238, 238)"]]);
   // Redirected to sign-in, the app focuses its heading for screen readers;
   // Chrome and Safari would draw their focus ring round the logo in it.
   check("the sign-in heading, the logo, has focus but no focus ring round it", await run(`
@@ -110,15 +110,15 @@ export default async function () {
       return [Math.round(t.left - r[0]), Math.round(t.top - r[1]), Math.round(r[0] + r[2] - t.right), Math.round(r[1] + r[3] - t.bottom),
         tip[0] >= r[0] && tip[0] <= r[0] + r[2], tip[1] > r[1] + r[3], Math.round(tourCard().getBoundingClientRect().top - tip[1])];
     };`;
-  check("a new account is shown the welcome tour once the journal shows: the logo's pencil in the accent, Start, and Skip tour beside how to replay it", await run(`
+  check("a new account is shown the welcome tour once the journal shows: the logo's pencil (the same picture as the menu's), Start, and Skip tour beside how to replay it", await run(`
     ${tour}
     const open = await tourOpen(); const tc = tourCard(); const mark = $(".tour-mark").getBoundingClientRect();
     const style = getComputedStyle($(".tour-mark"));
     return [open, tc.classList.contains("centered"), tc.querySelector("h2").textContent, [...tc.querySelectorAll("p")].map((p) => p.innerText),
-      Math.round(mark.height), style.maskImage.includes("/img/logo-mark-v4.svg"), style.backgroundColor,
+      Math.round(mark.height), style.backgroundImage.includes("/img/logo-mark-v5.svg"), style.maskImage,
       document.activeElement?.textContent, $(".tour-later .tour-skip").textContent, $(".tour-ring").hasAttribute("hidden"), await seen()];`),
     [true, true, "Welcome to nōtonawa", ["Your end-to-end encrypted planner and journal for your rope practice.", "Let's take a quick tour.",
-      "You can replay it any time from\nMenu > Tutorial."], 44, true, "rgb(254, 199, 98)", "Start the tour", "Skip tour", true, false]);
+      "You can replay it any time from\nMenu > Tutorial."], 44, true, "none", "Start the tour", "Skip tour", true, false]);
   check("Start goes to the first stop: a ring round Ties, its card under the nav with a pointer up to it, and Back, Next and Skip tour", await run(`
     ${tour}
     await press("#tour-start"); const tc = tourCard();
