@@ -4447,8 +4447,20 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   to 500 carries on in a new one tied on at its end, the same color and
   thickness (`carryOn`), in the poser and in the built-ins alike, so a
   harness is drawn in full rather than with fewer points in its loops.
-  The Tengu is drawn at full detail again (368 points); the others are
-  still on fewer points, to be redrawn. They're ropes as a pose keeps them, made by
+- **Laid as a rigger taps** (the Tengu so far; the others to follow): a
+  few points where the rope is, the poser drawing it smooth between them.
+  Loops and lines are worked out finely, then thinned (`fewer`, Douglas
+  and Peucker's way: a point goes when the line either side passes within
+  half a centimetre of it), so a flat stretch across the chest keeps three
+  or four and a curve round an arm as many as it needs: 167 points, not
+  368, and a rope chosen shows its dots apart rather than one white
+  blur. Every point is on the skin (layer 0) except where the rope
+  crosses over itself, where a point is put in a layer up (`layRope`,
+  looking along the skin between the points); before, whole straps sat at
+  layer 2. Each point is kept on whichever part puts it back where it was
+  laid (`point` tries the parts beside the nearest one): at the top of a
+  shoulder turned round, the nearest part's could land 20 cm off, which
+  is what pushed rope into the body there. They're ropes as a pose keeps them, made by
   `scripts/harness/build.mjs` on the default body (loops cut round the
   skin, lines laid along it) into `public/js/harness-data.js`. A harness
   is drawn on the body as it was tied, so it carries the angles of the

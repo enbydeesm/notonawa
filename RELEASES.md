@@ -20,6 +20,8 @@ Harnesses in the poser
 - On the Pose tab, Facing comes first, then Arms and Body.
 - Dragging an arm in a harness no longer freezes the poser: locked ropes are much quicker to move against.
 - A rope can have up to 500 points, and laying one past that carries on in a new rope tied on at its end.
+- The Tengu harness lies on the skin, only stepping up where it crosses itself, with far fewer points to move.
+- The thickness choices show each thickness again. With the eraser on, tapping the color or thickness turns it off; tap again for the choices.
 
 ## 2026.11.29.0908
 People, Location, and icon updates

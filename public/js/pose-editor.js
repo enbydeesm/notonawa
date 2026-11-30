@@ -425,8 +425,11 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
      * @param {string} label the small label @param {string} what "Rope" or "Line", for their groups' names
      * @param {string} eraserLabel @param {() => void} onEraser
      * @param {(c: Color) => void} onPick @param {HTMLElement} right
+     * @param {() => boolean} isErasing whether the eraser's on: tapping the
+     *   color or thickness then turns it off (back to laying, as they were)
+     *   rather than opening their choices; a second tap opens them
      */
-    const styleRows = (prefix, label, what, eraserLabel, onEraser, onPick, right) => {
+    const styleRows = (prefix, label, what, eraserLabel, onEraser, onPick, right, isErasing) => {
       const colors = COLORS.map((c) => toggle(`${prefix}-color-${c}`, capitalise(c), `swatch-tool ink-${c}`, () => onPick(c),
         h("span", { className: "swatch-dot", "aria-hidden": "true" })));
       const widths = WIDTHS.map((w) => toggle(`${prefix}-width-${w}`, WIDTH_NAMES[w], "width-tool", () => pickWidth(w),
@@ -435,12 +438,12 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       const widthPop = popover({ id: `${prefix}-widths`, label: `${what} thickness`, items: widths });
       const colorButton = h("button", {
         type: "button", className: "tool pose-color-button", id: `${prefix}-color`, "aria-haspopup": "true", "aria-expanded": "false",
-        "aria-label": `${what} color`, title: `${what} color`, onclick: () => colorPop.open(colorButton),
+        "aria-label": `${what} color`, title: `${what} color`, onclick: () => (isErasing() ? onEraser() : colorPop.open(colorButton)),
       }, h("span", { className: "swatch-dot", "aria-hidden": "true" }));
       const widthSample = h("span", { className: "width-sample width-2", "aria-hidden": "true" });
       const widthButton = h("button", {
         type: "button", className: "tool width-tool", id: `${prefix}-width`, "aria-haspopup": "true", "aria-expanded": "false",
-        "aria-label": `${what} thickness`, title: `${what} thickness`, onclick: () => widthPop.open(widthButton),
+        "aria-label": `${what} thickness`, title: `${what} thickness`, onclick: () => (isErasing() ? onEraser() : widthPop.open(widthButton)),
       }, widthSample);
       const eraser = toggle(`${prefix}-eraser`, eraserLabel, "width-tool icon-tool", onEraser, TOOL_ICONS.eraser());
       const element = h("div", { className: "pose-menus pose-rope-menus" },
@@ -455,7 +458,11 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
         widthButton.className = `tool width-tool ink-${c}`;
         widthSample.className = `width-sample width-${w}`;
         for (const [i, button] of colors.entries()) button.setAttribute("aria-pressed", String(!erasing && COLORS[i] === c));
-        for (const [i, button] of widths.entries()) button.setAttribute("aria-pressed", String(!erasing && WIDTHS[i] === w));
+        for (const [i, button] of widths.entries()) {
+          button.setAttribute("aria-pressed", String(!erasing && WIDTHS[i] === w));
+          // Each thickness drawn in the color chosen.
+          button.className = `tool width-tool ink-${c}`;
+        }
         eraser.setAttribute("aria-pressed", String(erasing));
       };
       // The popovers open over the foot of the view, just above the buttons
@@ -487,7 +494,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const ropeStyle = styleRows("pose", "Rope", "Rope", "Eraser: tap a rope to take it out", () => setErasing(!erasing), (c) => pickColor(c),
       h("div", { className: "pose-menu-group pose-positions", role: "group", "aria-labelledby": "pose-harnesses-label" },
         h("span", { className: "pose-row-label", id: "pose-harnesses-label" }, "Harnesses"),
-        h("div", { className: "pose-menu-buttons" }, upperButton, lowerButton)));
+        h("div", { className: "pose-menu-buttons" }, upperButton, lowerButton)), () => erasing);
     // While a rope is laid: its count, Cancel and Finish, in a bar over the
     // foot of the view (hidden otherwise).
     const finishButton = h("button", {
@@ -558,7 +565,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     }, TOOL_ICONS.pencil(), "Done");
     const markStyle = styleRows("pose-mark", "Pencil", "Line", "Eraser: tap or drag over a mark to take it out", () => setErasingMarks(!erasingMarks),
       (c) => pickMarkColor(c), h("div", { className: "pose-menu-group pose-positions pose-draw-end" },
-        h("span", { className: "pose-row-label", "aria-hidden": "true" }, "\u00a0"), h("div", { className: "pose-menu-buttons" }, drawDone)));
+        h("span", { className: "pose-row-label", "aria-hidden": "true" }, "\u00a0"), h("div", { className: "pose-menu-buttons" }, drawDone)), () => erasingMarks);
     const drawPanel = h("div", { className: "pose-panel", id: "pose-panel-draw", hidden: true },
       markStyle.element,
       h("div", { className: "pose-hint-row" }, h("p", { className: "hint", id: "pose-draw-hint" }, "Pencil: marks go in pictures and hide when the view turns.")));

@@ -615,6 +615,19 @@ async function harnesses({ tap, topDialog }) {
     $("#pose-mode-rope").click(); await calm(300);
     return [!!document.querySelector("dialog.pose-editor[open]"), $("#pose-mode-rope").getAttribute("aria-pressed")];`),
   [true, "true"]);
+  check("with the eraser on, the thickness or color turns it off (back to laying, as they were) and a second tap opens its choices, each thickness drawn in the rope's color", await run(`
+    $("#pose-eraser").click(); await calm(100);
+    const on = $("#pose-eraser").getAttribute("aria-pressed");
+    $("#pose-width").click(); await calm(100);
+    const first = [$("#pose-eraser").getAttribute("aria-pressed"), $("#pose-widths").hidden];
+    $("#pose-width").click(); await calm(100);
+    const second = [$("#pose-widths").hidden, [...$("#pose-widths").children].map((b) => b.classList.contains("ink-jute") && getComputedStyle(b.querySelector(".width-sample")).backgroundColor !== "rgba(0, 0, 0, 0)")];
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await calm(100);
+    $("#pose-eraser").click(); await calm(100);
+    $("#pose-color").click(); await calm(100);
+    const color = [$("#pose-eraser").getAttribute("aria-pressed"), $("#pose-colors").hidden];
+    return [on, first, second, color];`),
+  ["true", ["false", true], [false, [true, true, true]], ["false", true]]);
   check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tengu, Tenshi, Strappado and Butterfly, each with its pictures from the front and behind and the arms they set", await run(`
     $("#pose-upper-harness").click(); await calm(300);
     for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 10; i++) await wait(100);

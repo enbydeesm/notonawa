@@ -8,7 +8,7 @@ import { Matrix4, Vector3 } from "../../public/js/vendor/three.js";
 import { BONES, BODY_FILE, readBody, bodyPositions } from "../../public/js/figure-body.js";
 import { toDualQuat, blendDualQuats, dqTransform } from "../../public/js/pose-skinning.js";
 import { bindInverses } from "../../public/js/pose-skin-bind.js";
-import { makeSkeleton, posed, toBone, useSkin, vertexParts, onBone } from "../../public/js/pose-skeleton.js";
+import { makeSkeleton, posed, toBone, useSkin, vertexParts, onBone, ropePoint } from "../../public/js/pose-skeleton.js";
 import { bonePoint } from "../../public/js/pose-format.js";
 
 const file = readFileSync(`public${BODY_FILE}`);
@@ -134,8 +134,23 @@ export function point(fig, { p, v }, layer = 0, only = null) {
     for (const u of onParts(only)) { const d = V(fig.skin, u).distanceTo(p); if (d < far) [best, far] = [u, d]; }
     bone = parts.names[parts.of[best]];
   }
-  const mm = toBone(fig.skeleton, bone, p);
-  const pt = bonePoint(bone, mm);
+  let pt = bonePoint(bone, toBone(fig.skeleton, bone, p));
+  // Where the skin blends between parts (the top of a shoulder turned
+  // round), working a place back onto one bone can miss it: the part next
+  // to it that lands nearest is taken instead.
+  const missOf = (/** @type {any} */ q) => ropePoint(fig.skeleton, q, fig.pose).distanceTo(p);
+  if (missOf(pt) > 0.5) {
+    const near = { l_shoulder: ["chest"], r_shoulder: ["chest"], chest: ["l_shoulder", "r_shoulder", "spine", "head"], spine: ["chest", "pelvis"],
+      l_elbow: ["l_shoulder"], r_elbow: ["r_shoulder"], pelvis: ["spine"] }[bone] ?? [];
+    for (const other of near.filter((n) => !only || only.includes(n))) {
+      const q = bonePoint(other, toBone(fig.skeleton, other, p));
+      if (missOf(q) < missOf(pt)) pt = q;
+    }
+  }
+  if (process.env.HARNESS_MISS) {
+    const miss = missOf(pt);
+    if (miss > 0.5) console.log("miss", pt[0], miss.toFixed(2), p.toArray().map((v) => v.toFixed(1)).join(","));
+  }
   return layer ? [...pt, layer] : pt;
 }
 
@@ -211,4 +226,114 @@ export function planeLoop(fig, names, origin, normal, { thick = 1, out = 0.8, n 
     res.push({ p: origin.clone().addScaledVector(e1, x).addScaledVector(e2, y), v: (t < 0.5 ? p : q)[2] });
   }
   return res;
+}
+
+/** Each vertex's normal on the skin as posed (worked out once a figure). */
+export function normalsOf(fig) {
+  if (fig.normals) return fig.normals;
+  const n = new Float32Array(fig.skin.length);
+  const f = body.faces;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (let i = 0; i < f.length; i += 3) {
+    a.fromArray(fig.skin, f[i] * 3); b.fromArray(fig.skin, f[i + 1] * 3); c.fromArray(fig.skin, f[i + 2] * 3);
+    const face = b.clone().sub(a).cross(c.clone().sub(a));
+    for (const v of [f[i], f[i + 1], f[i + 2]]) { n[v * 3] += face.x; n[v * 3 + 1] += face.y; n[v * 3 + 2] += face.z; }
+  }
+  for (let v = 0; v < n.length; v += 3) {
+    const len = Math.hypot(n[v], n[v + 1], n[v + 2]) || 1;
+    n[v] /= len; n[v + 1] /= len; n[v + 2] /= len;
+  }
+  return (fig.normals = n);
+}
+
+/** The skin nearest a place (on these parts), `out` cm off it along the skin's normal. */
+export function onSkin(fig, names, q, out = 0.8) {
+  const ns = normalsOf(fig);
+  let best = -1, d = Infinity;
+  for (const v of onParts(names)) {
+    const e = (fig.skin[v * 3] - q.x) ** 2 + (fig.skin[v * 3 + 1] - q.y) ** 2 + (fig.skin[v * 3 + 2] - q.z) ** 2;
+    if (e < d) [best, d] = [v, e];
+  }
+  // Along the skin's normal there onto the plane it faces, so the place
+  // keeps where it is across the skin (not snapped to the vertex).
+  const n = V(ns, best);
+  const lift = V(fig.skin, best).sub(q).dot(n) + out;
+  return { p: q.clone().addScaledVector(n, lift), v: best };
+}
+
+/**
+ * A rope laid as a rigger taps it: the places given, in order, on the
+ * skin (layer 0), and where the rope crosses over itself further back a
+ * point is put in on top of what it crosses (a layer up), and only there.
+ * Crossings are found on the skin between the taps (the line between two
+ * taps pulled onto the skin every `sample` cm).
+ * @param {any} fig @param {{ p: Vector3, v: number }[]} taps
+ * @param {{ sample?: number, near?: number, names?: string[] }} [options]
+ * @returns {{ p: Vector3, v: number, layer: number }[]}
+ */
+export function layRope(fig, taps, { sample = 1, near = 1.1 } = {}) {
+  const partOf = (v) => parts.names[parts.of[v]];
+  /** Every segment's places on the skin, with the layer it's at. */
+  const laid = [];
+  const out = [{ ...taps[0], layer: 0 }];
+  for (let i = 1; i < taps.length; i++) {
+    const [a, b] = [taps[i - 1], taps[i]];
+    const names = [...new Set([partOf(a.v), partOf(b.v)])];
+    const n = Math.max(1, Math.round(a.p.distanceTo(b.p) / sample));
+    const here = [];
+    /** Where it crosses what's laid before (not the two segments just before). */
+    let crossing = null;
+    for (let k = 1; k < n; k++) {
+      const s = onSkin(fig, names, a.p.clone().lerp(b.p, k / n));
+      here.push(s.p);
+      for (const seg of laid.slice(0, -2)) {
+        for (const q of seg.at) {
+          const d = q.distanceTo(s.p);
+          if (d < near && (!crossing || d < crossing.d)) crossing = { d, s, layer: seg.layer + 1, k };
+        }
+      }
+    }
+    if (crossing && crossing.k > 1 && crossing.k < n - 1) {
+      out.push({ ...crossing.s, layer: Math.min(4, crossing.layer) });
+      laid.push({ at: here, layer: Math.min(4, crossing.layer) });
+    } else {
+      laid.push({ at: here, layer: 0 });
+    }
+    // A tap on top of what's laid before goes over it too.
+    let over = 0;
+    for (const seg of laid.slice(0, -3)) for (const q of seg.at) if (q.distanceTo(b.p) < near) over = Math.max(over, seg.layer + 1);
+    out.push({ ...b, layer: Math.min(4, over) });
+  }
+  return out;
+}
+
+/**
+ * A line of places with the ones it can do without left out (Douglas and
+ * Peucker's way): a place goes if the line between the ones either side
+ * passes within `tol` cm of it, so a flat stretch (across the chest) keeps
+ * a few and a curve (round an arm) keeps as many as it needs, as a rigger
+ * tapping would. The first and last stay.
+ * @template {{ p: Vector3 }} T @param {T[]} list @param {number} [tol]
+ * @returns {T[]}
+ */
+export function fewer(list, tol = 0.5) {
+  if (list.length < 3) return list;
+  const keep = new Set([0, list.length - 1]);
+  const split = (/** @type {number} */ a, /** @type {number} */ b) => {
+    let far = -1, at = -1;
+    const [pa, pb] = [list[a].p, list[b].p];
+    const ab = pb.clone().sub(pa), len2 = ab.lengthSq() || 1;
+    for (let i = a + 1; i < b; i++) {
+      const t = Math.max(0, Math.min(1, list[i].p.clone().sub(pa).dot(ab) / len2));
+      const d = list[i].p.distanceTo(pa.clone().addScaledVector(ab, t));
+      if (d > far) [far, at] = [d, i];
+    }
+    if (far > tol) {
+      keep.add(at);
+      split(a, at);
+      split(at, b);
+    }
+  };
+  split(0, list.length - 1);
+  return list.filter((_, i) => keep.has(i));
 }
