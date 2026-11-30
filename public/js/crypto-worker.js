@@ -95,6 +95,7 @@ const OPERATIONS = {
   linkStart: () => vault.linkStart(),
   linkSeal: (args) => vault.linkSeal(args),
   linkOpen: async (args) => { await vault.linkOpen(args); return null; },
+  linkConfirm: (args) => vault.linkConfirm(args),
   linkTake: (args) => vault.linkTake(args),
   status: async () => ({ unlocked: vault.unlocked }),
   seal: (args) => vault.seal(args),
@@ -143,7 +144,8 @@ function buffersOut(result) {
 
 self.addEventListener("message", async (event) => {
   const { id, op, args } = event.data ?? {};
-  const operation = OPERATIONS[op];
+  // Own names only, not ones every object inherits ("constructor").
+  const operation = Object.hasOwn(OPERATIONS, op) ? OPERATIONS[/** @type {keyof typeof OPERATIONS} */ (op)] : undefined;
   try {
     if (!operation) throw new Error(`Unknown operation: ${op}`);
     const result = await operation(args);

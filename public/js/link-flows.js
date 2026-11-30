@@ -5,11 +5,14 @@
 // and a request on the server, and gives the QR code's link and the number
 // to show; checkLink asks whether it's been approved (every few seconds);
 // once it has, this device holds a session that can only add a passkey,
-// and finishLink adds one, with the key wrapped for it, and unlocks.
+// confirmLink checks the code typed from the approving device (the key it
+// was sent is trusted only then), and finishLink adds a passkey, with the
+// key wrapped for it, and unlocks.
 //
 // The approving device: linkRequest fetches the request's public key and
 // checks it against the QR code; approveLink asks for the passkey (proof,
-// as adding a passkey does) and sends the data key sealed to that key.
+// as adding a passkey does), sends the data key sealed to that key, and
+// gives the code to show.
 
 import { api } from "./api.js";
 import { proveIt } from "./key-flows.js";
@@ -54,7 +57,18 @@ export async function checkLink(link) {
 }
 
 /**
- * The new device, approved: adds a passkey, with the key wrapped for it if
+ * The new device, approved: the code shown on the approving device, typed
+ * here. Until it matches, the key this device was sent isn't used.
+ * @param {string} code readCode's
+ * @returns {Promise<{ ok: boolean, triesLeft: number }>} triesLeft 0 after
+ *   a wrong one: it has ended, start again
+ */
+export function confirmLink(code) {
+  return vault.linkConfirm({ code });
+}
+
+/**
+ * The new device, approved and confirmed: adds a passkey, with the key wrapped for it if
  * it gives PRF output, which makes the session a full one, and unlocks.
  * @param {string} name for the new passkey
  * @returns {Promise<{ canUnlock: boolean }>} canUnlock: whether this
@@ -93,11 +107,13 @@ export async function linkRequest(scanned) {
  * Approves it: asks for the passkey (or the recovery code, if that passkey
  * can't unlock), and sends the data key sealed to the new device's key.
  * @param {{ id: string, publicKey: string, keyHash: string }} request
+ * @returns {Promise<string>} the code to type on the new device
  */
 export async function approveLink(request) {
   const { keys, proof } = await proveIt();
-  const sealed = await vault.linkSeal({ userId: keys.user_id, requestId: request.id, publicKey: request.publicKey, keyHash: request.keyHash, proof });
+  const { sealed, code } = await vault.linkSeal({ userId: keys.user_id, requestId: request.id, publicKey: request.publicKey, keyHash: request.keyHash, proof });
   await api(`/api/link/${encodeURIComponent(request.id)}/approve`, { method: "POST", body: { sealed_key: sealed } });
+  return code;
 }
 
 /**

@@ -109,7 +109,7 @@ export default async function () {
     $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1200);
     return [shownCode, intro, $("#tie-count") !== null];`);
   check("unlocking with the passkey then makes a new code, as the old one shouldn't keep working",
-    [afterReset[0] !== operatorCode && /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(afterReset[0] ?? ""), afterReset[1], afterReset[2]],
+    [afterReset[0] !== operatorCode && /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(afterReset[0] ?? ""), afterReset[1], afterReset[2]],
     [true, "Your recovery code was replaced, so here's a new one that also unlocks your journal.", true]);
   check("…and the recovery wrap matches again", await keysNow(), [true, true, true]);
   account.currentCode = afterReset[0] ?? "";

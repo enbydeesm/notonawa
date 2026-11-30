@@ -224,11 +224,14 @@ it signs in without unlocking), or the recovery code.
   link, asking every 3 seconds. The signed-in device's camera opens the
   link (no scanner in the app, as for shares); `pending-link.js` keeps it in
   memory through signing in and unlocking. The `/link` view checks the
-  server's public key against the hash, asks which of three numbers the new
-  device shows, then for the passkey (`proveIt`, as adding a passkey), and
+  server's public key against the hash, asks for the number the new
+  device shows (typed, since 2026-11-20; first picked from three), then for
+  the passkey (`proveIt`, as adding a passkey), and
   the Worker seals the data key's bytes to the public key with HPKE, bound
-  to `notonawa|link|v1|<user>|<request>`. The new device's next check gets
-  the sealed key and a session; the request is deleted then. It adds a
+  to `notonawa|link|v1|<user>|<request>`, and shows a 6-digit code
+  (`linkCode`). The new device's next check gets
+  the sealed key and a session; the request is deleted then. It asks for
+  the code (the key it opened is trusted only once it matches), then adds a
   passkey (a button press: Safari wants one for `create()`), the Worker
   wraps the key for its PRF output and unlocks, and `register/verify`
   makes the session a full one.
@@ -236,10 +239,18 @@ it signs in without unlocking), or the recovery code.
   bytes, too big for a QR code a phone reads easily. The hash, which
   travels outside the server, stops the server from swapping in a key of
   its own.
-- **Why pick a number:** linked-device QR codes are a known phishing lure
+- **Why type a number:** linked-device QR codes are a known phishing lure
   ("scan this to verify your account": Signal's were used this way in
-  2025). Picking the new device's number means looking at the new device;
-  a wrong pick declines the request. The number isn't a secret (it's in
+  2025). Typing the new device's number means looking at the new device;
+  a wrong one declines the request (picking from three let a blind guess
+  through one time in three; typing, one in a hundred).
+- **Why a code back** (2026-11-20, from the crypto audit): HPKE's base
+  mode doesn't say who sealed, and the server keeps the new device's public
+  key, so it could seal a key of its own (and read everything the new
+  device then wrote), and another account could approve the request with
+  its own key. The code is an HMAC under the real data key, shown only on
+  the user's own approving device; the new device compares it with the key
+  it opened before wrapping or using it. Three wrong codes forget the key. The number isn't a secret (it's in
   the link), so it only makes the person look. The view also says in
   words not to approve a code someone sent.
 - **Why the passkey every time**, even with a fresh session: it hands out
@@ -441,7 +452,7 @@ it signs in without unlocking), or the recovery code.
   random 16-byte salt per wrap, info `"notonawa wrap v1 <kind> <user
   id>"`); the additional data is `notonawa|v<version>|<user
   id>|<wrap id>|<kind>`. The secret is a passkey's PRF output, or the
-  recovery code (160 random bits, so HKDF is enough). The PRF salt is fixed
+  recovery code (256 random bits, 160 for older codes, so HKDF is enough). The PRF salt is fixed
   (`SHA-256("notonawa prf v1")`): sign-in has no username, so it can't
   be per user before a passkey is chosen (Copilot's review suggested a
   per-user salt); the user id went into the HKDF info instead.
@@ -719,7 +730,7 @@ migration: `media.kind` already allowed `video`.
   asks "Upload without sound?": yes uploads it silent, Cancel leaves it
   out with a message (`SilentRefused`). An import asks once for all its
   videos. (First built as a refusal; the user preferred being asked.)
-  Firefox and older Safari may hit this.
+  Since 2026-11-20 that's rare: see "AAC without the browser's encoder".
 - **Sealed in 1 MB pieces** (format v2, `sealPieces`/`openPieces` in
   `crypto/media.js`): each piece has its own IV, and its additional data
   holds the piece's number and whether it's the last
@@ -2697,6 +2708,35 @@ Built 2026-10-26 (no migration). What changed from the plan above, and why:
 - **Photos and videos** aren't shared yet (phase 6); the dialog says so
   when the item has some.
 
+### AAC without the browser's encoder
+
+Built 2026-11-20. Chrome on Linux (and some other browsers) has no AAC
+encoder in WebCodecs, so every clip with sound asked "Upload without
+sound?" there, and the walkthrough skipped its video checks on Linux.
+
+- **@mediabunny/aac-encoder** (MPL-2.0; FFmpeg's AAC encoder, LGPL, as
+  WebAssembly; pinned 1.66.2, a dev dependency vendored like mediabunny)
+  registers as a mediabunny custom encoder. `aac-support.js` asks WebCodecs
+  directly first (mediabunny remembers `canEncodeAudio`'s answers, a "no"
+  from before registering too) and loads ours (about 1 MB) only when the
+  browser can't, so browsers with their own AAC never fetch it.
+- **Why not the package as published:** its bundle starts its Worker
+  from a `blob:` URL, which `worker-src 'self'` and Trusted Types refuse,
+  and its TypeScript sources import monorepo files it doesn't publish.
+  `scripts/vendor.mjs` splits the published bundle: the Worker's code
+  becomes its own file, and the page's side starts it from there through
+  the `aac-encoder` Trusted Types policy, which lets only that URL through.
+- **WebAssembly, for one file only:** a Worker takes its CSP from its own
+  response, so `public/_headers` gives `/js/vendor/aac-encoder-worker.js`
+  the page's policy plus `'wasm-unsafe-eval'` (replacing, with `!`, not
+  adding a second policy, which would still refuse it). The page and every
+  other script can't compile WebAssembly; a unit test keeps it that way.
+  Weighed: allowing it for the whole app (simpler, but any script could
+  then compile WebAssembly), and leaving those browsers to upload silently
+  (the user chose to keep the sound with the polyfill).
+- **"Upload without sound?" stays** for sound neither can encode (FFmpeg's
+  encoder takes the usual sample rates only) or when ours can't be loaded.
+
 ### Photos and videos in shares as built
 
 Built 2026-10-27 (migration 0027). What changed from the plan, and why:
@@ -3404,7 +3444,8 @@ item, item keys, a sealed cache on the device, contacts on post-quantum
 identity keys). The plan, the brief and the architecture's decisions are
 in Claude Docs; this file records each part as it's built.
 
-- **hpke 1.1.8 and @panva/hpke-noble 1.1.8** (both MIT, by Filip Skokan),
+- **hpke 1.1.8 and @panva/hpke-noble 1.1.8** (replaced by hpke-js on
+  2026-11-20, below; both MIT, by Filip Skokan),
   pinned dev dependencies vendored like three.js: `scripts/vendor.mjs`
   bundles only what `scripts/vendor/hpke-entry.mjs` names into
   `public/js/vendor/hpke.js`, typed by our own `scripts/vendor/hpke.d.ts`.
@@ -3449,6 +3490,63 @@ in Claude Docs; this file records each part as it's built.
   ended the transaction there (`TransactionInactiveError`), as the spec
   says; Chrome let it pass. The cache seals and hashes everything first,
   then opens the transaction and puts without awaiting.
+
+- **Switched to hpke-js** (2026-11-20, the user's choice): `@hpke/core`
+  1.10.1 and `@hpke/hybridkem-x-wing` 0.7.1 (MIT, Ajitomi Daisuke; they
+  bring `@hpke/common` and `mlkem`, and the `@noble/*` packages left with
+  hpke-noble). Same suite, X-Wing (0x647a), HKDF-SHA256, AES-256-GCM, so no
+  format changed: existing identity keys, pinned contact keys, safety
+  numbers and pending invites carry on. Checked before switching
+  (`hpke.test.js`): a message the earlier library sealed with our exact
+  suite opens (`hpke-v1-fixture.js`), a stored seed gives the same public
+  key, and the draft-ietf-hpke-pq-05 vector's seed and encapsulated secret
+  give its public key and shared secret. Its DeriveKeyPair (key pair from
+  input keying material) is X-Wing's own SHAKE256 rather than the HPKE PQ
+  draft's labeled one, so the vector's ikm step differs; the app never
+  derives keys that way (they're random, and the seed is stored), so it
+  has no effect. Weighed: pure ML-KEM-768 (`@hpke/ml-kem`), declined: it
+  drops the X25519 half and would have changed every identity key. The
+  bundle is 51 KB minified, 14 KB gzipped.
+
+## Crypto audit (November 2026)
+
+A read-only audit of every cryptographic flow (keys and sign-in,
+encryption at rest, flows between accounts and devices), 2026-11-20; the
+threat model is threat-model.md. The primitives and their use held up;
+what was fixed is where the device trusted the server, or other accounts,
+too far:
+
+- **Linking a device** checks the key it's sent with a code typed from the
+  approving device (above, "Linking a device as built"), and the number is
+  typed, not picked from three.
+- **Format 2 sync** refuses a version that isn't a whole number from 1 (a
+  string compares false both ways, which let any older copy back) and a
+  version it holds already, sent again with another key or body
+  (`cache/sync-rules.js`).
+- **Contact messages** are listed in arrival order (`rowid`, not a random
+  id, within a second) and applied in counter order per contact, so one
+  that arrived after a later one isn't refused and lost.
+- **`/verify` asks** before marking a contact verified: a safety number
+  isn't secret, so a link alone could have marked a swapped key verified.
+- **No plain-text fallback for a share's label and link key**
+  (`ENCRYPTED`'s `neverPlain`, `crypto/fields.js`): the server could have
+  put a plain link key of its own there and had the owner hand out its
+  content. Other fields still take plain text: older notes can hold it,
+  and pages pass already-opened values through again (tried strict
+  everywhere first; it broke copies, imports and profile merges).
+- **Smaller:** the identity key is set once (409, so racing devices keep
+  the first and the loser opens it); a contact's account id changing clears
+  verified, as a key change does; a notification opens only this site's
+  paths; the page zeroes PRF output it doesn't hand to the Worker (and on
+  lock); the crypto Worker looks up only its own operations.
+- **Not changed, recorded as open in threat-model.md:** the inviter's side
+  takes the acceptor's claimed key and account id on the invite link's
+  word (a proof of possession would need a protocol change); rollback
+  protection lasts only as long as a device's cache; format 1 fields aren't
+  tied to their row; format 1 fields, captions and share snapshots aren't
+  padded; the data key is also the id key's input; replacing the recovery
+  code doesn't end other sessions; a key reset leaves a format 2 account's
+  records and identity key sealed under the old key.
 
 ## Encrypt everything: the store (November 2026)
 
@@ -3519,8 +3617,8 @@ bundle with them, at unlock. Everything is AES-256-GCM with a random
   part of photos and videos alike in 1 MB pieces bound to
   `notonawa|file|v3|<user>|<file>|<part>|<n>|last|more`, so the server
   can't reorder, swap or cut short a part.
-- **Identity keys** (`crypto/identity.js`): X-Wing through hpke and
-  @panva/hpke-noble; HPKE base mode, info `notonawa msg v1`; a sealed
+- **Identity keys** (`crypto/identity.js`): X-Wing through hpke-js
+  (first hpke and @panva/hpke-noble); HPKE base mode, info `notonawa msg v1`; a sealed
   message is the 1,120-byte encapsulated secret then the ciphertext. The
   32-byte seed is sealed under the data key as `i1.<iv>.<ct>`, bound to
   the user and the SHA-256 of its public key, so the server can't pair the

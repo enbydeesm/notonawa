@@ -8,7 +8,8 @@
 # outright (we never use them; see dom.js). Its one policy, crypto-worker,
 # lets through only the crypto Worker's URL (vault.js), which worker-src
 # 'self' allows to start; service-worker, only /sw.js (push.js), the
-# service worker for push notifications. img-src blob: shows photos decrypted on the
+# service worker for push notifications; aac-encoder, only the AAC
+# encoder's Worker (below). img-src blob: shows photos decrypted on the
 # device (photo-urls.js), and media-src blob: plays videos decrypted there;
 # nothing else makes blob: URLs for images or videos. (The video library,
 # public/js/vendor/mediabunny.js, can start Workers from blob: URLs for
@@ -24,7 +25,7 @@
 # page load made views slow to open.
 /*
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types crypto-worker service-worker
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types crypto-worker service-worker aac-encoder
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), browsing-topics=()
@@ -38,6 +39,16 @@
 /js/*
   ! Cache-Control
   Cache-Control: no-cache
+
+# The AAC encoder's Worker (scripts/vendor/aac-worker-start.mjs), FFmpeg
+# as WebAssembly, for browsers that can't encode a video's sound
+# themselves: a Worker takes its CSP from its own file, and this is the only
+# one given 'wasm-unsafe-eval', which lets it compile WebAssembly (still
+# nothing from elsewhere, and no eval of JavaScript). The page and every
+# other script keep the policy above.
+/js/vendor/aac-encoder-worker.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src blob:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types crypto-worker service-worker aac-encoder
 
 /app.css
   ! Cache-Control

@@ -102,6 +102,16 @@ function copyBuffer(data) {
 }
 
 /**
+ * Zeroes PRF output this page holds but won't hand to the Worker (an
+ * unlock given up, or a sign-in only to prove it's you). Nothing to do for
+ * one already transferred (it's empty here) or none.
+ * @param {ArrayBuffer | null | undefined} prf
+ */
+export function wipePrf(prf) {
+  if (prf && prf.byteLength) new Uint8Array(prf).fill(0);
+}
+
+/**
  * Runs a WebAuthn call, turning its errors into messages people understand.
  * @param {() => Promise<Credential | null>} call
  */

@@ -1,14 +1,16 @@
 // /link#<request id>.<key hash>: a new device's sign-in request, scanned
 // from its QR code with this (signed-in) device's camera. Approving it
 // sends this account's data key, sealed to the new device, so it asks
-// which number the new device shows first (someone who sent the code
-// couldn't see it), then for the passkey. See link-flows.js.
+// for the number the new device shows first (someone who sent the code
+// couldn't see it), then for the passkey, then shows the code to type on
+// the new device (which only trusts the key once it's typed). See
+// link-flows.js.
 
 import { errorMessage } from "../api.js";
-import { h, $ } from "../dom.js";
+import { h, $, privateField } from "../dom.js";
 import { pendingLink, forgetLink } from "../pending-link.js";
 import { linkRequest, approveLink, declineLink, LinkMismatch } from "../link-flows.js";
-import { numberChoices } from "../crypto/link.js";
+import { readNumber } from "../crypto/link.js";
 
 /**
  * @param {HTMLElement} root
@@ -42,8 +44,18 @@ export async function mount(root, { signal }) {
   }
 
   const status = h("p", { className: "message", id: "link-message", role: "status" });
-  const pick = (/** @type {number} */ number) => async () => {
-    for (const button of body.querySelectorAll("button")) /** @type {HTMLButtonElement} */ (button).disabled = true;
+  const typed = /** @type {HTMLInputElement} */ (privateField(h("input", {
+    id: "link-number-typed", inputMode: "numeric", maxLength: 2, className: "link-number-input",
+  })));
+  const approve = /** @type {HTMLButtonElement} */ (h("button", { type: "submit", className: "primary", id: "link-approve" }, "Approve"));
+  const submit = async (/** @type {Event} */ e) => {
+    e.preventDefault();
+    const number = readNumber(typed.value);
+    if (number === null) {
+      status.textContent = "Type the 2-digit number the new device shows.";
+      return;
+    }
+    approve.disabled = true;
     if (number !== request.number) {
       forgetLink();
       await declineLink(request.id);
@@ -52,12 +64,16 @@ export async function mount(root, { signal }) {
     }
     status.textContent = "Confirm it's you with your passkey…";
     try {
-      await approveLink(request);
+      const code = await approveLink(request);
       forgetLink();
-      say("Approved. Carry on on the new device: it will ask you to add a passkey there.");
+      show(
+        h("p", {}, "Approved. Type this code on the new device to finish signing in there:"),
+        h("p", { className: "link-number", id: "link-code-show" }, `${code.slice(0, 3)} ${code.slice(3)}`),
+        h("p", { className: "hint" }, "Only type it on the device in front of you. It works once."),
+      );
     } catch (err) {
       status.textContent = errorMessage(err);
-      for (const button of body.querySelectorAll("button")) /** @type {HTMLButtonElement} */ (button).disabled = false;
+      approve.disabled = false;
     }
   };
   const cancel = async () => {
@@ -70,11 +86,10 @@ export async function mount(root, { signal }) {
     h("p", { className: "warning-note" },
       "A new device is asking to sign in to your account and open your journal. Only approve it if it's yours and "
       + "in front of you now. If someone sent you this code, cancel: they're trying to get into your journal."),
-    h("p", { id: "link-ask" }, "Which number does the new device show?"),
-    h("div", { className: "button-row link-numbers" },
-      ...numberChoices(request.number).map((number) => h("button", {
-        type: "button", className: "link-number-choice", "data-number": String(number), onclick: pick(number),
-      }, String(number)))),
+    h("form", { id: "link-ask-form", onsubmit: submit },
+      h("label", { htmlFor: "link-number-typed", id: "link-ask" }, "Which number does the new device show?"),
+      typed,
+      approve),
     status,
     h("button", { type: "button", className: "link", id: "link-cancel", onclick: cancel }, "This isn't my device: cancel"),
   );

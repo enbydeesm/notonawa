@@ -17,7 +17,13 @@ import { toBase64url, fromBase64url } from "./keys.js";
 
 /**
  * Each kind of record, its table, and its encrypted fields. The same list as
- * ENCRYPTED_COLUMNS in src/encryption/config.js.
+ * ENCRYPTED_COLUMNS in src/encryption/config.js. A field may still hold
+ * plain text from before encryption (seal-leftovers.js seals it), and pages
+ * pass some already-opened values through again, so plain text is taken as
+ * it is, except in `neverPlain` fields: a share's label and link key are
+ * only ever read from the server and always sealed, so plain text there
+ * could only be the server's (a link key of its own would have me hand out
+ * its content as mine), and won't open.
  */
 export const ENCRYPTED = /** @type {const} */ ({
   tie: { table: "ties", fields: ["notes", "album_url"] },
@@ -33,7 +39,7 @@ export const ENCRYPTED = /** @type {const} */ ({
   posePreset: { table: "pose_presets", fields: ["name"] },
   // The sender's own name for a share (src/shares/), and its link's key,
   // so they can show its code again.
-  share: { table: "shares", fields: ["label", "link_key"] },
+  share: { table: "shares", fields: ["label", "link_key"], neverPlain: ["label", "link_key"] },
   // My name for a connection (src/connections/): the name a profile was
   // shared as, on the side that accepted it. (The inviter's side holds the
   // invite's own label, sealed as a share's: open it as "share".)
@@ -91,15 +97,19 @@ export async function sealText(key, { userId, table, field }, text) {
 
 /**
  * Opens one field. Plain text (from before encryption) is returned as it
- * is. Throws CantOpen if it's sealed but won't open.
+ * is, unless the field is never plain, when it throws CantOpen, as sealed
+ * text that won't open does.
  * @param {CryptoKey} key
- * @param {{ userId: string, table: string, field: string }} where
+ * @param {{ userId: string, table: string, field: string, neverPlain?: boolean }} where
  * @param {unknown} value
  * @returns {Promise<string | null>}
  */
-export async function openText(key, { userId, table, field }, value) {
+export async function openText(key, { userId, table, field, neverPlain = false }, value) {
   if (value === null || value === undefined) return null;
-  if (!isSealed(value)) return String(value);
+  if (!isSealed(value)) {
+    if (neverPlain) throw new CantOpen();
+    return String(value);
+  }
   const [, iv, sealed] = String(value).split(".");
   try {
     const plain = await crypto.subtle.decrypt(
@@ -135,7 +145,8 @@ export async function sealRecord(key, userId, kind, record) {
 
 /**
  * A copy of a record with its kind's encrypted fields opened. A field that
- * won't open becomes null, and is listed in `unreadable`.
+ * won't open (or is plain text where it can't be: ENCRYPTED's neverPlain)
+ * becomes null, and is listed in `unreadable`.
  * @template {Record<string, any>} T
  * @param {CryptoKey} key
  * @param {string} userId
@@ -145,6 +156,8 @@ export async function sealRecord(key, userId, kind, record) {
  */
 export async function openRecord(key, userId, kind, record) {
   const { table, fields } = ENCRYPTED[kind];
+  const entry = /** @type {{ neverPlain?: readonly string[] }} */ (ENCRYPTED[kind]);
+  const neverPlain = entry.neverPlain ?? [];
   /** @type {Record<string, any>} */
   const out = { ...record };
   /** @type {string[]} */
@@ -152,7 +165,7 @@ export async function openRecord(key, userId, kind, record) {
   for (const field of fields) {
     if (!(field in record)) continue;
     try {
-      out[field] = await openText(key, { userId, table, field }, record[field]);
+      out[field] = await openText(key, { userId, table, field, neverPlain: neverPlain.includes(field) }, record[field]);
     } catch {
       out[field] = null;
       unreadable.push(field);

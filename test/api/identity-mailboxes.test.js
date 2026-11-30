@@ -1,5 +1,5 @@
 // Identity keys (src/identity/) and mailboxes (src/mailboxes/), format 2:
-// a key set once, replaced only with a fresh sign-in; mailboxes written to
+// a key set once (a second is refused, even with a fresh sign-in); mailboxes written to
 // with their token and no session, read and emptied by their owner.
 import { describe, it, expect, beforeEach } from "vitest";
 import { SELF, env } from "cloudflare:test";
@@ -61,15 +61,12 @@ describe("identity keys", () => {
     expect((await call("/api/identity", { cookie })).body).toMatchObject(key);
   });
 
-  it("are replaced only after a fresh sign-in", async () => {
+  it("are set once: a second is refused, even after a fresh sign-in, and the first kept", async () => {
     const { id } = await v2User();
-    const old = await sessionCookieFor(id, { createdAt: isoAt(Date.now() - 3600_000), lastUsedAt: isoAt(Date.now() - 3600_000) });
-    await call("/api/identity", { method: "PUT", body: identity(), cookie: old });
-    const again = await call("/api/identity", { method: "PUT", body: identity(), cookie: old });
-    expect([again.status, again.body.reauth]).toEqual([403, true]);
-    const next = identity();
-    expect((await call("/api/identity", { method: "PUT", body: next, cookie: await sessionCookieFor(id) })).status).toBe(200);
-    expect((await call("/api/identity", { cookie: old })).body.public_key).toBe(next.public_key);
+    const first = identity();
+    expect((await call("/api/identity", { method: "PUT", body: first, cookie: await sessionCookieFor(id) })).status).toBe(201);
+    expect((await call("/api/identity", { method: "PUT", body: identity(), cookie: await sessionCookieFor(id) })).status).toBe(409);
+    expect((await call("/api/identity", { cookie: await sessionCookieFor(id) })).body.public_key).toBe(first.public_key);
   });
 
   it("refuse what isn't one", async () => {
@@ -124,6 +121,16 @@ describe("mailboxes", () => {
     await send(box.id, { token: box.token, slot: "profile", body: "m1.3.new.x" });
     const bodies = (await call("/api/mailboxes/messages", { cookie: me.cookie })).body.map((/** @type {any} */ m) => m.body);
     expect(bodies.sort()).toEqual(["m1.2.other.x", "m1.3.new.x"]);
+  });
+
+  it("list messages that arrived in the same second in the order they came", async () => {
+    const me = await v2User();
+    const box = await newMailbox(me.cookie);
+    const sent = Array.from({ length: 8 }, (_, i) => `m1.${i + 1}.${chars(8)}.x`);
+    for (const body of sent) expect(await send(box.id, { token: box.token, body })).toBe(204);
+    await sql("UPDATE mailbox_messages SET created_at = '2026-11-20T12:00:00Z' WHERE mailbox_id = ?", box.id).run();
+    const listed = (await call("/api/mailboxes/messages", { cookie: me.cookie })).body.map((/** @type {any} */ m) => m.body);
+    expect(listed).toEqual(sent);
   });
 
   it("hold at most 100 waiting", async () => {

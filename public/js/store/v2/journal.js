@@ -11,11 +11,12 @@
 // (cache/sync-rules.js's mergeEdit), and saved once more.
 
 import * as vault from "../../vault.js";
-import { api, ApiError } from "../../api.js";
+import { api } from "../../api.js";
 import { openTabs } from "../../cache/tabs.js";
 import { mergeEdit } from "../../cache/sync-rules.js";
 import { orphanFiles } from "../../cache/orphans.js";
 import { conversionWanted } from "../../convert/offer.js";
+import { ensureIdentity } from "./identity.js";
 
 /** @typedef {import("../../crypto/records.js").RecordKind} RecordKind */
 /** A record, opened. @typedef {{ kind: string, id: string, version: number, body: Record<string, any> | null, unreadable?: true }} Entry */
@@ -329,18 +330,6 @@ async function ensureBasics(s) {
   // Not needed until contacts (phase 6): if it can't be made now, the next
   // unlock tries again.
   await ensureIdentity().catch(() => {});
-}
-
-/** Makes the account's identity key if it has none yet (PUT /api/identity, set once). */
-async function ensureIdentity() {
-  try {
-    await api("/api/identity");
-    return;
-  } catch (err) {
-    if (!(err instanceof ApiError) || err.status !== 404) throw err;
-  }
-  const { publicKey, sealedSeed } = await vault.makeIdentity();
-  await api("/api/identity", { method: "PUT", body: { public_key: publicKey, sealed_seed: sealedSeed } });
 }
 
 /**

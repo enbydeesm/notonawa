@@ -45,7 +45,7 @@ export default async function () {
   const newRecovery = await run(`
     $("#new-code").click(); await calm(300); await clickDialog("Make a new code"); await calm(2500);
     const code = $("#recovery-code").textContent; await finishRecoveryDialog(); return code;`);
-  check("make a new recovery code, shown once", [/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(newRecovery ?? ""), newRecovery !== recoveryCode], [true, true]);
+  check("make a new recovery code, shown once", [/^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(newRecovery ?? ""), newRecovery !== recoveryCode], [true, true]);
   account.currentCode = newRecovery ?? "";
   await run(`$("#sign-out").click();`);
   await sleep(1500);
@@ -79,8 +79,8 @@ export default async function () {
     [...document.querySelectorAll("[data-show=recover]")][0].click(); $("#code").value = ${JSON.stringify(recoveryCode)};
     $("#recover-form button[type=submit]").click(); await calm(1200); return $("#recover-message").textContent;`),
     "That recovery code didn't work.");
-  check("the current one signs in, but only to add a passkey", await run(`
-    $("#code").value = ${JSON.stringify((newRecovery ?? "").toLowerCase().replace(/-/g, " "))};
+  check("the current one (typed with spaces) signs in, but only to add a passkey", await run(`
+    $("#code").value = ${JSON.stringify((newRecovery ?? "").replace(/-/g, " "))};
     $("#recover-form button[type=submit]").click(); await calm(1200);
     return [visibleCard(), (await fetch("/api/tags")).status, leakyFields()];`), ["add-passkey", 403, []]);
   const shownAfterRecovery = await run(`
@@ -88,7 +88,7 @@ export default async function () {
     const shown = recoveryDialog()[0]; $("#recovery-saved").click(); $("dialog[open] button.primary").click(); return shown;`);
   await sleep(1500);
   check("adding a passkey finishes signing in, unlocked with the code, with a new recovery code", [
-    /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(shownAfterRecovery ?? ""),
+    /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(shownAfterRecovery ?? ""),
     ...await run(`return [location.pathname, $("#tie-count").textContent];`),
   ], [true, "/", "Showing 1 of 1"]);
   account.currentCode = shownAfterRecovery ?? "";

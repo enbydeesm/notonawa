@@ -8,7 +8,7 @@ import {
   parseSignUp, normaliseCode as serverNormalise, parseRecoverySecret, parsePasskeyName, parsePrfCapable,
   parseCredential, challengeOf,
 } from "../../src/auth/parse.js";
-import { newCode, base32, formatCode, normaliseCode } from "../../public/js/codes.js";
+import { newCode, base32, base58, formatCode, normaliseCode } from "../../public/js/codes.js";
 import { newRecoveryCode, readRecoveryCode, loginSecret } from "../../public/js/recovery.js";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
@@ -164,11 +164,34 @@ describe("codes", () => {
     expect(normaliseCode("abcu")).toBeNull();
   });
 
-  it("make 32-character recovery codes, read only at full length", () => {
+  it("write bytes as fixed-length base58", () => {
+    expect(base58(new Uint8Array(32).fill(0xff), 44)).toBe("JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG");
+    expect(base58(new Uint8Array(32), 44)).toBe("1".repeat(44));
+    const leadingZero = new Uint8Array(32).fill(0xff);
+    leadingZero[0] = 0;
+    expect(base58(leadingZero, 44)).toHaveLength(44);
+    expect(() => base58(new Uint8Array(33).fill(0xff), 44)).toThrow(RangeError);
+  });
+
+  it("make 256-bit recovery codes, 44 base58 characters, read only at full length", () => {
     const code = newRecoveryCode();
-    expect(code).toMatch(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
-    expect(readRecoveryCode(code.toLowerCase())).toBe(code.replace(/-/g, ""));
-    expect(readRecoveryCode(code.slice(0, -1))).toBeNull();
+    expect(code).toMatch(/^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/);
+    const plain = code.replace(/-/g, "");
+    expect(readRecoveryCode(code)).toBe(plain);
+    expect(readRecoveryCode(` ${plain.slice(0, 20)} ${plain.slice(20)} `)).toBe(plain);
+    // Case matters: another letter's case is another code (or not one).
+    const flipped = plain.replace(/[a-km-z]|[A-HJ-NP-Z]/, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+    expect(readRecoveryCode(flipped)).not.toBe(plain);
+    expect(readRecoveryCode(plain.slice(0, -1))).toBeNull();
+    expect(readRecoveryCode(`${plain}2`)).toBeNull();
+    for (const bad of ["0", "O", "I", "l"]) expect(readRecoveryCode(bad + plain.slice(1))).toBeNull();
+  });
+
+  it("still read the 32-character base32 codes made before", () => {
+    const old = newCode(20);
+    expect(old).toMatch(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
+    expect(readRecoveryCode(old.toLowerCase())).toBe(old.replace(/-/g, ""));
+    expect(readRecoveryCode(old.slice(0, -1))).toBeNull();
   });
 
   it("turn a recovery code into a fixed login secret that doesn't contain it", async () => {

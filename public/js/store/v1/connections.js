@@ -148,7 +148,7 @@ export async function markVerified(_contactId) {}
  * @param {string} _number
  * @returns {Promise<{ contactId: string, personId: string | null, name: string | null } | null>}
  */
-export async function verifyScanned(_number) {
+export async function findScanned(_number) {
   return null;
 }
 

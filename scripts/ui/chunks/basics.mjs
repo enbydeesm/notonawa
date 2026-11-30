@@ -76,7 +76,7 @@ export default async function () {
   check("signing up makes a passkey and shows a recovery code once, which must be confirmed", await run(`
     const before = recoveryDialog(); $("#recovery-saved").click();
     return [before[1], $("dialog[open] button.primary").disabled];`), [true, false]);
-  check("the recovery code is 32 characters in groups of 4", /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(recoveryCode ?? ""), true);
+  check("the recovery code is 44 base58 characters in groups of 4", /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(recoveryCode ?? ""), true);
   account.currentCode = recoveryCode ?? "";
   await run(`$("dialog[open] button.primary").click();`);
   await sleep(1500);

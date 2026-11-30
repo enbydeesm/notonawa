@@ -718,7 +718,7 @@
       <h2>Use a recovery code</h2>
       <form id="recover-form">
         <label for="code">Recovery code</label>
-        <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="off">
         <button type="submit" class="primary">Continue</button>
         <p class="message" id="recover-message"></p>
       </form>
@@ -727,7 +727,7 @@
 
     <section class="card" id="link-wait" hidden>
       <h2>Sign in with another device</h2>
-      <p class="hint">On a phone or computer that's signed in to nōtonawa, scan this code with its camera, or open the link there. Then pick this number there:</p>
+      <p class="hint">On a phone or computer that's signed in to nōtonawa, scan this code with its camera, or open the link there. Then type this number there:</p>
       <p class="link-number" id="link-number"></p>
       <div id="link-code"></div>
       <label for="link-address">Link</label>
@@ -737,9 +737,21 @@
       <button type="button" class="link" id="link-back" data-show="choose">Back</button>
     </section>
 
+    <section class="card" id="link-confirm" hidden>
+      <h2>Type the code</h2>
+      <p class="hint">Your other device approved this sign-in and now shows a 6-digit code. Type it here, so this device knows the approval came from your own device.</p>
+      <form id="link-confirm-form">
+        <label for="link-confirm-code">Code</label>
+        <input id="link-confirm-code" inputmode="numeric" maxlength="7" autocomplete="off" spellcheck="false" placeholder="123 456">
+        <button type="submit" class="primary">Continue</button>
+        <p class="message" id="link-confirm-message" role="status"></p>
+      </form>
+      <button type="button" class="link" id="link-confirm-back" data-show="choose">Start again</button>
+    </section>
+
     <section class="card" id="link-passkey" hidden>
       <h2>Add a passkey</h2>
-      <p class="hint">Approved. Add a passkey on this device to finish signing in: next time, it signs you in by itself.</p>
+      <p class="hint">Confirmed. Add a passkey on this device to finish signing in: next time, it signs you in by itself.</p>
       <form id="link-passkey-form">
         <label for="link-passkey-name">Name for this passkey</label>
         <input id="link-passkey-name" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. My laptop">

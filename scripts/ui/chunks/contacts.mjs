@@ -116,8 +116,18 @@ export default async function () {
   // From /verify, a new # alone wouldn't load the page again.
   await loadPage("/signin");
   await go(`/verify#${alexSees[2]}`);
+  check("opening Alex's /verify link asks first; Cancel leaves Alex unverified", await run(`
+    for (let i = 0; i < 100 && !$("dialog[open]"); i++) await wait(100);
+    const dialog = $("dialog[open]"); const title = dialog?.querySelector("h2")?.textContent;
+    [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(); await calm(300);
+    return [location.hash, title, $("#verify-said").textContent];`),
+  ["", "Verify Alex?", "Not marked. Alex isn't verified."]);
+  await loadPage("/signin");
+  await go(`/verify#${alexSees[2]}`);
   const verifiedSaid = await run(`
-    for (let i = 0; i < 100 && $("#verify-said")?.textContent === "Checking…"; i++) await wait(100);
+    for (let i = 0; i < 100 && !$("dialog[open]"); i++) await wait(100);
+    [...$("dialog[open]").querySelectorAll("button")].find((b) => b.textContent === "Mark as verified").click();
+    for (let i = 0; i < 100 && !$("#verify-said")?.textContent.startsWith("Verified"); i++) await wait(100);
     return [location.hash, $("#verify-said").textContent];`);
   await go("/people");
   check("scanning Alex's code verifies Alex, and their card says so", [verifiedSaid, await run(`

@@ -10,7 +10,8 @@ import { $, showMessage } from "../dom.js";
 import { tell } from "../dialog.js";
 import { recoverySecret } from "../auth-flows.js";
 import { signInAndUnlock, signUp, finishRecovery } from "../key-flows.js";
-import { startLink, checkLink, finishLink } from "../link-flows.js";
+import { startLink, checkLink, confirmLink, finishLink } from "../link-flows.js";
+import { readCode } from "../crypto/link.js";
 import { qrCode } from "../share-code.js";
 import { navigate } from "../navigate.js";
 import { pendingShare } from "../pending-share.js";
@@ -31,7 +32,7 @@ const CHECK_EVERY_MS = 3000; // asking whether the other device has approved
 
 /** @param {HTMLElement} _root @param {{ signal: AbortSignal }} context */
 export async function mount(_root, { signal }) {
-  const VIEWS = ["choose", "signup", "recover", "add-passkey", "link-wait", "link-passkey"];
+  const VIEWS = ["choose", "signup", "recover", "add-passkey", "link-wait", "link-confirm", "link-passkey"];
   // A deploy while the page was open: reload into the new version (see
   // version-check.js), and once more before signing in.
   watchVersion(signal);
@@ -143,7 +144,7 @@ export async function mount(_root, { signal }) {
       try {
         if (await checkLink(link)) {
           stopChecking();
-          show("link-passkey");
+          show("link-confirm");
         }
       } catch (err) {
         stopChecking();
@@ -163,6 +164,24 @@ export async function mount(_root, { signal }) {
       address.select();
       showMessage($("#link-status"), "Couldn't copy: select the link and copy it yourself.", true);
     }
+  });
+
+  $("#link-confirm-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    attempt($("#link-confirm-message"), async () => {
+      const input = /** @type {HTMLInputElement} */ ($("#link-confirm-code"));
+      const code = readCode(input.value);
+      if (!code) return showMessage($("#link-confirm-message"), "Type the 6 digits your other device shows.", true);
+      const { ok, triesLeft } = await confirmLink(code);
+      if (ok) {
+        showMessage($("#link-confirm-message"), "");
+        return show("link-passkey");
+      }
+      input.value = "";
+      showMessage($("#link-confirm-message"), triesLeft > 0
+        ? `That isn't the code your other device shows. Check it and try again (${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left).`
+        : "That isn't the code your other device shows, so this sign-in has been stopped. If both devices are yours, start again.", true);
+    });
   });
 
   $("#link-passkey-form").addEventListener("submit", (e) => {

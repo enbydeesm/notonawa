@@ -1,51 +1,48 @@
-// Types for public/js/vendor/hpke.js, the parts of hpke and
-// @panva/hpke-noble that scripts/vendor/hpke-entry.mjs bundles. Ours, not
-// the packages' (as three.d.ts is three.js's): just those parts, in base
-// mode (no PSK) and single-shot Seal and Open. Copied beside the bundle by
+// Types for public/js/vendor/hpke.js, the parts of hpke-js (@hpke/core and
+// @hpke/hybridkem-x-wing) that scripts/vendor/hpke-entry.mjs bundles. Ours,
+// not the packages' (as three.d.ts is three.js's): just those parts, in
+// base mode and single-shot seal and open. Copied beside the bundle by
 // scripts/vendor.mjs; edit this one, never the copy.
 
-/** A key as the library holds it: opaque, used only through the suite. */
-export interface Key {
-  readonly algorithm: { name: string };
-  readonly extractable: boolean;
-  readonly type: "private" | "public" | (string & {});
+type Bytes = ArrayBuffer | ArrayBufferView;
+
+/** A KEM, KDF or AEAD as the suite takes it; opaque here but for its id. */
+interface Algorithm {
+  readonly id: number;
 }
 
-export interface KeyPair {
-  readonly publicKey: Readonly<Key>;
-  readonly privateKey: Readonly<Key>;
-}
-
-/** What a KEM, KDF or AEAD factory gives the suite; opaque here. */
-export type KEMFactory = () => Readonly<object>;
-export type KDFFactory = () => Readonly<object>;
-export type AEADFactory = () => Readonly<object>;
-
-/** Base mode's options: additional data for the AEAD, and the info string. */
-export interface SealOptions {
-  aad?: Uint8Array;
-  info?: Uint8Array;
-}
-
-export declare class CipherSuite {
-  constructor(KEM: KEMFactory, KDF: KDFFactory, AEAD: AEADFactory);
-  get KEM(): { readonly id: number; readonly name: string; readonly Nsecret: number; readonly Nenc: number; readonly Npk: number; readonly Nsk: number };
-  get KDF(): { readonly id: number; readonly name: string; readonly Nh: number };
-  get AEAD(): { readonly id: number; readonly name: string; readonly Nk: number; readonly Nn: number; readonly Nt: number };
-  GenerateKeyPair(extractable?: boolean): Promise<KeyPair>;
-  /** A key pair from input keying material (at least Nsk bytes). */
-  DeriveKeyPair(ikm: Uint8Array, extractable?: boolean): Promise<KeyPair>;
-  SerializePrivateKey(privateKey: Key): Promise<Uint8Array>;
-  SerializePublicKey(publicKey: Key): Promise<Uint8Array>;
-  DeserializePrivateKey(privateKey: Uint8Array, extractable?: boolean): Promise<Key>;
-  DeserializePublicKey(publicKey: Uint8Array): Promise<Key>;
-  Seal(publicKey: Key, plaintext: Uint8Array, options?: SealOptions): Promise<{ encapsulatedSecret: Uint8Array; ciphertext: Uint8Array }>;
-  Open(privateKey: Key | KeyPair, encapsulatedSecret: Uint8Array, ciphertext: Uint8Array, options?: SealOptions): Promise<Uint8Array>;
+/** X-Wing (MLKEM768-X25519, KEM id 0x647a): a 32-byte private key (its seed), a 1,216-byte public key, a 1,120-byte encapsulated secret. */
+export declare class XWing implements Algorithm {
+  readonly id: number;
+  readonly encSize: number;
+  readonly publicKeySize: number;
+  readonly privateKeySize: number;
+  generateKeyPair(): Promise<CryptoKeyPair>;
+  serializePublicKey(key: CryptoKey): Promise<ArrayBuffer>;
+  deserializePublicKey(key: Bytes): Promise<CryptoKey>;
+  serializePrivateKey(key: CryptoKey): Promise<ArrayBuffer>;
+  deserializePrivateKey(key: Bytes): Promise<CryptoKey>;
+  /** The key pair a private key (its 32-byte seed) gives. */
+  generateKeyPairDerand(seed: Uint8Array): Promise<CryptoKeyPair>;
+  decap(params: { enc: Bytes; recipientKey: CryptoKey | CryptoKeyPair }): Promise<ArrayBuffer>;
 }
 
 /** HKDF-SHA256 (KDF id 0x0001), on Web Crypto. */
-export declare const KDF_HKDF_SHA256: KDFFactory;
+export declare class HkdfSha256 implements Algorithm {
+  readonly id: number;
+}
+
 /** AES-256-GCM (AEAD id 0x0002), on Web Crypto. */
-export declare const AEAD_AES_256_GCM: AEADFactory;
-/** MLKEM768-X25519, X-Wing (KEM id 0x647a): @panva/hpke-noble's, pure JavaScript. */
-export declare const KEM_MLKEM768_X25519: KEMFactory;
+export declare class Aes256Gcm implements Algorithm {
+  readonly id: number;
+}
+
+export declare class CipherSuite {
+  constructor(params: { kem: XWing; kdf: HkdfSha256; aead: Aes256Gcm });
+  readonly kem: XWing;
+  readonly kdf: HkdfSha256;
+  readonly aead: Aes256Gcm;
+  /** Base mode, one message: the encapsulated secret and the ciphertext. */
+  seal(params: { recipientPublicKey: CryptoKey; info?: Bytes }, plaintext: Bytes, aad?: Bytes): Promise<{ enc: ArrayBuffer; ct: ArrayBuffer }>;
+  open(params: { recipientKey: CryptoKey | CryptoKeyPair; enc: Bytes; info?: Bytes }, ciphertext: Bytes, aad?: Bytes): Promise<ArrayBuffer>;
+}

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { IDLE_TRACKER, WAIT_HELPERS } from "./idle.mjs";
+import { localConfig, readWranglerConfig } from "../local-config.mjs";
 
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 // Several walkthroughs can run at once (scripts/ui-smoke.mjs --jobs), each
@@ -155,24 +156,14 @@ if (migrate.status !== 0) {
   process.exit(1);
 }
 
-// The app's own wrangler.jsonc, with a higher sign-in rate limit: every page
-// load here locks the journal and unlocking signs in, so this walkthrough
-// signs in far more often a minute than a person would (the limit itself is
-// tested in test/api/auth.test.js). Paths are made absolute, as the copy
-// lives in the work folder. Only whole-line comments are stripped (the file
-// has URLs with // in them).
+// The app's own wrangler.jsonc, local only (scripts/local-config.mjs: the
+// walkthrough must never touch the real database or bucket), with a higher
+// sign-in rate limit: every page load here locks the journal and unlocking
+// signs in, so this walkthrough signs in far more often a minute than a
+// person would (the limit itself is tested in test/api/auth.test.js).
 const projectDir = path.resolve(import.meta.dirname, "../..");
-const config = JSON.parse(readFileSync(path.join(projectDir, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
-config.main = path.join(projectDir, config.main);
-config.assets.directory = path.join(projectDir, config.assets.directory);
+const config = localConfig(readWranglerConfig(readFileSync(path.join(projectDir, "wrangler.jsonc"), "utf8")), { projectDir, port: PORT });
 config.ratelimits = config.ratelimits.map((r) => ({ ...r, simple: { ...r.simple, limit: 1000 } }));
-for (const db of config.d1_databases) db.migrations_dir = path.join(projectDir, "migrations");
-// Local D1 and R2 only: wrangler.jsonc marks them remote for `npm run dev`,
-// and this walkthrough must never touch the real ones.
-for (const binding of [...config.d1_databases, ...config.r2_buckets]) delete binding.remote;
-// wrangler dev rewrites each request's Origin to dev.host (see wrangler.jsonc),
-// so it must be this walkthrough's own address.
-config.dev = { ...config.dev, host: `localhost:${PORT}` };
 // The format new accounts start in (npm run test:ui -- --format 2):
 // every chunk signs up its own account, so this runs the whole walkthrough
 // on format 1 or format 2 journals.

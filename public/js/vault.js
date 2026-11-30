@@ -146,7 +146,8 @@ export function linkStart() {
  * On the device approving it: the data key sealed to the new device's
  * public key, given proof (as addWrap).
  * @param {{ userId: string, requestId: string, publicKey: string, keyHash: string, proof: { wrap: Wrap, secret: Secret } }} args
- * @returns {Promise<string>}
+ * @returns {Promise<{ sealed: string, code: string }>} the sealed key, and
+ *   the code to type on the new device
  * @throws {WrongSecret}
  */
 export function linkSeal(args) {
@@ -160,6 +161,16 @@ export function linkSeal(args) {
  */
 export async function linkOpen(args) {
   await call("linkOpen", args);
+}
+
+/**
+ * The code the approving device shows, typed on the new device: the key it
+ * opened is trusted only if it matches. Three wrong tries forget it.
+ * @param {{ code: string }} args
+ * @returns {Promise<{ ok: boolean, triesLeft: number }>}
+ */
+export function linkConfirm(args) {
+  return call("linkConfirm", args);
 }
 
 /**
