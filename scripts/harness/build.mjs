@@ -8,7 +8,7 @@ import { newPose, withPosture } from "../../public/js/pose-format.js";
 import { ARMS_PRESETS, withArmsPreset, ARM_JOINTS } from "../../public/js/figure-rig.js";
 import { DEFAULT_SHAPE } from "../../public/js/figure-body.js";
 import { Vector3 } from "../../public/js/vendor/three.js";
-import { figure, sliceLoop, skinLine, point, planeLoop, joint } from "./lib.mjs";
+import { figure, sliceLoop, skinLine, point, planeLoop, joint, onParts, V } from "./lib.mjs";
 import { ropePoint } from "../../public/js/pose-skeleton.js";
 import { dump } from "./render.mjs";
 
@@ -70,7 +70,7 @@ function butterfly() {
   return { key: "butterfly", name: "Butterfly", group: "upper", arms: null, pose, ropes: [...straps, chest, waist, stem, diamond, wrap(1), wrap(-1)] };
 }
 
-/** Tifereth's Tenshi's arms: each closed, the forearm folded right up against the upper arm, the elbows down and a little back. */
+/** The Tenshi's (Tifereth's) arms: each closed, the forearm folded right up against the upper arm, the elbows down and a little back. */
 const CLOSED_ARMS = { l_shoulder: [-18, 8, 0], l_elbow: [155], r_shoulder: [-18, 8, 0], r_elbow: [155] };
 
 function tenshi() {
@@ -107,7 +107,7 @@ function tenshi() {
     const across = skinLine(fig, TRUNK, [[8, y + dy, "back"], [0, y - dy, "back"], [-8, y + dy, "back"]]);
     ropes.push(rope([point(fig, backOf[1], 1), ...pts(fig, across, 1, TRUNK), point(fig, backOf[-1], 1)]));
   }
-  return { key: "tenshi", name: "Tifereth's Tenshi", group: "upper", arms: "Arms closed", pose, ropes };
+  return { key: "tenshi", name: "Tenshi", group: "upper", arms: "Arms closed", pose, ropes };
 }
 
 function tengu() {
@@ -156,10 +156,88 @@ function tengu() {
     const down = skinLine(fig, TRUNK, [[9 * s, 148.5, "back"], [1 * s, 146, "back"]]);
     ropes.push(rope([...wrist[s], leave, ...pts(fig, down, 2, TRUNK)]));
   }
-  return { key: "tengu", name: "Tam's Tengu", group: "upper", arms: "Tengu", pose, ropes };
+  return { key: "tengu", name: "Tengu", group: "upper", arms: "Tengu", pose, ropes };
 }
 
-const HARNESSES = [boxtie, tengu, tenshi, butterfly];
+/**
+ * A place off the skin (a stem running between the arms), kept on the
+ * nearest of these parts' vertices' bone, so it moves with them.
+ * @param {any} fig @param {string[]} names @param {Vector3} p
+ */
+function inAir(fig, names, p) {
+  let best = -1, d = Infinity;
+  for (const v of onParts(names)) {
+    const q = V(fig.skin, v).distanceTo(p);
+    if (q < d) [best, d] = [v, q];
+  }
+  return { p, v: best };
+}
+
+function strappado() {
+  const pose = posedIn("Strappado");
+  const fig = figure(pose);
+  const wl = joint(fig, "l_wrist"), wr = joint(fig, "r_wrist"), el = joint(fig, "l_elbow"), er = joint(fig, "r_elbow");
+  const wrists = wl.clone().add(wr).multiplyScalar(0.5);
+  const elbows = el.clone().add(er).multiplyScalar(0.5);
+  // A double column tie round both wrists, three turns, just above the hands.
+  const along = elbows.clone().sub(wrists);
+  const cuff = [0.08, 0.12, 0.16].flatMap((f) => planeLoop(fig, FOREARMS, wrists.clone().lerp(elbows, f), along, { n: 14, reach: 12 }));
+  const top = cuff.reduce((a, b) => (b.p.z < a.p.z ? b : a));
+  // The stem: from the wrists up between the arms to the back, under the shoulder blades.
+  const backAt = (/** @type {number} */ y) => skinLine(fig, TRUNK, [[0, y, "back"], [0, y - 0.1, "back"]])[0];
+  const join = backAt(141);
+  const STEM = [...FOREARMS, "l_shoulder", "r_shoulder", ...TRUNK];
+  const stemUp = (/** @type {number} */ dx) => [0.25, 0.5, 0.75].map((f) => {
+    const p = wrists.clone().lerp(elbows, f).setX(dx);
+    p.z -= 1.2;
+    return inAir(fig, STEM, p);
+  });
+  const upper = (/** @type {number} */ dx) => {
+    const p = elbows.clone().lerp(join.p, 0.5).setX(dx);
+    p.z -= 0.8;
+    return inAir(fig, STEM, p);
+  };
+  // The top wrap: twice round the shoulders and chest above the bust,
+  // over both upper arms, in reverse tension (doubled), back to the stem.
+  const topWrap = [143.5, 142, 140.5].flatMap((y) => sliceLoop(fig, TRUNK_ARMS, 1, y, { n: 30, start: [0, -1] }));
+  const r1 = rope([...pts(fig, cuff), point(fig, top), ...pts(fig, stemUp(-0.5)), point(fig, upper(-0.5)),
+    ...pts(fig, [join, ...topWrap, join], 1, TRUNK)]);
+  // Locked at the top (a full turn and an L friction), the bight brought
+  // back down the stem to the wrists and up again: the doubled stem.
+  const r2 = rope([...pts(fig, [join], 2, TRUNK), point(fig, upper(0.6)), ...pts(fig, [...stemUp(0.6)].reverse()), point(fig, top, 1),
+    ...pts(fig, stemUp(1.2)), point(fig, upper(1.2)), ...pts(fig, [backAt(138.5)], 2, TRUNK)]);
+  const ropes = [r1, r2];
+  // A hojo cuff on each upper arm above the elbow, the rope passing
+  // behind the stem between them, locked to the stem with a half moon
+  // friction. Loops round a limb alone are laid on the straight body, arms
+  // down, and the skin carries them into the position (as Tengu's are).
+  const straight = figure(newPose());
+  const limbLoop = (/** @type {string} */ bone, /** @type {string} */ to, /** @type {number[]} */ at, /** @type {number} */ n) => {
+    const a = joint(straight, bone), b = joint(straight, to);
+    return pts(straight, at.flatMap((f) => planeLoop(straight, [bone], a.clone().lerp(b, f), b.clone().sub(a), { n, out: 0.9 })), 1, [bone]);
+  };
+  const cuffs = { 1: limbLoop("l_shoulder", "l_elbow", [0.66, 0.71], 14), [-1]: limbLoop("r_shoulder", "r_elbow", [0.66, 0.71], 14) };
+  const mid = inAir(fig, STEM, elbows.clone().lerp(join.p, 0.62).setX(0));
+  ropes.push(rope([...cuffs[1], point(fig, mid, 2), ...cuffs[-1], point(fig, mid, 3)]));
+  // The half moon: round the stem and both cuffs' lines.
+  ropes.push(rope([point(fig, inAir(fig, STEM, mid.p.clone().setX(3)), 3), point(fig, inAir(fig, STEM, mid.p.clone().setX(-3)), 3),
+    point(fig, inAir(fig, STEM, mid.p.clone().setY(mid.p.y - 1.5).setX(0)), 3)]));
+  // Lower cuffs round each forearm and the stem, doubled, locked with a
+  // full turn round the stem; then the rest wrapped down the stem to the
+  // wrists and locked off.
+  const fores = { 1: limbLoop("l_elbow", "l_wrist", [0.32, 0.38], 12), [-1]: limbLoop("r_elbow", "r_wrist", [0.32, 0.38], 12) };
+  const low = stemUp(0)[2];
+  const spiral = [0.68, 0.56, 0.44, 0.32, 0.2].map((f, i) => {
+    const p = wrists.clone().lerp(elbows, f).setX(i % 2 ? 1.6 : -1.6);
+    p.z -= 2;
+    return inAir(fig, STEM, p);
+  });
+  ropes.push(rope([point(fig, low, 3), ...fores[1], point(fig, low, 3), ...fores[-1], point(fig, low, 3),
+    ...pts(fig, spiral, 3), point(fig, top, 2)]));
+  return { key: "strappado", name: "Strappado", group: "upper", arms: "Strappado", pose, ropes };
+}
+
+const HARNESSES = [boxtie, tengu, tenshi, strappado, butterfly];
 
 const args = process.argv.slice(2);
 const json = args.includes("--json") ? args[args.indexOf("--json") + 1] : null;

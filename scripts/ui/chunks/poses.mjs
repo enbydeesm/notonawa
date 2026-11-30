@@ -604,15 +604,15 @@ async function harnesses({ tap, topDialog }) {
     $("#pose-mode-rope").click(); await calm(300);
     return [!!document.querySelector("dialog.pose-editor[open]"), $("#pose-mode-rope").getAttribute("aria-pressed")];`),
   [true, "true"]);
-  check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tam's Tengu, Tifereth's Tenshi and the Butterfly, each with its picture and the arms they set", await run(`
+  check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tengu, Tenshi, Strappado and Butterfly, each with its picture and the arms they set", await run(`
     $("#pose-upper-harness").click(); await calm(300);
-    for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 4; i++) await wait(100);
+    for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 5; i++) await wait(100);
     const d = $("#pose-upper-harnesses");
     return [d.querySelector("h2").textContent, [...d.querySelector(".preset-chips").children].map((b) => b.textContent),
       [...d.querySelectorAll(".preset-row")].map((r) => [r.querySelector(".preset-name-text").textContent, r.querySelector(".preset-sub").textContent]),
       d.querySelectorAll("img.preset-thumb[src]").length, leakyFields()];`),
   ["Upper Body Harnesses", ["My harnesses", "Save new preset"],
-    [["Boxtie", "Arms: Boxtie"], ["Tam's Tengu", "Arms: Tengu"], ["Tifereth's Tenshi", "Arms: Arms closed"], ["Butterfly", "Arms free"]], 4, []]);
+    [["Boxtie", "Arms: Boxtie"], ["Tengu", "Arms: Tengu"], ["Tenshi", "Arms: Arms closed"], ["Strappado", "Arms: Strappado"], ["Butterfly", "Arms free"]], 5, []]);
   check("choosing the Boxtie puts it on as one change: the arms in Boxtie, its ropes added, a note with Undo; Undo takes it all off", await run(`
     $("#pose-upper-harnesses-b0").click(); await calm(500);
     const note = $("#pose-rope-note").textContent;

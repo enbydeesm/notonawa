@@ -4423,9 +4423,10 @@ locked; ropes saved before it keep what they had (unlocked). As built
 Harnesses are rope presets: ropes tied as one, put on the figure from the
 Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
 
-- **Built in**: the Boxtie (from a tutorial video), Tam's Tengu and
-  Tifereth's Tenshi (from step by step pictures) and the Butterfly, all
-  upper body ones. They're ropes as a pose keeps them, made by
+- **Built in**: the Boxtie (from a tutorial video), the Tengu (Tam's),
+  the Tenshi (Tifereth's) and the Strappado (from step by step pictures)
+  and the Butterfly, all upper body ones. The names are the plain ones,
+  "Tengu" and "Tenshi", to keep the picker short. They're ropes as a pose keeps them, made by
   `scripts/harness/build.mjs` on the default body (loops cut round the
   skin, lines laid along it) into `public/js/harness-data.js`. A harness
   is drawn on the body as it was tied, so it carries the angles of the

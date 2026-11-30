@@ -15,9 +15,10 @@ const rope = (p, more = {}) => ({ c: "jute", w: 2, p, ...more });
 const BOXTIE = /** @type {import("../../public/js/harness.js").Harness} */ (harness.BUILT_IN.find((h) => h.key === "boxtie"));
 
 describe("the built-in harnesses", () => {
-  it("are the Boxtie, Tam's Tengu, Tifereth's Tenshi and the Butterfly, upper body ones", () => {
+  it("are the Boxtie, Tengu, Tenshi, Strappado and Butterfly, upper body ones", () => {
     expect(harness.BUILT_IN.map((h) => [h.key, h.name, h.group])).toEqual([
-      ["boxtie", "Boxtie", "upper"], ["tengu", "Tam's Tengu", "upper"], ["tenshi", "Tifereth's Tenshi", "upper"], ["butterfly", "Butterfly", "upper"],
+      ["boxtie", "Boxtie", "upper"], ["tengu", "Tengu", "upper"], ["tenshi", "Tenshi", "upper"], ["strappado", "Strappado", "upper"],
+      ["butterfly", "Butterfly", "upper"],
     ]);
     expect(harness.builtInFor("lower")).toEqual([]);
   });
@@ -38,6 +39,10 @@ describe("the built-in harnesses", () => {
     const butterfly = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "butterfly"));
     expect(harness.positionLine(butterfly)).toBe("Arms free");
     expect(harness.positionLine(BOXTIE)).toBe("Arms: Boxtie");
+    const strappado = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "strappado"));
+    const strappadoArms = /** @type {any} */ (ARMS_PRESETS.find((p) => p.name === "Strappado"));
+    expect(harness.positionLine(strappado)).toBe("Arms: Strappado");
+    expect(harness.applyHarness(page.newPose(), strappado, "strappado").joints.l_shoulder[0]).toBe(strappadoArms.joints.l_shoulder[0]);
   });
 });
 

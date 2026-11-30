@@ -38,7 +38,7 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
   part of the body.
 - **More built-in harnesses** (rope presets: the first four, and saving
   my own, are built; considerations.md, "Poser: harnesses"). Upper: Bunny
-  ears, Strappado, Lief's Hug Harness. Lower (none yet): Booty Basket /
+  ears, Lief's Hug Harness. Lower (none yet): Booty Basket /
   Monoblock, Half Basket L and R, Futomomo L and R, Hip Loader, Moon Tie.
   Each is authored in `scripts/harness/build.mjs` from tutorials or step
   by step pictures, and checked by its picture in the poser. A lower body
