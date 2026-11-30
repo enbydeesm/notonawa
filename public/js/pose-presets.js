@@ -34,7 +34,7 @@ export function savedPresets() {
 
 /**
  * Saves a new preset.
- * @param {"body" | "arms"} kind
+ * @param {"body" | "arms" | "harness"} kind
  * @param {string} name
  * @param {Record<string, any>} data the angles (figure-rig.js's bodyPresetFrom or armsPresetFrom, without the name)
  * @returns {Promise<SavedPreset>}

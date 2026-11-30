@@ -381,13 +381,43 @@ dialog.pose-editor[open] { display: flex; flex-direction: column; gap: 8px; }
    picker its icon, its name and ▾. */
 .pose-menus { display: flex; align-items: flex-end; gap: 12px; }
 .pose-menu-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pose-positions { flex: 1; }
+.pose-positions { flex: 0 1 auto; }
 .pose-menu-buttons { display: flex; gap: 8px; }
 .pose-menu-divider { align-self: stretch; width: 1px; margin-top: 18px; background: var(--line); }
-.pose-picker { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; }
-.pose-positions .pose-picker { flex: 1; min-width: 0; }
+/* 112px each, narrowing together on a phone too narrow for them all. */
+.pose-picker { display: inline-flex; align-items: center; gap: 6px; width: 112px; min-width: 0; min-height: 40px; padding: 0 8px; }
+.pose-positions .pose-picker, .pose-menu-group .pose-picker { flex: 0 1 112px; }
+.pose-menu-group { flex: 0 1 auto; }
+.pose-picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pose-picker-name { flex: 1; text-align: left; }
-.pose-menus .pose-row-label { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.pose-menus .pose-row-label, .pose-chosen .pose-row-label { margin: 0; color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+/* The Rope tab's (and the pencil's) row: Rope's color, thickness and
+   eraser, a divider, then Harnesses (or Done). Every button 40px tall, the
+   labels level along the top. */
+.pose-menus { align-items: flex-start; }
+.pose-rope-menus .pose-menu-buttons { align-items: center; }
+.pose-rope-menus > .pose-menu-group:first-child { flex: none; }
+.pose-rope-menus .swatch-tool, .pose-rope-menus .width-tool, .pose-color-button { width: 40px; height: 40px; }
+.pose-menus[hidden] { display: none; }
+.pose-draw-end .pose-draw-done { height: 40px; min-height: 0; }
+.pose-rope-menus .pose-picker { height: 40px; }
+/* The color's and thickness's popovers: one row over the foot of the
+   view, just above the buttons that open them. */
+.pose-pop {
+  position: absolute; left: 8px; bottom: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 16px);
+  box-sizing: border-box; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.pose-pop[hidden] { display: none; }
+.pose-color-button { display: grid; place-items: center; padding: 0; }
+.pose-color-button .swatch-dot { width: 24px; height: 24px; }
+/* The hint, with Dangle and the hardpoint's chip at its right end. */
+.pose-hint-row { display: flex; align-items: flex-start; gap: 6px; min-height: 40px; }
+.pose-hint-row > .hint { flex: 1; margin: 0; }
+.pose-hint-row > button { flex: none; }
+/* The rope chosen's Move the body or Runs free: the view's bottom right. */
+.pose-rope-checks { display: contents; }
+.pose-rope-checks[hidden] { display: none; }
 /* The poser's pickers (preset-picker.js): Body, Arms and Turn body. The
    searchable ones keep to the top of the screen at one height, only their
    list scrolling, so they don't jump as a search shortens the list, and
@@ -398,14 +428,23 @@ dialog.preset-picker.searchable[open] {
 }
 .preset-picker.searchable .preset-list { flex: 1; min-height: 0; overflow-y: auto; }
 .preset-also { margin-top: 10px; }
-.preset-save { flex: none; margin-right: 4px; padding: 4px 10px; font-size: 0.85rem; }
+/* Under the search box: My positions (or My harnesses) left, Save new preset right. */
+.preset-chips { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.chip-tool { padding: 4px 12px; border-radius: 99px; font-size: 0.85rem; }
+.preset-save { flex: none; }
+/* Each row's picture of the figure in it. */
+.preset-thumb-box { flex: none; width: 45px; height: 60px; overflow: hidden; border-radius: 6px; background: var(--bg); }
+.preset-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+.preset-thumb:not([src]) { visibility: hidden; }
+.preset-name-text { display: block; }
+.preset-sub { display: block; color: var(--muted); font-size: 0.8rem; }
 .preset-picker input[type="search"] { width: 100%; margin-bottom: 8px; }
 .preset-list { display: flex; flex-direction: column; }
-.preset-row { display: flex; align-items: center; gap: 4px; min-height: 44px; border-bottom: 1px solid var(--line); border-radius: 6px; }
+.preset-row { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 2px 0 2px 4px; border-bottom: 1px solid var(--line); border-radius: 6px; }
 /* The one the figure's in already: a faint tint of the accent. */
 .preset-row.current { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .preset-name {
-  flex: 1; min-width: 0; padding: 10px 8px; border: none; background: none; color: var(--text);
+  flex: 1; min-width: 0; padding: 8px; border: none; background: none; color: var(--text);
   text-align: left; overflow-wrap: anywhere;
 }
 .preset-icons { display: flex; flex: none; gap: 2px; }
@@ -438,19 +477,15 @@ dialog.preset-picker.searchable[open] {
 /* The chosen rope's heading: its color, its checkboxes (Move the body on a
    cinch, Runs free on a see-saw), the lock, the eye, Delete and ✕. Narrow,
    the checkboxes take a line of their own under the rest. */
-.pose-chosen-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; align-self: stretch; container-type: inline-size; }
-.pose-chosen-head .pose-chosen-dot { margin-right: auto; }
-.pose-chosen-checks { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
-.pose-chosen-checks:empty { display: none; }
-/* Each wraps only where it won't fit beside the buttons: Runs free is short, Move the body longer. */
-@container (max-width: 340px) {
-  .pose-chosen-checks { order: 1; flex-basis: 100%; }
+.pose-chosen { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.pose-chosen-head { display: flex; align-items: center; gap: 6px; }
+.pose-chosen-name {
+  flex: 1; min-width: 0; margin: 0 0 0 2px; font-size: 13px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-@container (max-width: 400px) {
-  .pose-chosen-checks.long { order: 1; flex-basis: 100%; }
-}
+.pose-chosen-head > .tool { flex: none; min-height: 40px; }
 .pose-chosen-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
-.pose-chosen-check { font-weight: 600; min-height: 40px; }
+.pose-chosen-check { font-weight: 600; }
 /* Hardpoint: which, and Change in Scene. */
 .pose-rope-tools-rows[hidden] { display: none; }
 .pose-rope-tools-rows { display: flex; flex-direction: column; gap: 8px; }
@@ -511,7 +546,7 @@ dialog.preset-picker.searchable[open] {
 /* Add cinch left, Move on bamboo in the middle (when there is one), Add rope right: they don't move. */
 /* Cinch, Slide and Add rope: as wide as each other, an icon over a name. */
 .pose-rope-actions { align-self: stretch; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
-.pose-action { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px; padding: 6px 4px; }
+.pose-action { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 4px; }
 .pose-rope-options .pose-setting-box { align-self: stretch; }
 /* The point row (pose-rope-panel.js), whenever a rope is chosen: its
    layer, ‹ Add point ›, Remove point. Narrower, its gaps close up first,
@@ -1601,3 +1636,17 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
 .map-workshop:focus-visible .map-workshop-mark { stroke: var(--text); stroke-width: 2.5; }
 .workshop-list-dialog .linked-row { border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; flex-wrap: wrap; }
 .workshop-list-dialog .linked-row .item-meta { margin-left: auto; }
+
+/* Save ropes as a harness (harness-save-dialog.js): the ropes to tick, a
+   picture of the figure with only those beside them. */
+.pose-harness-groups { display: flex; gap: 16px; margin: 10px 0; padding: 0; border: 0; }
+.pose-harness-groups legend { margin-bottom: 4px; font-size: 0.9rem; }
+.pose-harness-pick { display: flex; gap: 10px; align-items: flex-start; }
+.pose-harness-ropes { flex: 1; min-width: 0; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.pose-harness-rope { display: flex; align-items: center; gap: 6px; min-height: 36px; font-weight: normal; }
+.pose-harness-rope input { width: auto; margin: 0; }
+.pose-harness-rope.tied { color: var(--muted); }
+.pose-harness-rope .hint { margin: 0 0 0 auto; font-size: 0.75rem; }
+.pose-harness-rope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-harness-preview { flex: none; width: 90px; height: 120px; object-fit: cover; border-radius: 8px; background: var(--bg); }
+.pose-harness-preview:not([src]) { visibility: hidden; }

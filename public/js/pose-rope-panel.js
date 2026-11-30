@@ -1,18 +1,18 @@
 // The Rope tab's panel for the rope chosen (pose-editor.js), in place of
-// the thickness and color tools while one is: a heading (its color, then
-// Move the body for a cinch or Runs free for a rope over the ring or
-// bamboo and back (a see-saw), the lock (shut and yellow while its lengths
+// the rope tools while one is: "Selected rope" over its color (a button
+// opening the colors) and its name, then the lock (shut and yellow while its lengths
 // are locked, so moving the body keeps what it ties together; open while
 // they're free), the eye (solid or see-through),
 // Delete rope and ✕ to let it go), then Cinch, Slide and Add rope side by
-// side, each an icon over its name, a row for the point chosen (Send
+// side, each an icon beside its name, a row for the point chosen (Send
 // backward, its layer, Bring forward, ‹ Add point › before or after it, and
 // Remove point), and one box under them for the one setting in play (its
 // length, its position along the bamboo while sliding, or a cinch's
 // length). The one in use is pressed; tapping it again ends it. The point
 // row is there whenever a rope is chosen, so it's clear it exists: with no
 // point chosen (no dot tapped) its buttons are greyed out, and a tap on one
-// says to select a point first.
+// says to select a point first. A cinch's Move the body and a see-saw's
+// Runs free sit at the view's bottom right instead (chosenRopeChecks).
 //
 // The settings' sliders are the poser's, so it hands them in.
 
@@ -115,11 +115,34 @@ function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove }) {
 }
 
 /**
- * The chosen rope's panel, as its children.
+ * The chosen rope's checkboxes, which sit at the view's bottom right (where
+ * Pose's "Allow collisions" is): a cinch on uplines' "Move the body", or a
+ * see-saw's "Runs free". Null when it has neither.
+ * @param {{ cinch: { still: boolean, onStill: ((still: boolean) => void) | null } | null,
+ *   seesaw: { over: string, on: boolean, onChange: (on: boolean) => void } | null }} rope
+ * @returns {HTMLElement | null}
+ */
+export function chosenRopeChecks({ cinch, seesaw }) {
+  if (cinch?.onStill) return checkbox("pose-cinch-body", "Move the body", !cinch.still, (on) => cinch.onStill?.(!on), "pose-allow pose-chosen-check");
+  if (seesaw) {
+    const label = runsFree(seesaw);
+    label.className = "pose-allow pose-chosen-check";
+    return label;
+  }
+  return null;
+}
+
+/**
+ * The chosen rope's panel, as its children: "Selected rope" over a row of
+ * its color (a button, in the place the Rope tab's color is, so it doesn't
+ * move), its name ("Boxtie · rope 2", "Rope 3 – Chest"), then the lock, the
+ * eye, Delete rope and ✕; then Cinch, Slide and Add rope; the point row; the
+ * setting's box. Its checkboxes are chosenRopeChecks's.
  * @param {{
  *   color: Color,
+ *   name: string,
+ *   onColor: (button: HTMLButtonElement) => void,
  *   cinch: { still: boolean, onStill: ((still: boolean) => void) | null } | null,
- *   seesaw: { over: string, on: boolean, onChange: (on: boolean) => void } | null,
  *   slide: "none" | "off" | "on",
  *   settings: HTMLElement | null,
  *   onLetGo: () => void,
@@ -130,38 +153,38 @@ function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove }) {
  *   onDelete?: () => void,
  *   lock?: { on: boolean, onChange: (on: boolean) => void },
  *   point?: PointChoice | null,
- * }} rope cinch: given when the rope is one (its "Move the body", shown when onStill
- *   is given: a cinch on uplines, not one only round the body); seesaw: given when it can
- *   run free over the ring or bamboo (over: which), pulling one end moving the other;
- *   slide: "none" when it isn't tied to the bamboo; settings: the box's slider
+ * }} rope cinch: given when the rope is one; slide: "none" when it isn't tied to the
+ *   bamboo; settings: the box's slider; onColor: its color tapped (the poser opens its colors)
  * @returns {HTMLElement[]}
  */
-export function chosenRopeView({ color, cinch, seesaw, slide, settings, onLetGo, onCinch, onSlide, onAddRope, seeThrough, onDelete, lock, point = null }) {
-  const heading = h("div", { className: "pose-chosen-head" },
-    h("span", { className: `pose-chosen-dot ink-${color}`, "aria-hidden": "true" }),
-    // Named for screen readers only: the dot shows which rope it is.
-    h("h3", { className: "pose-part visually-hidden", id: "pose-chosen-title" }, "Rope selected"),
-    // Its checkboxes: on a narrow screen, a line of their own under the buttons (app.css).
-    h("div", { className: `pose-chosen-checks${cinch?.onStill ? " long" : ""}` },
-      cinch?.onStill ? checkbox("pose-cinch-body", "Move the body", !cinch.still, (on) => cinch.onStill?.(!on), "pose-check pose-chosen-check") : null,
-      seesaw ? runsFree(seesaw) : null),
-    lock ? h("button", {
-      type: "button", className: "tool icon-tool", id: "pose-rope-lock", "aria-pressed": String(lock.on),
-      "aria-label": lock.on ? "Lengths locked: unlock" : "Lock its lengths",
-      title: lock.on ? "Lengths locked, so what it ties stays together: tap to let them change" : "Lock its lengths, so what it ties stays together as the body moves",
-      onclick: () => lock.onChange(!lock.on),
-    }, TOOL_ICONS[lock.on ? "locked" : "unlocked"]()) : null,
-    seeThrough ? h("button", {
-      type: "button", className: "tool icon-tool", id: "pose-rope-see-through", "aria-pressed": String(seeThrough.on),
-      "aria-label": seeThrough.on ? "See-through: make it solid" : "Make it see-through",
-      title: seeThrough.on ? "See-through: tap to make it solid" : "Make it see-through, to see the ropes under it",
-      onclick: () => seeThrough.onChange(!seeThrough.on),
-    }, TOOL_ICONS[seeThrough.on ? "seeThrough" : "seen"]()) : null,
-    onDelete ? iconButton("pose-rope-delete", "trash", "Delete this rope", { onclick: onDelete, className: "danger-tool" }) : null,
-    h("button", {
-      type: "button", className: "tool icon-tool", id: "pose-rope-letgo", "aria-label": "Let go of this rope", title: "Let go of this rope",
-      onclick: onLetGo,
-    }, TOOL_ICONS.close()));
+export function chosenRopeView({ color, name, onColor, cinch, slide, settings, onLetGo, onCinch, onSlide, onAddRope, seeThrough, onDelete, lock, point = null }) {
+  const colorButton = /** @type {HTMLButtonElement} */ (h("button", {
+    type: "button", className: `tool pose-color-button ink-${color}`, id: "pose-rope-color", "aria-haspopup": "true", "aria-expanded": "false",
+    "aria-label": `Color: ${color}. Change this rope's color`, title: "Change this rope's color",
+    onclick: () => onColor(colorButton),
+  }, h("span", { className: "swatch-dot", "aria-hidden": "true" })));
+  const heading = h("div", { className: "pose-chosen" },
+    h("span", { className: "pose-row-label", id: "pose-chosen-label" }, "Selected rope"),
+    h("div", { className: "pose-chosen-head" },
+      colorButton,
+      h("h3", { className: "pose-chosen-name", id: "pose-chosen-title", title: name }, name),
+      lock ? h("button", {
+        type: "button", className: "tool icon-tool", id: "pose-rope-lock", "aria-pressed": String(lock.on),
+        "aria-label": lock.on ? "Lengths locked: unlock" : "Lock its lengths",
+        title: lock.on ? "Lengths locked, so what it ties stays together: tap to let them change" : "Lock its lengths, so what it ties stays together as the body moves",
+        onclick: () => lock.onChange(!lock.on),
+      }, TOOL_ICONS[lock.on ? "locked" : "unlocked"]()) : null,
+      seeThrough ? h("button", {
+        type: "button", className: "tool icon-tool", id: "pose-rope-see-through", "aria-pressed": String(seeThrough.on),
+        "aria-label": seeThrough.on ? "See-through: make it solid" : "Make it see-through",
+        title: seeThrough.on ? "See-through: tap to make it solid" : "Make it see-through, to see the ropes under it",
+        onclick: () => seeThrough.onChange(!seeThrough.on),
+      }, TOOL_ICONS[seeThrough.on ? "seeThrough" : "seen"]()) : null,
+      onDelete ? iconButton("pose-rope-delete", "trash", "Delete this rope", { onclick: onDelete, className: "danger-tool" }) : null,
+      h("button", {
+        type: "button", className: "tool icon-tool", id: "pose-rope-letgo", "aria-label": "Let go of this rope", title: "Let go of this rope",
+        onclick: onLetGo,
+      }, TOOL_ICONS.close())));
   const actions = h("div", { className: "pose-rope-actions", role: "group", "aria-label": "Rope actions" },
     actionButton("pose-cinch-start", "cinch", "Cinch",
       cinch ? "Done with the cinch" : "Tie a cinch from the dot, through uplines, ropes or the body",

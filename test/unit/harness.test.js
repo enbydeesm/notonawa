@@ -1,0 +1,142 @@
+// Harnesses (public/js/harness.js): the built-in ones as poses keep ropes,
+// putting one on a pose, naming its ropes, and one saved from a pose's.
+import { describe, it, expect } from "vitest";
+import * as harness from "../../public/js/harness.js";
+import * as page from "../../public/js/pose-format.js";
+import * as server from "../../src/poses/parse.js";
+import { ARMS_PRESETS } from "../../public/js/figure-rig.js";
+import { DEFAULT_SHAPE } from "../../public/js/figure-body.js";
+
+/** @typedef {import("../../public/js/pose-format.js").Rope} Rope */
+/** @typedef {import("../../public/js/pose-format.js").RopePoint} RopePoint */
+
+/** @param {RopePoint[]} p @param {Partial<Rope>} [more] @returns {Rope} */
+const rope = (p, more = {}) => ({ c: "jute", w: 2, p, ...more });
+const BOXTIE = /** @type {import("../../public/js/harness.js").Harness} */ (harness.BUILT_IN.find((h) => h.key === "boxtie"));
+
+describe("the built-in harnesses", () => {
+  it("are the Boxtie, Tam's Tengu, Tifereth's Tenshi and the Butterfly, upper body ones", () => {
+    expect(harness.BUILT_IN.map((h) => [h.key, h.name, h.group])).toEqual([
+      ["boxtie", "Boxtie", "upper"], ["tengu", "Tam's Tengu", "upper"], ["tenshi", "Tifereth's Tenshi", "upper"], ["butterfly", "Butterfly", "upper"],
+    ]);
+    expect(harness.builtInFor("lower")).toEqual([]);
+  });
+
+  it("each go on a new pose as one the server takes, every rope locked and marked", () => {
+    for (const h of harness.BUILT_IN) {
+      const pose = harness.applyHarness(page.newPose(), h, /** @type {string} */ (h.key));
+      expect(() => server.parsePose(pose)).not.toThrow();
+      expect(pose.ropes.every((r) => r.f === true && r.g === `${h.key}.1`)).toBe(true);
+      expect(() => harness.checkHarness(h)).not.toThrow();
+    }
+  });
+
+  it("set the arms they're tied in: the Boxtie's are the Boxtie arms preset's, the Butterfly leaves them", () => {
+    const boxtie = harness.applyHarness(page.newPose(), BOXTIE, "boxtie");
+    const arms = /** @type {any} */ (ARMS_PRESETS.find((p) => p.name === "Boxtie"));
+    expect(boxtie.joints.l_elbow[0]).toBe(arms.joints.l_elbow[0]);
+    const butterfly = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "butterfly"));
+    expect(harness.positionLine(butterfly)).toBe("Arms free");
+    expect(harness.positionLine(BOXTIE)).toBe("Arms: Boxtie");
+  });
+});
+
+describe("applyHarness", () => {
+  const two = { name: "Two", group: /** @type {const} */ ("upper"), shape: /** @type {import("../../public/js/figure-body.js").Shape} */ ([...DEFAULT_SHAPE]), joints: {},
+    ropes: [rope([["chest", 0, 0, 100], ["chest", 100, 0, 0]]), rope([["rope", 0, 0, 500], ["chest", 0, 50, 100]])] };
+
+  it("adds its ropes after the pose's, spots on its own ropes counted from where they now are", () => {
+    const start = { ...page.newPose(), ropes: [rope([["spine", 0, 0, 90], ["spine", 90, 0, 0]])] };
+    const after = harness.applyHarness(start, /** @type {any} */ (two), "abc");
+    expect(after.ropes).toHaveLength(3);
+    expect(after.ropes[2].p[0]).toEqual(["rope", 1, 0, 500]);
+    expect(after.ropes.slice(1).every((r) => r.g === "abc.1")).toBe(true);
+    // The same again is the second time.
+    expect(harness.applyHarness(after, /** @type {any} */ (two), "abc").ropes.at(-1)?.g).toBe("abc.2");
+    expect(start.ropes).toHaveLength(1);
+  });
+
+  it("moves a harness tied on another body onto this one: out from the bone as the part is bigger", () => {
+    const heavy = /** @type {import("../../public/js/figure-body.js").Shape} */ ([50, 50, 90, 184]);
+    const fitted = harness.fitToShape(two.ropes, two.shape, heavy);
+    expect(Math.abs(fitted[0].p[0][3])).toBeGreaterThan(100);
+    expect(fitted[0].p[0][2]).toBe(0);
+    expect(fitted[1].p[0]).toEqual(["rope", 0, 0, 500]);
+    expect(harness.fitToShape(two.ropes, two.shape, two.shape)).toBe(two.ropes);
+  });
+});
+
+describe("ropeLabel", () => {
+  const name = (/** @type {string} */ source) => (source === "boxtie" ? "Boxtie" : "Mine");
+
+  it("names a harness's ropes by the harness, counted within it, its cinches apart", () => {
+    const pose = { ...page.newPose(), ropes: [
+      rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]]),
+      rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]], { g: "boxtie.1" }),
+      rope([["chest", 0, 0, 0], ["l_shoulder", 1, 0, 0]], { g: "boxtie.1" }),
+      rope([["rope", 1, 0, 500], ["rope", 2, 0, 500]], { g: "boxtie.1", l: 3 }),
+    ] };
+    expect([1, 2, 3].map((i) => harness.ropeLabel(pose, i, name))).toEqual(["Boxtie · rope 1", "Boxtie · rope 2", "Boxtie · cinch 1"]);
+  });
+
+  it("names a rope I drew by its number and the part with most of its points, the first on a tie", () => {
+    const pose = { ...page.newPose(), ring: [0, 200, 0], ropes: [
+      rope([["chest", 0, 0, 0], ["chest", 1, 0, 0], ["chest", 2, 0, 0], ["chest", 3, 0, 0], ["chest", 4, 0, 0], ["l_shoulder", 0, 0, 0]]),
+      rope([["l_elbow", 0, 0, 0], ["r_elbow", 0, 0, 0]]),
+      rope([["ring", 0, 0, 0], ["rope", 0, 0, 500]]),
+    ] };
+    expect([0, 1, 2].map((i) => harness.ropeLabel(pose, i, name))).toEqual(["Rope 1 – Chest", "Rope 2 – Left forearm", "Rope 3 – Upline"]);
+  });
+});
+
+describe("harnessFrom", () => {
+  const pose = { ...page.newPose(), ring: [0, 200, 0], joints: { ...page.newPose().joints, l_elbow: [90, 0] }, ropes: [
+    rope([["chest", 0, 0, 0], ["l_shoulder", 1, 0, 0]], { g: "boxtie.1" }),
+    rope([["ring", 0, 0, 0], ["chest", 1, 0, 0]]),
+    rope([["chest", 0, 0, 0], ["chest", 9, 0, 0]]),
+    rope([["rope", 0, 0, 500], ["rope", 2, 0, 500]], { l: 3 }),
+    rope([["rope", 1, 0, 500], ["chest", 2, 0, 0]], { l: 2 }),
+  ] };
+
+  it("keeps the ropes chosen but not ones on a hardpoint, and cinches tied only to what's kept", () => {
+    expect(harness.harnessRopes(pose, [0, 1, 2])).toEqual([0, 2, 3]);
+    const made = harness.harnessFrom(pose, [0, 1, 2], { name: "Mine", group: "upper" });
+    expect(made.ropes).toHaveLength(3);
+    expect(made.ropes[2].p).toEqual([["rope", 0, 0, 500], ["rope", 1, 0, 500]]);
+    expect(made.ropes.some((r) => r.g)).toBe(false);
+    // On an arm, so it keeps the arms' position.
+    expect(made.joints.l_elbow).toEqual([90, 0]);
+    expect(Object.keys(made.joints)).not.toContain("l_hip");
+    expect(() => harness.checkHarness(made)).not.toThrow();
+    expect(harness.positionLine(made)).toBe("Arms: as saved");
+  });
+
+  it("is refused in the wrong shape", () => {
+    expect(() => harness.checkHarness({ group: "middle" })).toThrow();
+    expect(() => harness.checkHarness({ ...BOXTIE, ropes: [rope([["ring", 0, 0, 0], ["chest", 0, 0, 0]])] })).toThrow();
+  });
+});
+
+describe("harness-check.js", () => {
+  it("has the format's hardpoints, rope spot and shape length (it doesn't load the body to check them)", async () => {
+    const check = await import("../../public/js/harness-check.js");
+    expect(check.HARDPOINT_NAMES).toEqual([...page.HARDPOINTS]);
+    expect(check.ROPE_SPOT).toBe(page.ROPE);
+    expect(check.SHAPE_LENGTH).toBe(DEFAULT_SHAPE.length);
+  });
+});
+
+describe("a rope's harness", () => {
+  it("is checked the same on the page and the server", () => {
+    expect(String(page.HARNESS_GROUP)).toBe(String(server.HARNESS_GROUP));
+    const pose = { ...page.newPose(), ropes: [rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]], { g: "boxtie.1" })] };
+    expect(server.parsePose(pose).ropes[0].g).toBe("boxtie.1");
+    expect(() => server.parsePose({ ...pose, ropes: [{ ...pose.ropes[0], g: "Boxtie name" }] })).toThrow();
+  });
+
+  it("colors a whole harness, or one rope", () => {
+    const pose = { ...page.newPose(), ropes: [rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]], { g: "a.1" }), rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]], { g: "a.1" }), rope([["chest", 0, 0, 0], ["chest", 1, 0, 0]])] };
+    expect(page.setGroupColor(pose, "a.1", "red").ropes.map((r) => r.c)).toEqual(["red", "red", "jute"]);
+    expect(page.setRopeColor(pose, 2, "blue").ropes.map((r) => r.c)).toEqual(["jute", "jute", "blue"]);
+  });
+});

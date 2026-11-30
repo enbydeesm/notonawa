@@ -35,7 +35,9 @@
 // rope added to another), with no other spot. `k` (cm) is a rope's slack.
 // `s` marks a see-saw: a rope over the ring or bamboo once, from the body
 // and back to it (public/js/pose-format.js says more). `t` (true) draws a
-// rope see-through; `f` (true) locks its lengths. A point on the body can have a fifth number, its
+// rope see-through; `f` (true) locks its lengths; `g` names the harness it
+// came from and which time it was put on, as "boxtie.1" (a built-in's key,
+// or a saved one's id: no names, which are sealed). A point on the body can have a fifth number, its
 // layer, 1 to 4 (LAYERS): that many ropes' thickness out from the skin, so
 // it lies over ropes beneath it; without one it's on the skin.
 // Angles are whole degrees within each joint's limits (JOINTS; the page's
@@ -60,6 +62,8 @@ export { parseCaption, COLORS, WIDTHS };
 // poses are still taken (a page from before, and copies of older poses)
 // and kept as they were: the page turns their hips when it opens them.
 export const FORMAT_VERSION = 2;
+/** A rope's harness (`g`), the same as public/js/pose-format.js's. */
+export const HARNESS_GROUP = /^[a-z0-9-]{1,40}\.[1-9][0-9]{0,2}$/;
 /** The formats a pose can be in. */
 export const FORMAT_VERSIONS = Object.freeze([1, 2]);
 
@@ -153,7 +157,7 @@ export const MAX_BODY_BYTES = 256 * 1024;
 
 /**
  * @typedef {[string, number, number, number] | [string, number, number, number, number]} RopePoint
- * @typedef {{ c: typeof COLORS[number], w: typeof WIDTHS[number], p: RopePoint[], l?: number, s?: true, k?: number, t?: true, f?: true }} Rope
+ * @typedef {{ c: typeof COLORS[number], w: typeof WIDTHS[number], p: RopePoint[], l?: number, s?: true, k?: number, t?: true, f?: true, g?: string }} Rope
  * @typedef {{
  *   v: 1 | 2, joints: Record<string, number[]>, body: [number, number, number], lift: number, shift: [number, number], shape?: number[],
  *   camera: number[], ring: number[] | null, bamboo: number[] | null, hashira: number[] | null,
@@ -294,6 +298,11 @@ export function parsePose(value) {
     if (r.f !== undefined) {
       if (r.f !== true) throw bad("a rope isn't in the right format.");
       rope.f = true;
+    }
+    // `g`: the harness it came from, and which time it was put on ("boxtie.1").
+    if (r.g !== undefined) {
+      if (typeof r.g !== "string" || !HARNESS_GROUP.test(r.g)) throw bad("a rope isn't in the right format.");
+      rope.g = r.g;
     }
     return rope;
   });

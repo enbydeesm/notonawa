@@ -189,7 +189,11 @@ describe("the v2 presets store", () => {
     expect(journal.get(b).body.data).toEqual({ joints: { l_knee: [90] } });
     await presets.deletePosePreset(a);
     await expect(presets.renamePosePreset(a, "x")).rejects.toThrow(/Not found/);
-    await expect(presets.addPosePresets([{ kind: "legs", name: "x", data: {} }])).rejects.toThrow(/body or the arms/);
+    await expect(presets.addPosePresets([{ kind: "legs", name: "x", data: {} }])).rejects.toThrow(/body, the arms or a harness/);
+    await expect(presets.addPosePresets([{ kind: "harness", name: "x", data: { group: "middle" } }])).rejects.toThrow(/right format/);
+    const [boxtie] = await presets.addPosePresets([{ kind: "harness", name: "My boxtie", data: { group: "upper", shape: [50, 50, 25, 184], joints: {}, ropes: [{ c: "jute", w: 2, p: [["chest", 0, 0, 90], ["chest", 90, 0, 0]] }] } }]);
+    expect(journal.get(boxtie).body.kind).toBe("harness");
+    await presets.deletePosePreset(boxtie);
     await expect(presets.addPosePresets(Array.from({ length: 50 }, () => ({ kind: "body", name: "x", data: {} })))).rejects.toThrow(/up to 50/);
   });
 });

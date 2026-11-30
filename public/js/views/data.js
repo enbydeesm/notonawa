@@ -41,7 +41,7 @@ import { drawingColors } from "../drawing-svg.js";
 import { makeZip, readZip, looksLikeZip } from "../zip.js";
 import { preparePhoto } from "../photo-prep.js";
 import {
-  uploadPhoto, listMedia, setVisualOrder, listPosePresets, addPosePresets, listDrawings, listPoses,
+  uploadPhoto, listMedia, setVisualOrder, listPosePresets, addPosePresets, canSaveHarnesses, listDrawings, listPoses,
   exportJournal, openMediaPart, sealImport, importItems, importTies, importWorkshops,
 } from "../store/index.js";
 import { mergeVisuals, orderBody } from "../visual-order.js";
@@ -537,7 +537,7 @@ export function mount(_root, { signal }) {
       for (const tag of found.newTags) newTags.add(tag);
     }
     const toAdd = plain.ties.length - duplicates;
-    const presets = filePresets.length ? presetsToAdd(filePresets, ...(await myPresets())) : null;
+    const presets = filePresets.length ? presetsToAdd(filePresets, ...(await myPresets()), { harnesses: canSaveHarnesses() }) : null;
     let workshopDuplicates = 0;
     const plainWorkshops = batches(plain.workshops);
     for (const [n, batch] of batches(sealed.workshops).entries()) {
@@ -623,7 +623,7 @@ export function mount(_root, { signal }) {
    */
   async function importPresets(list) {
     try {
-      const { add, full } = presetsToAdd(list, ...(await myPresets()));
+      const { add, full } = presetsToAdd(list, ...(await myPresets()), { harnesses: canSaveHarnesses() });
       if (!add.length && !full) return null;
       await addPosePresets(add);
       return `Added ${add.length.toLocaleString()} poser ${add.length === 1 ? "preset" : "presets"}.` +

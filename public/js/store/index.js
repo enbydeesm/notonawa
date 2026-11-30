@@ -127,6 +127,11 @@ export const receivedShareDone = byFormat(v1Connections.receivedShareDone, v2Con
  * Whether connected accounts can share profiles through their connection
  * (format 2's carry sealed messages; format 1's share them by link only).
  */
+/** Whether harnesses can be saved (format 2's records only: harness.js). */
+export function canSaveHarnesses() {
+  return accountFormat() === 2;
+}
+
 export function canShareBack() {
   return accountFormat() === 2;
 }

@@ -10,6 +10,15 @@ before its first bullet are an intro (a blank line between paragraphs), and
 a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
+## Next
+Harnesses in the poser
+- The Rope tab has harnesses: tap Upper to put a Boxtie, Tam's Tengu, Tifereth's Tenshi or a Butterfly on the figure in one go. Its arms are set to the position the harness is tied in, and Undo takes it all off. Lower body harnesses are on the way.
+- Save ropes you've laid as your own harness from the same picker (Save new preset), to put on any pose later.
+- Tap a harness's rope and change its color: it asks whether to color the whole harness or just that rope. Ropes are named now, like "Boxtie · rope 2" or "Rope 3 – Chest".
+- The rope's color and thickness are one button each, opening the choices. + Hardpoint is at the end of the hint.
+- Every position and harness picker shows a picture of each one, and has My positions (or My harnesses) to show only yours. Save as preset is now Save new preset.
+- On the Pose tab, Facing comes first, then Arms and Body.
+
 ## 2026.11.29.0908
 People, Location, and icon updates
 - The navigation bar has all new hand-drawn icons. Also the [+] button in the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord. Also an updated logo on Sign in, Unlock, the menu and the welcome tour.

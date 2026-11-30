@@ -4417,3 +4417,65 @@ locked; ropes saved before it keep what they had (unlocked). As built
   for screen readers only), then Move the body or Runs free where the rope
   has one, then the lock, the eye, Delete and ✕. The checkbox takes a line
   of its own under the buttons only where it won't fit beside them.
+
+## Poser: harnesses (November 2026)
+
+Harnesses are rope presets: ropes tied as one, put on the figure from the
+Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
+
+- **Built in**: the Boxtie (from a tutorial video), Tam's Tengu and
+  Tifereth's Tenshi (from step by step pictures) and the Butterfly, all
+  upper body ones. They're ropes as a pose keeps them, made by
+  `scripts/harness/build.mjs` on the default body (loops cut round the
+  skin, lines laid along it) into `public/js/harness-data.js`. A harness
+  is drawn on the body as it was tied, so it carries the angles of the
+  parts its ropes are on: putting one on always sets those (the Boxtie's
+  arms are the Boxtie arms preset's), then adds its ropes, as one change.
+  We weighed asking first, or leaving the arms as they were; neither
+  works, since a rope point is a place on a bone, and with the arms
+  elsewhere the ropes would be in the wrong places. The note says what was
+  set ("Boxtie added. Arms set to Boxtie.") with Undo.
+- **Another body**: its points move out from their bones as that part of
+  the body is bigger or smaller (the segments' radii), along them as they
+  were; then the body's lowest point is kept, as a body preset keeps it.
+  Good enough for the sliders' range; a harness on a very different body
+  can sit a little off the skin, and its ropes can be moved.
+- **Marked**: each of its ropes has `g`, which harness and which time
+  ("boxtie.1", or a saved one's id), never its name (a pose's JSON is
+  plain). It names the ropes ("Boxtie · rope 2", cinches counted apart)
+  and lets a new color go on the whole harness (asked: Whole harness or
+  Just this rope). A rope I drew is named by its number and the part with
+  most of its points ("Rope 3 – Chest"), a tie's the part it starts on, or
+  "Upline".
+- **My own**: Save new preset in the picker asks which of the pose's ropes
+  to keep (ropes tied to a hardpoint can't be: a harness goes on the body
+  wherever it is; cinches and added ropes come with what they're tied
+  to), with a picture of only those, and whether it's Upper or Lower. It's
+  saved with the angles of the parts its ropes are on, and says which
+  position that is when it's a preset (`inPreset`). No tickbox to leave
+  them out, for the reason above. Format 2 only: a pose preset of kind
+  `harness`, a record like any other (sealed, exported and imported). Format
+  1's server keeps body and arms presets only, and with every account
+  converting on unlock there was no reason for a migration; a format 1
+  journal is told to reload to update.
+- **The Rope tab** became one row, as the Pose tab's: "Rope" over the
+  color (a circle opening the eight), the thickness (one button opening
+  the three) and the eraser, a divider, then "Harnesses" over Upper and
+  Lower. + Hardpoint (and Dangle) moved to the end of the hint. The
+  pencil has the same row with Done in place of the harnesses. The
+  popovers open over the foot of the view, just above the buttons, as the
+  panels scroll and would cut them off. The Pose tab swapped to Facing,
+  then Positions as Arms then Body, so both tabs read the same way; every
+  picker is 112px, narrowing together on a narrow phone.
+- **The rope chosen**: "Selected rope" over its color (in the place the
+  Rope tab's color is, opening the colors for that rope), its name, then
+  the lock, the eye, Delete and ✕. Cinch, Slide and Add rope are shorter,
+  the icon beside the word. Move the body and Runs free moved to the
+  view's bottom right, where Pose has Allow collisions. No thickness for a
+  chosen rope, for now.
+- **Pickers**: every picker (Body, Arms, Upper, Lower) has a picture of
+  the figure in each, drawn by the poser's own picture view, one at a
+  time; under the search box, "My positions" (or "My harnesses") shows
+  only mine, and Save new preset (it was Save as preset, by the heading)
+  is at the row's right. Mine follow a divider of the same words.
+

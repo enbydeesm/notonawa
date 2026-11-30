@@ -51,6 +51,9 @@
 //            `s` (true) marks a rope running over the ring or bamboo, from
 //            the body and back to it: a see-saw, keeping its length as one
 //            end moves (pose-constraints.js).
+//            `g` names the harness a rope came from (harness.js): which one
+//            (a built-in's key, or a saved one's id) and which time it was
+//            put on, as "boxtie.1", so its ropes can be colored together.
 //
 // Only one hardpoint (ring, bamboo or hashira) is there at a time.
 //
@@ -72,7 +75,8 @@ import { FORWARD_FIRST, withNewerHips } from "./hip-order.js";
 /**
  * A rope; `t` draws it see-through; `f` locks its lengths; `still` (a cinch's "Move the body"
  * unticked) is the poser's own, never saved (forSaving).
- * @typedef {{ c: Color, w: Width, p: RopePoint[], l?: number, s?: true, k?: number, t?: true, f?: true, still?: true }} Rope
+ * `g`: the harness it came from (harness.js), e.g. "boxtie.1".
+ * @typedef {{ c: Color, w: Width, p: RopePoint[], l?: number, s?: true, k?: number, t?: true, f?: true, still?: true, g?: string }} Rope
  */
 /** @typedef {[number, number, number, number, number, number]} Camera */
 /** @typedef {"ring" | "bamboo" | "hashira"} Hardpoint */
@@ -705,6 +709,23 @@ export function setSeeThrough(pose, index, on) {
     }),
   };
 }
+
+/** A rope's harness: what it came from (a built-in's key or a saved one's id) and which time, "boxtie.1". */
+export const HARNESS_GROUP = /^[a-z0-9-]{1,40}\.[1-9][0-9]{0,2}$/;
+
+/**
+ * A rope's color changed.
+ * @param {Pose} pose @param {number} index @param {Color} c
+ * @returns {Pose}
+ */
+export const setRopeColor = (pose, index, c) => ({ ...pose, ropes: pose.ropes.map((r, i) => (i === index ? { ...r, c } : r)) });
+
+/**
+ * Every rope of a harness put on (its `g`) in one color.
+ * @param {Pose} pose @param {string} group @param {Color} c
+ * @returns {Pose}
+ */
+export const setGroupColor = (pose, group, c) => ({ ...pose, ropes: pose.ropes.map((r) => (r.g === group ? { ...r, c } : r)) });
 
 /**
  * A rope's lengths locked (moving the body keeps them, keepLocked), or free again.

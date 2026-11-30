@@ -7,7 +7,8 @@ import { open, seal, sealOne } from "../../vault.js";
 
 /**
  * A saved preset, its name opened (null if it couldn't be).
- * @typedef {{ id: string, kind: "body" | "arms", name: string | null, data: Record<string, any> }} SavedPreset
+ * A harness (kind "harness") is format 2's only: today's API keeps body and arms ones.
+ * @typedef {{ id: string, kind: "body" | "arms" | "harness", name: string | null, data: Record<string, any> }} SavedPreset
  */
 
 /**
@@ -21,11 +22,12 @@ export async function listPosePresets() {
 }
 
 /**
- * Adds presets, in order (import adds several).
- * @param {{ kind: "body" | "arms", name: string, data: Record<string, any> }[]} presets
+ * Adds presets, in order (import adds several). A harness is refused (format 2's only).
+ * @param {{ kind: "body" | "arms" | "harness", name: string, data: Record<string, any> }[]} presets
  * @returns {Promise<string[]>} their ids
  */
 export async function addPosePresets(presets) {
+  if (presets.some((p) => p.kind === "harness")) throw new Error("saving harnesses needs your journal on the newer format. Reload the page to update it.");
   const names = await seal("posePreset", presets.map((p) => ({ name: p.name })));
   /** @type {string[]} */
   const ids = [];

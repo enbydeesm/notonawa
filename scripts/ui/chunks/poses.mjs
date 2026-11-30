@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readZip } from "../../../public/js/zip.js";
-import { check, freshAccount, go, run, send, sleep, workDir } from "../harness.mjs";
+import { check, freshAccount, go, run, send, sleep, workDir, FORMAT } from "../harness.mjs";
 import { readPose, setHardpoint } from "../../../public/js/pose-format.js";
 import { BODY_PRESETS, ARMS_PRESETS } from "../../../public/js/figure-rig.js";
 
@@ -102,9 +102,11 @@ export default async function () {
       Math.round(frame.right - views.right) < 12 && Math.round(views.top - frame.top) < 12,
       $("#pose-view-choice").getAttribute("aria-label"), !!$("#pose-view-choice svg"), closed, listed, $("#pose-view-list").hidden,
       ["#pose-body-preset", "#pose-arms-preset", "#pose-orientation"].map((id) => [$(id).tagName, $(id).textContent, !!$(id + " svg")]),
-      [...document.querySelectorAll(".pose-menus .pose-row-label")].map((l) => l.textContent), $("#pose-orientation").getAttribute("aria-label")];`),
+      [...document.querySelectorAll("#pose-panel-pose .pose-menus .pose-row-label")].map((l) => l.textContent), $("#pose-orientation").getAttribute("aria-label"),
+      [...$("#pose-panel-pose .pose-menus").querySelectorAll("button")].map((b) => [b.id, Math.round(b.getBoundingClientRect().width)])];`),
   ["Drag head for height · tap for whole body", true, true, "View from", true, true, ["Front", "Left side", "Back", "Right side", "Above"], true,
-    [["BUTTON", "Body▾", true], ["BUTTON", "Arms▾", true], ["BUTTON", "Turn▾", true]], ["Positions", "Facing"], "Turn body"]);
+    [["BUTTON", "Body▾", true], ["BUTTON", "Arms▾", true], ["BUTTON", "Turn▾", true]], ["Facing", "Positions"], "Turn body",
+    [["pose-orientation", 112], ["pose-arms-preset", 112], ["pose-body-preset", 112]]]);
   check("Pose, Rope and Scene are the tabs; undo, redo and the pencil are icons on the view; Download and Add to visuals icons at the foot", await run(`
     return [[...$("#pose-mode-pose").parentElement.children].map((b) => b.id),
       [...$(".pose-view-tools").children].map((b) => b.id).filter(Boolean),
@@ -153,17 +155,19 @@ export default async function () {
     .map((el) => [el.querySelector(".preset-name")?.textContent ?? el.textContent, el.classList.contains("current")])`;
   // The built-in body presets, in their order (figure-rig.js).
   const BODY_NAMES = BODY_PRESETS.map((p) => p.name);
-  check("Arms… opens Arms Presets: Save as preset and ✕ on its heading's row, on the heading (no keyboard), the one the figure's in tinted and Save greyed out; ✕ changes nothing", await run(`
+  check("Arms… opens Arms Presets: its heading and ✕, then the search, My positions and Save new preset under it, each row with its picture, on the heading (no keyboard), the one the figure's in tinted and Save greyed out; ✕ changes nothing", await run(`
     ${openPicker("#pose-arms-preset", "#pose-arms-presets")}
     const d = $("#pose-arms-presets");
     const header = [...d.querySelector(".dialog-header").querySelectorAll("h2, button")].map((el) => el.getAttribute("aria-label") ?? el.textContent);
     const tinted = getComputedStyle($("#pose-arms-presets-b0")).backgroundColor !== getComputedStyle($("#pose-arms-presets-b1")).backgroundColor;
+    for (let i = 0; i < 40 && !$("#pose-arms-presets-b0 img.preset-thumb[src]"); i++) await wait(100);
+    const chips = [...$("#pose-arms-presets .preset-chips").children].map((b) => b.textContent);
     const result = [header, document.activeElement?.id, $("#pose-arms-presets-search").placeholder, $("#pose-arms-presets-save").disabled,
-      ${pickerRows("#pose-arms-presets")}, tinted, leakyFields()];
+      ${pickerRows("#pose-arms-presets")}, tinted, leakyFields(), chips, !!$("#pose-arms-presets-b0 img.preset-thumb[src]")];
     $("#pose-arms-presets-close").click(); await calm(200);
     return [...result, !!$("#pose-arms-presets"), $("#pose-undo").disabled];`),
-  [["Arms Presets", "Save as preset", "Close"], "pose-arms-presets-title", "Search", true,
-    ARMS_PRESETS.map((p, i) => [p.name, i === 0]), true, [],
+  [["Arms Presets", "Close"], "pose-arms-presets-title", "Search", true,
+    ARMS_PRESETS.map((p, i) => [p.name, i === 0]), true, [], ["My positions", "Save new preset"], true,
     false, true]);
   check("searching narrows the list, the picker staying where it is at the same height; tapping a row anywhere chooses it and closes it, as one change to undo", await run(`
     ${openPicker("#pose-arms-preset", "#pose-arms-presets")}
@@ -197,7 +201,7 @@ export default async function () {
     return list.map((p) => [p.kind, hidden, p.name.includes("tall")]);
   })()`;
   await tap(0.5, 0.2);
-  check("the body can be saved as a preset, named, its name sealed; it's listed under My presets, tinted, and Save greys out", await run(`
+  check("the body can be saved as a preset, named, its name sealed; it's listed under My positions, tinted, and Save greys out", await run(`
     ${slide("pose-head-0", 10)}
     ${openPicker("#pose-body-preset", "#pose-body-presets")}
     const enabled = !$("#pose-body-presets-save").disabled;
@@ -210,7 +214,7 @@ export default async function () {
     return [enabled, asked, $("#pose-body-presets-message").textContent, ${pickerRows("#pose-body-presets")},
       $("#pose-body-presets-save").disabled, await ${myPresets}];`),
   [true, ["Save this body as a preset", "pose-preset-name", " Save arms as a preset too?", false, []], "Saved, for any pose.",
-    [...BODY_NAMES.map((n) => [n, false]), ["My presets", false], ["Standing tall", true]], true, [["body", true, true]]]);
+    [...BODY_NAMES.map((n) => [n, false]), ["My positions", false], ["Standing tall", true]], true, [["body", true, true]]]);
   check("my presets are in alphabetical order after the built-in ones, each with save, rename and delete (red) icons, from the left; saving with the arms too adds an arms preset", await run(`
     $("#pose-body-presets-b${BODY_NAMES.indexOf("Kneeling up")}").click(); await calm(300);
     ${slide("pose-head-0", -10)}
@@ -224,7 +228,7 @@ export default async function () {
     const row = [...document.querySelectorAll("#pose-body-presets .preset-row")].pop();
     const icons = [...row.querySelectorAll(".preset-icons button")].map((b) => [b.getAttribute("aria-label"), b.classList.contains("danger")]);
     return [${pickerRows("#pose-body-presets")}.slice(BODY_NAMES_LENGTH), icons, kinds, said];`.replace("BODY_NAMES_LENGTH", String(BODY_NAMES.length))),
-  [[["My presets", false], ["Kneel, head down", true], ["Standing tall", false]],
+  [[["My positions", false], ["Kneel, head down", true], ["Standing tall", false]],
     [["Save this body over Standing tall", false], ["Rename Standing tall", false], ["Delete Standing tall", true]],
     ["body", "body", "arms"], "Saved, with the arms as a preset too, for any pose."]);
   // Each icon by its name: the last row's (Standing tall), and the first of mine.
@@ -251,7 +255,7 @@ export default async function () {
     for (let i = 0; i < 3; i++) { $("#pose-undo").click(); await wait(200); }
     return [overAsked, over, renaming, renamed, deleteAsked, after, !!document.querySelector("dialog.pose-editor[open]"), leakyFields()];`),
   ['Save over "Standing tall"?', [["Kneel, head down", true], ["Standing tall", true]], ["Rename preset", "Kneel, head down"],
-    [["Kneel", true], ["Standing tall", true]], 'Delete "Standing tall"?', [["My presets", false], ["Kneel", true]], true, []]);
+    [["Kneel", true], ["Standing tall", true]], 'Delete "Standing tall"?', [["My positions", false], ["Kneel", true]], true, []]);
 
   // The view looks at the figure's hips, in the middle: tapping them poses the pelvis.
   await tap(0.5, 0.5);
@@ -363,16 +367,32 @@ export default async function () {
 
   const hardpoints = `["ring", "bamboo", "hashira"].map((k) => [$("#pose-" + k).textContent, $("#pose-" + k).getAttribute("aria-pressed")])`;
   const hardpointLabels = `[...document.querySelectorAll("#pose-hardpoint-sliders label")].map((l) => l.textContent)`;
-  check("Rope: thickness and the eraser above the colors, jute chosen to begin with, no bar over the view, and + Hardpoint at the end of the thickness row, opening Scene", await run(`
+  check("Rope: Rope's color, thickness and eraser, then Harnesses (Upper, Lower), labels level and buttons 40px tall; the color and thickness open one row each, a choice closing it; jute chosen to begin with, no bar over the view, and + Hardpoint at the end of the hint, opening Scene", await run(`
     $("#pose-mode-rope").click(); await calm(200);
-    const rows = [...document.querySelectorAll("#pose-panel-rope .pose-rope-tools-rows [role=group]")].map((c) => c.getAttribute("aria-label"));
-    const chip = $("#pose-hardpoint-link"), row = $("#pose-eraser").getBoundingClientRect(), at = chip.getBoundingClientRect();
+    const menus = $("#pose-panel-rope .pose-rope-menus");
+    const labels = [...menus.querySelectorAll(".pose-row-label")].map((l) => [l.textContent, Math.round(l.getBoundingClientRect().top)]);
+    const buttons = [...menus.querySelectorAll(".pose-menu-buttons > button")].map((b) => [b.id, Math.round(b.getBoundingClientRect().height)]);
+    // Opening over the foot of the view, just above the buttons.
+    const pops = ["#pose-colors", "#pose-widths"].map((id) => [$(id).getAttribute("aria-label"), $(id).hidden, !!$(id).closest(".pose-frame")]);
+    $("#pose-color").click(); await calm(100);
+    const open = [$("#pose-colors").hidden, $("#pose-color").getAttribute("aria-expanded"), [...$("#pose-colors").children].map((b) => b.getAttribute("aria-label"))];
+    $("#pose-color-red").click(); await calm(100);
+    const red = [$("#pose-colors").hidden, $("#pose-color").classList.contains("ink-red")];
+    $("#pose-color").click(); await calm(100); $("#pose-color-jute").click(); await calm(100);
+    $("#pose-width").click(); await calm(100);
+    const widths = [$("#pose-widths").hidden, [...$("#pose-widths").children].map((b) => b.getAttribute("aria-label"))];
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await calm(100);
+    const chip = $("#pose-hardpoint-link"), at = chip.getBoundingClientRect();
     const rope = [$("#pose-color-jute").getAttribute("aria-pressed"), $("#pose-panel-pose").hidden, $("#pose-laying-bar").hidden,
-      chip.textContent, chip.getAttribute("aria-label"), Math.abs((at.top + at.bottom) / 2 - (row.top + row.bottom) / 2) < 3,
+      chip.textContent, chip.getAttribute("aria-label"), chip.parentElement.classList.contains("pose-hint-row"),
       Math.round($("#pose-panel-rope").getBoundingClientRect().right - at.right) < 4, $("#pose-rope-hint").textContent];
     $("#pose-hardpoint-link").click(); await calm(200);
-    return [rows, ...rope, $("#pose-mode-scene").getAttribute("aria-pressed"), $("#pose-panel-rope").hidden];`),
-  [["Rope thickness", "Rope color"], "true", true, true, "+ Hardpoint", "Add a hardpoint in Scene", true, true,
+    return [labels[0][1] === labels[1][1], labels.map((l) => l[0]), buttons, pops, open, red, [...widths, $("#pose-widths").hidden],
+      ...rope, $("#pose-mode-scene").getAttribute("aria-pressed"), $("#pose-panel-rope").hidden];`),
+  [true, ["Rope", "Harnesses"], [["pose-color", 40], ["pose-width", 40], ["pose-eraser", 40], ["pose-upper-harness", 40], ["pose-lower-harness", 40]],
+    [["Rope color", true, true], ["Rope thickness", true, true]], [false, "true", ["Black", "Jute", "Red", "Orange", "Green", "Blue", "Purple", "Pink"]],
+    [true, true], [false, ["Thin", "Medium", "Thick"], true],
+    "true", true, true, "+ Hardpoint", "Add a hardpoint in Scene", true, true,
     "Tap the body to lay a rope, point by point.", "true", true]);
   check("Scene: Hardpoint and Body shape as a switch, a ring, bamboo or hashira as chips, the one there highlighted, its sliders under it", await run(`
     const parts = [$("#pose-scene-hardpoint").getAttribute("aria-pressed"), $("#pose-scene-shape").getAttribute("aria-pressed"),
@@ -417,20 +437,20 @@ export default async function () {
   await run(`$("#pose-finish-rope").click(); await calm(200);`);
 
   const marks = `document.querySelectorAll("#pose-marks path").length`;
-  check("the pencil: a switch over the tab; in the tab's place, the Rope tab's own rows where they were, red chosen, Done where the hardpoint's chip was, and marks only it can draw", await run(`
+  check("the pencil: a switch over the tab; in the tab's place, the Rope tab's own rows where they were, red chosen, Done where the Harnesses are, and marks only it can draw", await run(`
     const place = (id) => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; };
-    const before = [place("#pose-width-1"), place("#pose-color-black"), place("#pose-hardpoint-link")];
+    const before = [place("#pose-width"), place("#pose-color"), place("#pose-upper-harness")];
     $("#pose-mode-draw").click(); await calm(200);
-    const rows = (id) => [...document.querySelectorAll(id + " .pose-rope-tools-rows [role=group]")].map((c) => c.getAttribute("aria-label"));
-    const after = [place("#pose-mark-width-1"), place("#pose-mark-color-black")];
+    const rows = (prefix) => [prefix + "-colors", prefix + "-widths"].map((id) => $(id).getAttribute("aria-label"));
+    const after = [place("#pose-mark-width"), place("#pose-mark-color")];
     const done = $("#pose-draw-done").getBoundingClientRect(), chipWas = before[2];
     return [$("#pose-mode-draw").getAttribute("aria-pressed"), $("#pose-panel-draw").hidden, $("#pose-panel-rope").hidden,
       JSON.stringify(after) === JSON.stringify(before.slice(0, 2)), Math.abs(Math.round(done.top) - chipWas[1]) < 6,
-      $("#pose-draw-done").textContent, !!$("#pose-draw-done svg"), rows("#pose-panel-draw"), rows("#pose-panel-rope"),
-      [...document.querySelectorAll("#pose-panel-draw .swatch-tool")].map((b) => b.getAttribute("aria-label")), !!$("#pose-color-grey"),
+      $("#pose-draw-done").textContent, !!$("#pose-draw-done svg"), rows("#pose-mark"), rows("#pose"),
+      [...document.querySelectorAll("#pose-mark-colors .swatch-tool")].map((b) => b.getAttribute("aria-label")), !!$("#pose-color-grey"),
       getComputedStyle($("#pose-mark-color-jute")).getPropertyValue("--ink").trim(),
       $("#pose-mark-color-red").getAttribute("aria-pressed"), $("#pose-marks").classList.contains("drawing"), $("#pose-view-hint").textContent, ${marks}];`),
-  ["true", false, true, true, true, "Done", true, ["Line thickness", "Line color"], ["Rope thickness", "Rope color"],
+  ["true", false, true, true, true, "Done", true, ["Line color", "Line thickness"], ["Rope color", "Rope thickness"],
     ["Black", "Jute", "Red", "Orange", "Green", "Blue", "Purple", "Pink"], false, "#b8925a", "true", true,
     "Draw with a finger", 0]);
   await drag(0.3, 0.7, 0.2, 0.3);
@@ -506,7 +526,7 @@ export default async function () {
     [...${topDialog}.querySelectorAll("button")].find((b) => b.textContent === "Discard changes").click(); await calm(300);
     const [p] = await ${tiePoses};
     return [saved, bamboo, asked, hashira, !!$("dialog.pose-editor"), p.data.ring];`),
-  [["My presets", "Kneel"], [[["ring", "false"], ["bamboo", "true"], ["hashira", "false"]],
+  [["My positions", "Kneel"], [[["ring", "false"], ["bamboo", "true"], ["hashira", "false"]],
     "Tap the body to lay a rope. Tap the bamboo for an upline, or a rope to choose it.",
     ["Across (cm)", "Height (cm)", "Front to back (cm)", "Turn", "Length (cm)", "Hanger inset (cm)"]],
   true, ["true", ["Across (cm)", "Front to back (cm)", "Turn"]], false, [0, 195, 0]]);
@@ -564,6 +584,87 @@ export default async function () {
   await hanging({ topDialog });
   await wrapping({ tap, drag, topDialog });
   await standalone({ topDialog });
+  await harnesses({ tap, topDialog });
+}
+
+/**
+ * Harnesses (harness.js): the Rope tab's Upper picker, putting the Boxtie
+ * on (the arms set, its ropes named for it, Undo taking it all off),
+ * recoloring one of its ropes (the whole harness, or just that rope), and
+ * saving ropes as my own harness (format 2's only; format 1 says so).
+ * @param {{ tap: (fx: number, fy: number) => Promise<void>, topDialog: string }} options
+ */
+async function harnesses({ tap, topDialog }) {
+  const buttonIn = `(label) => [...${topDialog}.querySelectorAll("button")].find((b) => b.textContent === label)`;
+  // The nav's poser, closed at the end of standalone(): opened again, with no ropes laid.
+  check("the poser's Rope tab, with no ropes on the figure", await run(`
+    $("#nav-poser").click();
+    for (let i = 0; i < 100 && !document.querySelector("dialog.pose-editor[open]"); i++) await wait(100);
+    await calm(500);
+    $("#pose-mode-rope").click(); await calm(300);
+    return [!!document.querySelector("dialog.pose-editor[open]"), $("#pose-mode-rope").getAttribute("aria-pressed")];`),
+  [true, "true"]);
+  check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tam's Tengu, Tifereth's Tenshi and the Butterfly, each with its picture and the arms they set", await run(`
+    $("#pose-upper-harness").click(); await calm(300);
+    for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 4; i++) await wait(100);
+    const d = $("#pose-upper-harnesses");
+    return [d.querySelector("h2").textContent, [...d.querySelector(".preset-chips").children].map((b) => b.textContent),
+      [...d.querySelectorAll(".preset-row")].map((r) => [r.querySelector(".preset-name-text").textContent, r.querySelector(".preset-sub").textContent]),
+      d.querySelectorAll("img.preset-thumb[src]").length, leakyFields()];`),
+  ["Upper Body Harnesses", ["My harnesses", "Save new preset"],
+    [["Boxtie", "Arms: Boxtie"], ["Tam's Tengu", "Arms: Tengu"], ["Tifereth's Tenshi", "Arms: Arms closed"], ["Butterfly", "Arms free"]], 4, []]);
+  check("choosing the Boxtie puts it on as one change: the arms in Boxtie, its ropes added, a note with Undo; Undo takes it all off", await run(`
+    $("#pose-upper-harnesses-b0").click(); await calm(500);
+    const note = $("#pose-rope-note").textContent;
+    const on = [!$("#pose-upper-harnesses"), note, !!$("#pose-rope-undo")];
+    $("#pose-rope-undo").click(); await calm(400);
+    const off = [$("#pose-undo").disabled, $("#pose-rope-note").textContent];
+    $("#pose-redo").click(); await calm(400);
+    return [on, off];`),
+  [[true, "Boxtie added. Arms set to Boxtie. Undo", true], [true, ""]]);
+  // The Boxtie's ropes are round the chest at the back: seen from behind, a tap there chooses one.
+  await run(`$("#pose-view-2").click(); await calm(400);`);
+  for (const [fx, fy] of [[0.5, 0.36], [0.5, 0.4], [0.46, 0.38], [0.54, 0.38], [0.5, 0.44], [0.5, 0.32], [0.42, 0.42], [0.58, 0.42]]) {
+    await tap(fx, fy);
+    if (await run(`return !!$("#pose-chosen-title");`)) break;
+    await run(`$("#pose-cancel-rope")?.click(); await calm(200);`);
+  }
+  check("one of its ropes chosen is named for it; a new color asks whether the whole harness changes, or just that rope", await run(`
+    const named = $("#pose-chosen-title")?.textContent ?? null;
+    if (!named) return ["no rope tapped"];
+    $("#pose-rope-color").click(); await calm(100);
+    $("#pose-chosen-color-red").click(); await calm(300);
+    const asked = [${topDialog}.querySelector("h2")?.textContent, ${topDialog}.textContent.includes("This rope is part of your Boxtie harness.")];
+    (${buttonIn})("Whole harness").click(); await calm(400);
+    return [/^Boxtie · (rope|cinch) [0-9]+$/.test(named), asked, $("#pose-rope-color").classList.contains("ink-red")];`),
+  [true, ["Make it red?", true], true]);
+  await run(`$("#pose-rope-letgo")?.click(); await calm(200);`);
+  check(FORMAT === 2
+    ? "Save new preset asks which ropes to keep (named as the poser names them), with a picture and where it's listed, and saves my harness, listed under My harnesses with the arms it's saved in"
+    : "Save new preset says saving harnesses needs the newer format", await run(`
+    $("#pose-upper-harness").click(); await calm(300);
+    $("#pose-upper-harnesses-save").click(); await calm(500);
+    if (${FORMAT} !== 2) {
+      const said = ${topDialog}.querySelector("h2")?.textContent;
+      ${topDialog}.querySelector("button")?.click(); await calm(300);
+      $("#pose-upper-harnesses-close").click(); await calm(300);
+      return said;
+    }
+    const ropes = [...document.querySelectorAll("#pose-harness-ropes .pose-harness-rope-name")].map((n) => n.textContent);
+    const asked = [$("#pose-harness-title").textContent, ropes.length > 3, ropes.every((n) => n.startsWith("Boxtie · ")),
+      $("#pose-harness-upper").checked, $("#pose-harness-position").textContent, leakyFields()];
+    $("#pose-harness-name").value = "My boxtie";
+    $("#pose-harness-save").click(); await calm(800);
+    const rows = [...document.querySelectorAll("#pose-upper-harnesses .preset-list > *")].map((el) => el.querySelector(".preset-name-text")?.textContent ?? el.textContent);
+    const mine = [...document.querySelectorAll("#pose-upper-harnesses .preset-row")].pop()?.querySelector(".preset-sub")?.textContent;
+    const saved = (await store.listPosePresets()).filter((p) => p.kind === "harness").map((p) => [p.name, p.data.group, p.data.ropes.length > 3]);
+    $("#pose-upper-harnesses-close").click(); await calm(300);
+    return [asked, rows.slice(-2), mine, saved];`),
+  FORMAT === 2
+    ? [["Save ropes as a harness", true, true, true, "Saved with the arms in Boxtie, so it always goes on in that position.", []],
+      ["My harnesses", "My boxtie"], "Arms: Boxtie", [["My boxtie", "upper", true]]]
+    : "Your journal needs updating first");
+  await run(`$("#pose-cancel").click(); await calm(500); (${buttonIn})("Discard changes")?.click(); await calm(500);`);
 }
 
 /**
@@ -589,11 +690,11 @@ async function hanging({ topDialog }) {
     $("#tie-visuals .visual-pose .photo-thumb").click(); await calm(800); $("#tie-pose-edit").click();
     for (let i = 0; i < 100 && !document.querySelector("dialog.pose-editor[open]"); i++) await wait(100);
     await calm(500); $("#pose-mode-rope").click(); await calm(300);`);
-  check("a body in the air has Dangle in the Rope tab, on one line between the eraser and the hardpoint's chip; at rest, tapping it again says so; Undo puts the body back", await run(`
+  check("a body in the air has Dangle in the Rope tab, at the end of the hint just before the hardpoint's chip; at rest, tapping it again says so; Undo puts the body back", await run(`
     const box = (id) => $(id).getBoundingClientRect();
-    const [eraser, dangle, chip] = [box("#pose-eraser"), box("#pose-hang"), box("#pose-hardpoint-link")];
+    const [hint, dangle, chip] = [box("#pose-rope-hint"), box("#pose-hang"), box("#pose-hardpoint-link")];
     const shown = [!$("#pose-hang").hidden, $("#pose-hang").textContent, !!$("#pose-eraser svg"), $("#pose-eraser").textContent,
-      eraser.right <= dangle.left && dangle.right <= chip.left, Math.abs(eraser.top - dangle.top) < 12 && Math.abs(dangle.top - chip.top) < 12];
+      hint.right <= dangle.left && dangle.right <= chip.left, Math.abs(dangle.top - chip.top) < 12];
     $("#pose-hang").click(); await calm(500);
     $("#pose-hang").click(); await calm(400);
     const said = $("#pose-rope-note").textContent;
@@ -971,19 +1072,20 @@ async function ropes({ tap, slide, topDialog }) {
     $("#tie-visuals .visual-pose .photo-thumb").click(); await wait(800); ${editPose}
     $("#pose-mode-rope").click(); await wait(300);`);
   await tapRope(stored, 0, 0, 0.5);
-  check("tapping a rope gives its own panel: its color, Runs free (ticked: it's a see-saw), the lock, the eye, Delete rope and ✕ in its heading (named for screen readers only), then Cinch and Add rope side by side, and Start ◀ ▶ End (where the ring sits along it), not slack", await run(`
+  check("tapping a rope gives its own panel: Selected rope over its color, its name, the lock, the eye, Delete rope and ✕; Runs free (ticked: it's a see-saw) at the view's bottom right; then Cinch and Add rope side by side, and Start ◀ ▶ End (where the ring sits along it), not slack", await run(`
     const seesaw = $("#pose-seesaw");
     const actions = $("#pose-cinch-start").parentElement.getBoundingClientRect();
-    const head = [...$(".pose-chosen-head").children].flatMap((c) => (c.classList.contains("pose-chosen-checks") ? [...c.children] : [c]))
-      .map((c) => c.id || c.querySelector("input")?.id || c.className);
-    return [$("#pose-chosen-title").textContent, $("#pose-chosen-title").getBoundingClientRect().width <= 1, head, $(".pose-rope-tools-rows").hidden,
+    const head = [...$(".pose-chosen-head").children].filter((c) => !c.hidden).map((c) => c.id);
+    const view = $(".pose-frame").getBoundingClientRect(), box = seesaw.parentElement.getBoundingClientRect();
+    return [$("#pose-chosen-label").textContent, /^Rope 1( – .+)?$/.test($("#pose-chosen-title").textContent), head, $("#pose-panel-rope .pose-rope-menus").hidden,
+      seesaw.closest(".pose-view-foot") !== null && view.right - box.right < 16 && view.bottom - box.bottom < 16,
       seesaw?.checked, seesaw?.parentElement.textContent, seesaw?.parentElement.title,
       $("#pose-cinch-start").textContent, $("#pose-added-start").textContent, !!$("#pose-along-start"),
       Math.round($("#pose-cinch-start").getBoundingClientRect().left) === Math.round(actions.left),
       Math.round($("#pose-added-start").getBoundingClientRect().right) === Math.round(actions.right),
       $("#pose-rope-hint").textContent, $("#pose-view-hint").textContent, !!$("#pose-slack"),
       $("label[for=pose-seesaw-start]")?.textContent, Number($("#pose-seesaw-start")?.min) > 0, leakyFields()];`),
-  ["Rope selected", true, ["pose-chosen-dot ink-red", "pose-chosen-title", "pose-seesaw", "pose-rope-lock", "pose-rope-see-through", "pose-rope-delete", "pose-rope-letgo"], true, true, "Runs free",
+  ["Selected rope", true, ["pose-rope-color", "pose-chosen-title", "pose-rope-lock", "pose-rope-see-through", "pose-rope-delete", "pose-rope-letgo"], true, true, true, "Runs free",
     "Runs free over the ring: pulling one end moves the other", "Cinch", "Add rope", false, true, true,
     "Drag a white dot to move that point, or tap it to choose it. Cinch and Add rope start from the black ×.", "Tap anywhere else to let it go", false,
     "Start ◀ ▶ End", true, []]);
@@ -1000,11 +1102,10 @@ async function ropes({ tap, slide, topDialog }) {
   // Its background as the (plain) eye's while open; the pressed yellow while shut.
   [true, ["false", "M8 11V7a4 4 0 0 1 7.6-1.7", true], ["true", "M8 11V7a4 4 0 0 1 8 0v4", false, false, true], "false"]);
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });
-  check("on a 320px phone the heading's checkboxes and buttons all fit, none over another, the lock on the buttons' line", await run(`
+  check("on a 320px phone the heading's color, name and buttons all fit on one line, none over another", await run(`
     await calm(400);
     const head = $(".pose-chosen-head").getBoundingClientRect();
-    const boxes = [...$(".pose-chosen-head").children].flatMap((c) => (c.classList.contains("pose-chosen-checks") ? [...c.children] : [c]))
-      .map((c) => c.getBoundingClientRect());
+    const boxes = [...$(".pose-chosen-head").children].filter((c) => !c.hidden).map((c) => c.getBoundingClientRect());
     const inside = boxes.every((b) => b.left >= head.left - 0.5 && b.right <= head.right + 0.5);
     const apart = boxes.every((a, i) => boxes.every((b, j) => i >= j || a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5));
     const row = (sel) => Math.round($(sel).getBoundingClientRect().top);
@@ -1050,9 +1151,9 @@ async function ropes({ tap, slide, topDialog }) {
     return [tapped, $("#pose-rope-note").textContent, length.value === length.max, Number(length.max) > 10, $("#pose-cinch-body").checked];`)],
   ["Cinch: 1 point. Tap uplines, ropes or the body to tie it through, then Finish.",
     ["Cinch: 2 points. Tap uplines, ropes or the body to tie it through, then Finish.", "Cinch tied. Shorten it to pull the upline aside.", true, true, true]]);
-  check("a cinch chosen: Cinch pressed, Slide and Add rope dimmed, Move the body in its heading, its length in the box", await run(`
+  check("a cinch chosen: Cinch pressed, Slide and Add rope dimmed, Move the body at the view's bottom right, its length in the box", await run(`
     return [$("#pose-cinch-start").getAttribute("aria-pressed"), $("#pose-added-start").disabled,
-      $("#pose-cinch-body").closest(".pose-chosen-head") !== null, $("#pose-cinch-length").closest(".pose-setting-box.active") !== null,
+      $("#pose-cinch-body").closest(".pose-view-foot") !== null, $("#pose-cinch-length").closest(".pose-setting-box.active") !== null,
       $("label[for=pose-cinch-length]").textContent, $("#pose-rope-hint").textContent];`),
   ["true", true, true, true, "Length (cm)", "Shorten the cinch to pull the upline aside. Tap Cinch again when you're done."]);
   check("shortening it pulls the uplines together, and the arms with them; saved with the pose", await run(`
@@ -1204,9 +1305,9 @@ async function bodyCinch({ tap, topDialog }) {
   await tapRope(0);
   check("a rope round the body, with no upline anywhere, has Cinch as well as Add rope, and a Length from 0 to twice its own", await run(`
     const length = $("#pose-length");
-    return [$("#pose-chosen-title")?.textContent, $("#pose-cinch-start")?.textContent, $("#pose-added-start")?.textContent,
+    return [/^Rope [0-9]+ – /.test($("#pose-chosen-title")?.textContent ?? ""), $("#pose-cinch-start")?.textContent, $("#pose-added-start")?.textContent,
       !!$("#pose-slack"), length?.min, Number(length?.max) === 2 * Number(length?.value), Number(length?.value) > 20];`),
-  ["Rope selected", "Cinch", "Add rope", false, "0", true, true]);
+  [true, "Cinch", "Add rope", false, "0", true, true]);
   check("raising its Length gives it slack, the body staying put", await run(`
     const el = $("#pose-length"), was = Number(el.value);
     el.value = String(was + 25); el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); await wait(400);

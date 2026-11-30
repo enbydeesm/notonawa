@@ -25,4 +25,11 @@ describe("presetsToAdd", () => {
     expect(presetsToAdd(file, [], 1)).toEqual({ add: [{ kind: "arms", name: "A", data: arms }], skipped: 0, full: 1 });
     expect(presetsToAdd(undefined, [], 5)).toEqual({ add: [], skipped: 0, full: 0 });
   });
+
+  it("adds saved harnesses only where they can be kept (format 2), and only ones in the right shape", () => {
+    const harness = { group: "upper", shape: [50, 50, 25, 184], joints: {}, ropes: [{ c: "jute", w: 2, p: [["chest", 0, 0, 90], ["chest", 90, 0, 0]] }] };
+    const file = [{ kind: "harness", name: "Mine", data: harness }, { kind: "harness", name: "Broken", data: { group: "upper" } }];
+    expect(presetsToAdd(file, [], 50).add).toEqual([]);
+    expect(presetsToAdd(file, [], 50, { harnesses: true }).add).toEqual([{ kind: "harness", name: "Mine", data: harness }]);
+  });
 });

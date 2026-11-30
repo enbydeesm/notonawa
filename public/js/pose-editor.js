@@ -51,19 +51,24 @@ import {
   clampJoint,
 } from "./figure-rig.js";
 import { canReach } from "./joint-limits.js";
-import { pickPreset, pickTurn } from "./preset-picker.js";
+import { pickPreset, pickTurn, pickHarness } from "./preset-picker.js";
+import { askHarness } from "./harness-save-dialog.js";
+import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine } from "./harness.js";
+import { popover } from "./pose-popover.js";
+import { savedPresets, savePreset } from "./pose-presets.js";
+import { canSaveHarnesses } from "./store/index.js";
 import {
   PICK_COLORS as COLORS, WIDTHS, HARDPOINT_RANGES, SHIFT_RANGE, RING_POINT, newPose, readPose, setJoint, setBody, setLift, setShift,
   setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
   bonePoint, addPoint, movePoint, removePoint, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
-  samePose, isCinch, isUpline, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
+  samePose, isCinch, isUpline, setRopeColor, setGroupColor, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
 } from "./pose-format.js";
 import { poseView, poseImage } from "./pose-scene.js";
 import { SHAPE_RANGES, SHAPE_SLIDERS, DEFAULT_SHAPE, standingLift, sameShape } from "./figure-body.js";
 import { loadSettings, saveDefaultShape } from "./settings.js";
 import { canDrag, dragTo, onPlane, dragJoints, limbJoints } from "./pose-ik.js";
-import { makeSkeleton, posed, toBone, withShape, withBodyPresetOn, onDefaultBody, withHipsOn } from "./pose-skeleton.js";
+import { makeSkeleton, posed, toBone, withShape, withBodyPresetOn, onDefaultBody, withHipsOn, keptLowest } from "./pose-skeleton.js";
 import { keepAwake } from "./wake-lock.js";
 import { depths, clashingParts, settleClashes, behindBody, contactAccepted, clashesLeft, fixClashes } from "./pose-contact.js";
 import { cinchPoints, spotOn, segmentLength } from "./pose-cinch.js";
@@ -78,7 +83,7 @@ import { besideLayer } from "./pose-beside-ui.js";
 import { besidePoint, addBeside } from "./pose-points.js";
 import { TOOL_ICONS } from "./tool-icons.js";
 import { scenePanel } from "./pose-scene-panel.js";
-import { chosenRopeView } from "./pose-rope-panel.js";
+import { chosenRopeView, chosenRopeChecks } from "./pose-rope-panel.js";
 import { viewHint, ropeHint, hardpointLostNote, pointGoneNote } from "./pose-hints.js";
 import { saveFile } from "./download.js";
 /** The joints the Hips sliders turn: the pelvis, and the hips that keep the legs where they were. */
@@ -106,6 +111,12 @@ const PAN_PER_PX = 2 * Math.tan(19 * Math.PI / 180);
 
 /** The downloaded picture's size, as the visuals' full-size picture of a pose (poses-ui.js). */
 const PICTURE = { width: 900, height: 1200, type: "image/png" };
+/** The pickers' pictures of a position or harness, and the Save harness dialog's. */
+const THUMB = { width: 120, height: 160, type: "image/png" };
+const PREVIEW = { width: 240, height: 320, type: "image/png" };
+/** Where the pictures are seen from: a position from the front, a harness from behind (most are tied there). */
+const FRONT_CAMERA = /** @type {const} */ ([25, 8, 330, 95, 0, 0]);
+const BACK_CAMERA = /** @type {const} */ ([155, 10, 240, 125, 0, 0]);
 /** The whole figure's shift sliders, in the order of its numbers. */
 const SHIFT_SLIDERS = /** @type {const} */ (["Across (cm)", "Front to back (cm)"]);
 
@@ -207,6 +218,28 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     let width = lastWidth;
     /** @type {Pose | null} */
     let result = null;
+    /**
+     * My saved presets (pose-presets.js), for my harnesses' names on their
+     * ropes and the positions they're saved in. Loaded as the poser opens.
+     * @type {import("./pose-presets.js").SavedPreset[]}
+     */
+    let myPresets = [];
+    savedPresets().then((list) => {
+      myPresets = list;
+      drawSoon();
+    }, () => {});
+    /** A harness's name, by its key or id, for its ropes' names. @param {string} source */
+    const harnessName = (source) => harnessNamed(source, myPresets.map((p) => ({ id: p.id, name: p.name })));
+    /**
+     * A pose as the pickers picture it: seen from a camera, with nothing
+     * but the figure (and its ropes, if kept).
+     * @param {Pose} pose @param {readonly number[]} camera @param {boolean} [ropes]
+     * @returns {Pose}
+     */
+    const pictureBase = (pose, camera, ropes = false) => {
+      const { marks: _marks, ...rest } = pose;
+      return { ...rest, camera: /** @type {Pose["camera"]} */ ([...camera]), ring: null, bamboo: null, hashira: null, ropes: ropes ? rest.ropes : [] };
+    };
 
     const current = () => draft ?? history.pose;
 
@@ -288,6 +321,11 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     // (pose-skeleton.js): Standing stands on the floor whatever the height.
     const openPresets = (kind) => pickPreset({
       kind, builtIn: kind === "body" ? BODY_PRESETS : ARMS_PRESETS,
+      picture: (preset) => {
+        const base = pictureBase(history.pose, FRONT_CAMERA);
+        return poseImage(kind === "body" ? withBodyPresetOn(measuring, base, /** @type {BodyPreset} */ (preset))
+          : withPosture(base, withArmsPreset(base, /** @type {ArmsPreset} */ (preset))), THUMB);
+      },
       posture: (of) => (of === "body" ? onDefaultBody(measuring, history.pose) : history.pose),
       apply: (preset) => commit(kind === "body"
         ? withBodyPresetOn(measuring, history.pose, /** @type {BodyPreset} */ (preset))
@@ -312,14 +350,15 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const resetPart = h("button", { type: "button", className: "tool", id: "pose-reset-part", onclick: resetSelected }, "Reset");
     // The part's name, with Reset at the end of the same row.
     const posePanel = h("div", { className: "pose-panel", id: "pose-panel-pose" },
+      // Facing on the left, then Positions: Arms, then Body (as the Rope tab's Upper and Lower).
       h("div", { className: "pose-menus" },
-        h("div", { className: "pose-menu-group pose-positions", role: "group", "aria-labelledby": "pose-positions-label" },
-          h("span", { className: "pose-row-label", id: "pose-positions-label" }, "Positions"),
-          h("div", { className: "pose-menu-buttons" }, bodyButton, armsButton)),
-        h("span", { className: "pose-menu-divider", "aria-hidden": "true" }),
         h("div", { className: "pose-menu-group", role: "group", "aria-labelledby": "pose-facing-label" },
           h("span", { className: "pose-row-label", id: "pose-facing-label" }, "Facing"),
-          h("div", { className: "pose-menu-buttons" }, turnButton))),
+          h("div", { className: "pose-menu-buttons" }, turnButton)),
+        h("span", { className: "pose-menu-divider", "aria-hidden": "true" }),
+        h("div", { className: "pose-menu-group pose-positions", role: "group", "aria-labelledby": "pose-positions-label" },
+          h("span", { className: "pose-row-label", id: "pose-positions-label" }, "Positions"),
+          h("div", { className: "pose-menu-buttons" }, armsButton, bodyButton))),
       h("div", { className: "pose-part-row" }, partName, resetPart), sliders);
 
     // --- the Scene panel -----------------------------------------------------------
@@ -349,29 +388,52 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     // --- the Rope panel ----------------------------------------------------------
 
     /**
-     * The thickness, an eraser (an icon) and the colors: the Rope tab's and
-     * the pencil's are the same rows in the same place, so turning the
-     * pencil on moves nothing; each has its own color (the width is
-     * shared). The end of the thickness row holds the hardpoint's chip for
-     * ropes, Done for the pencil; ropes have Dangle before it.
-     * @param {string} prefix the buttons' ids, e.g. "pose" (pose-color-red) or "pose-mark"
-     * @param {string} what "Rope" or "Line", for their groups' names
+     * The Rope tab's tools and the pencil's, in the same place, so turning
+     * the pencil on moves nothing: a small label ("Rope", "Pencil") over
+     * the color (a circle, opening the colors), the thickness (opening the
+     * three) and the eraser; then a divider, and what's on the right (the
+     * Harnesses pickers, or Done). Each has its own color; the thickness is
+     * shared. A choice is for the next rope or line.
+     * @param {string} prefix the buttons' ids, e.g. "pose" (pose-color, pose-color-red) or "pose-mark"
+     * @param {string} label the small label @param {string} what "Rope" or "Line", for their groups' names
      * @param {string} eraserLabel @param {() => void} onEraser
-     * @param {(c: Color) => void} onPick @param {HTMLElement} end
-     * @param {HTMLElement} [middle] between the eraser and the end
+     * @param {(c: Color) => void} onPick @param {HTMLElement} right
      */
-    const styleRows = (prefix, what, eraserLabel, onEraser, onPick, end, middle) => {
+    const styleRows = (prefix, label, what, eraserLabel, onEraser, onPick, right) => {
       const colors = COLORS.map((c) => toggle(`${prefix}-color-${c}`, capitalise(c), `swatch-tool ink-${c}`, () => onPick(c),
         h("span", { className: "swatch-dot", "aria-hidden": "true" })));
       const widths = WIDTHS.map((w) => toggle(`${prefix}-width-${w}`, WIDTH_NAMES[w], "width-tool", () => pickWidth(w),
         h("span", { className: `width-sample width-${w}`, "aria-hidden": "true" })));
+      const colorPop = popover({ id: `${prefix}-colors`, label: `${what} color`, items: colors });
+      const widthPop = popover({ id: `${prefix}-widths`, label: `${what} thickness`, items: widths });
+      const colorButton = h("button", {
+        type: "button", className: "tool pose-color-button", id: `${prefix}-color`, "aria-haspopup": "true", "aria-expanded": "false",
+        "aria-label": `${what} color`, title: `${what} color`, onclick: () => colorPop.open(colorButton),
+      }, h("span", { className: "swatch-dot", "aria-hidden": "true" }));
+      const widthSample = h("span", { className: "width-sample width-2", "aria-hidden": "true" });
+      const widthButton = h("button", {
+        type: "button", className: "tool width-tool", id: `${prefix}-width`, "aria-haspopup": "true", "aria-expanded": "false",
+        "aria-label": `${what} thickness`, title: `${what} thickness`, onclick: () => widthPop.open(widthButton),
+      }, widthSample);
       const eraser = toggle(`${prefix}-eraser`, eraserLabel, "width-tool icon-tool", onEraser, TOOL_ICONS.eraser());
-      const element = h("div", { className: "pose-rope-tools-rows" },
-        h("div", { className: "pose-tools-row" },
-          h("div", { className: "tool-group pose-rope-tools", role: "group", "aria-label": `${what} thickness` }, widths, eraser),
-          ...(middle ? [middle] : []), end),
-        h("div", { className: "tool-group", role: "group", "aria-label": `${what} color` }, colors));
-      return { element, colors, widths, eraser };
+      const element = h("div", { className: "pose-menus pose-rope-menus" },
+        h("div", { className: "pose-menu-group", role: "group", "aria-labelledby": `${prefix}-tools-label` },
+          h("span", { className: "pose-row-label", id: `${prefix}-tools-label` }, label),
+          h("div", { className: "pose-menu-buttons" }, colorButton, widthButton, eraser)),
+        h("span", { className: "pose-menu-divider", "aria-hidden": "true" }),
+        right);
+      /** Shows the color and thickness chosen on their buttons. @param {Color} c @param {number} w @param {boolean} erasing */
+      const show = (c, w, erasing) => {
+        colorButton.className = `tool pose-color-button ink-${c}`;
+        widthButton.className = `tool width-tool ink-${c}`;
+        widthSample.className = `width-sample width-${w}`;
+        for (const [i, button] of colors.entries()) button.setAttribute("aria-pressed", String(!erasing && COLORS[i] === c));
+        for (const [i, button] of widths.entries()) button.setAttribute("aria-pressed", String(!erasing && WIDTHS[i] === w));
+        eraser.setAttribute("aria-pressed", String(erasing));
+      };
+      // The popovers open over the foot of the view, just above the buttons
+      // (the panels scroll, so they'd be cut off in them).
+      return { element, eraser, show, pops: [colorPop.element, widthPop.element] };
     };
     // The hardpoint's chip: which there is (its icon and name), or + Hardpoint,
     // and tapping it opens Scene to change it.
@@ -389,9 +451,16 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       commit(hung, true);
       sayRope("");
     } }, "Dangle");
-    const ropeStyle = styleRows("pose", "Rope", "Eraser: tap a rope to take it out", () => setErasing(!erasing), (c) => pickColor(c),
-      hardpointLink, hangButton);
-    const { colors: colorButtons, widths: widthButtons, eraser: eraserButton } = ropeStyle;
+    // Harnesses, on the right: Upper (round the arms and chest) and Lower
+    // (the hips and legs), as the Pose tab's Arms and Body.
+    const upperButton = pickerButton("pose-upper-harness", "Upper", "armsPosition", () => openHarnesses("upper"));
+    const lowerButton = pickerButton("pose-lower-harness", "Lower", "bodyPosition", () => openHarnesses("lower"));
+    upperButton.setAttribute("aria-label", "Upper body harnesses");
+    lowerButton.setAttribute("aria-label", "Lower body harnesses");
+    const ropeStyle = styleRows("pose", "Rope", "Rope", "Eraser: tap a rope to take it out", () => setErasing(!erasing), (c) => pickColor(c),
+      h("div", { className: "pose-menu-group pose-positions", role: "group", "aria-labelledby": "pose-harnesses-label" },
+        h("span", { className: "pose-row-label", id: "pose-harnesses-label" }, "Harnesses"),
+        h("div", { className: "pose-menu-buttons" }, upperButton, lowerButton)));
     // While a rope is laid: its count, Cancel and Finish, in a bar over the
     // foot of the view (hidden otherwise).
     const finishButton = h("button", {
@@ -407,9 +476,26 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const layingBar = h("div", { className: "pose-view-bar", id: "pose-laying-bar", hidden: true }, layingCount, cancelButton, finishButton);
     const ropeTools = ropeStyle.element;
     const ropeHintLine = h("p", { className: "hint", id: "pose-rope-hint" });
+    // The hint, with Dangle and the hardpoint's chip at its right end.
+    const ropeHintRow = h("div", { className: "pose-hint-row" }, ropeHintLine, hangButton, hardpointLink);
     const ropeNote = h("p", { className: "message pose-rope-note", id: "pose-rope-note", "aria-live": "polite" });
     /** A message about the ropes, under the help. @param {string} text @param {boolean} [isError] */
     const sayRope = (text, isError = false) => showMessage(ropeNote, text, isError);
+    /** A message with Undo at its end (a harness put on). @param {string} text */
+    const sayRopeUndo = (text) => {
+      sayRope(text);
+      ropeNote.append(" ", h("button", { type: "button", className: "link", id: "pose-rope-undo", onclick: () => {
+        doUndo();
+        sayRope("");
+      } }, "Undo"));
+    };
+    // The chosen rope's colors, under its color button (pose-rope-panel.js).
+    const chosenColors = popover({ id: "pose-chosen-colors", label: "This rope's color", items: COLORS.map((c) => h("button", {
+      type: "button", className: `tool swatch-tool ink-${c}`, id: `pose-chosen-color-${c}`, "aria-label": capitalise(c), title: capitalise(c),
+      onclick: () => recolorChosen(c),
+    }, h("span", { className: "swatch-dot", "aria-hidden": "true" }))) });
+    // A cinch's Move the body and a see-saw's Runs free: the view's bottom right, as Pose's Allow collisions.
+    const ropeChecks = h("div", { className: "pose-rope-checks", id: "pose-rope-checks" });
     // The rope chosen (pose-rope-panel.js), in place of the tools.
     const ropeOptions = h("div", { className: "pose-rope-options", id: "pose-rope-options" });
     // Wrap: with it on, a tap on the body lays a turn round that part, and
@@ -433,7 +519,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const wrapRow = h("div", { className: "pose-view-tools pose-wrap-row", role: "group", "aria-label": "Wrap", hidden: true },
       wrapToggle, h("div", { className: "pose-wrap-steps" }, wrapMore, wrapFewer), wrapCount);
     const ropePanel = h("div", { className: "pose-panel", id: "pose-panel-rope", hidden: true },
-      ropeTools, ropeOptions, ropeHintLine, ropeNote);
+      ropeTools, ropeOptions, ropeHintRow, ropeNote);
 
     // --- the Pencil panel ------------------------------------------------------------
 
@@ -443,12 +529,12 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const drawDone = h("button", {
       type: "button", className: "tool pose-finish pose-draw-done", id: "pose-draw-done", "aria-label": "Done drawing", onclick: () => setDrawing(false),
     }, TOOL_ICONS.pencil(), "Done");
-    const markStyle = styleRows("pose-mark", "Line", "Eraser: tap or drag over a mark to take it out", () => setErasingMarks(!erasingMarks),
-      (c) => pickMarkColor(c), drawDone);
-    const { colors: markColorButtons, widths: markWidthButtons, eraser: markEraserButton } = markStyle;
+    const markStyle = styleRows("pose-mark", "Pencil", "Line", "Eraser: tap or drag over a mark to take it out", () => setErasingMarks(!erasingMarks),
+      (c) => pickMarkColor(c), h("div", { className: "pose-menu-group pose-positions pose-draw-end" },
+        h("span", { className: "pose-row-label", "aria-hidden": "true" }, "\u00a0"), h("div", { className: "pose-menu-buttons" }, drawDone)));
     const drawPanel = h("div", { className: "pose-panel", id: "pose-panel-draw", hidden: true },
       markStyle.element,
-      h("p", { className: "hint", id: "pose-draw-hint" }, "Pencil: marks go in pictures and hide when the view turns."));
+      h("div", { className: "pose-hint-row" }, h("p", { className: "hint", id: "pose-draw-hint" }, "Pencil: marks go in pictures and hide when the view turns.")));
 
     // The view, with its tools and bars over it.
     const frame = h("div", { className: "pose-frame" }, view.canvas, beside.svg, marks.svg,
@@ -458,7 +544,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
           undoButton, redoButton, h("span", { className: "pose-view-divider", "aria-hidden": "true" }), drawTab),
         wrapRow, viewMenu),
       viewList,
-      h("div", { className: "pose-view-foot" }, viewHintLine, allowLabel),
+      h("div", { className: "pose-view-foot" }, viewHintLine, allowLabel, ropeChecks),
+      ...ropeStyle.pops, ...markStyle.pops, chosenColors.element,
       layingBar);
 
     // The panels scroll when they're taller than their space: their bottom
@@ -898,10 +985,14 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     function drawRopeOptions(pose) {
       const rope = chosen && !laying ? pose.ropes[chosen.index] : null;
       if (!chosen || !rope) {
+        chosenColors.close();
         ropeOptions.replaceChildren();
+        ropeChecks.replaceChildren();
         return;
       }
       const index = chosen.index;
+      // Its name and color, in the panel's first row.
+      const named = { name: ropeLabel(pose, index, harnessName), onColor: (/** @type {HTMLElement} */ b) => chosenColors.open(b) };
       const letGo = () => {
         chosen = null;
         sliding = null;
@@ -937,17 +1028,19 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
         // Moving the body: on uplines, keeping their lengths; round the
         // body, drawing the parts it's tied to together.
         const still = !!rope.still;
+        const cinch = { still, onStill: (/** @type {boolean} */ on) => commit({
+          ...history.pose, ropes: history.pose.ropes.map((r, i) => {
+            if (i !== index) return r;
+            const { still: _, ...moving } = r;
+            return on ? { ...moving, still: /** @type {true} */ (true) } : moving;
+          }),
+        }) };
+        const checks = chosenRopeChecks({ cinch, seesaw: null });
+        ropeChecks.replaceChildren(...(checks ? [checks] : []));
         ropeOptions.replaceChildren(...chosenRopeView({
-          color: rope.c, seesaw: null, slide: "none", onLetGo: letGo, seeThrough, onDelete, lock, point,
+          ...named, color: rope.c, slide: "none", onLetGo: letGo, seeThrough, onDelete, lock, point,
           // Cinch is pressed: tapping it again is done with it.
-          onCinch: letGo, onSlide: () => {}, onAddRope: () => {},
-          cinch: { still, onStill: (on) => commit({
-            ...history.pose, ropes: history.pose.ropes.map((r, i) => {
-              if (i !== index) return r;
-              const { still: _, ...moving } = r;
-              return on ? { ...moving, still: /** @type {true} */ (true) } : moving;
-            }),
-          }) },
+          onCinch: letGo, onSlide: () => {}, onAddRope: () => {}, cinch,
           settings: slider({
             id: "pose-cinch-length", label: "Length (cm)", min: 0, max: span, value: Math.min(/** @type {number} */ (rope.l), span),
             apply: (p, v) => keepLocked(p, still ? setCinchLength(p, index, v) : cinchBody(p, index, v), undefined, { except: index }),
@@ -1017,15 +1110,104 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
           apply: (p, v) => setSlack(p, index, v - taut),
         });
       }
+      const seesaw = canSeesaw(rope) ? { over: top, on: !!rope.s, onChange: (/** @type {boolean} */ on) => commit(setSeesaw(history.pose, index, on)) } : null;
+      const checks = chosenRopeChecks({ cinch: null, seesaw });
+      ropeChecks.replaceChildren(...(checks ? [checks] : []));
       ropeOptions.replaceChildren(...chosenRopeView({
-        color: rope.c, cinch: null, onLetGo: letGo, onCinch: startCinch, onAddRope: startAdded, settings, seeThrough, onDelete, lock, point,
-        seesaw: canSeesaw(rope) ? { over: top, on: !!rope.s, onChange: (on) => commit(setSeesaw(history.pose, index, on)) } : null,
+        ...named, color: rope.c, cinch: null, onLetGo: letGo, onCinch: startCinch, onAddRope: startAdded, settings, seeThrough, onDelete, lock, point,
         slide: onBamboo < 0 ? "none" : sliding?.index === index ? "on" : "off",
         onSlide: () => {
           sliding = sliding?.index === index ? null : { index, point: onBamboo };
           drawAll();
         },
       }));
+    }
+
+    /**
+     * The chosen rope's new color: a harness's asks whether its other
+     * ropes change too (Whole harness first).
+     * @param {Color} c
+     */
+    async function recolorChosen(c) {
+      if (!chosen) return;
+      const index = chosen.index;
+      const rope = history.pose.ropes[index];
+      if (!rope || rope.c === c) return;
+      if (rope.g && history.pose.ropes.filter((r) => r.g === rope.g).length > 1) {
+        const choice = await choose({
+          title: `Make it ${c}?`, message: `This rope is part of your ${harnessName(sourceOf(rope.g))} harness.`,
+          choices: [{ label: "Whole harness", value: "all" }, { label: "Just this rope", value: "one" }],
+        });
+        // Changed meanwhile (an undo, say): left as it is.
+        if (!choice || history.pose.ropes[index] !== rope) return;
+        commit(choice === "all" ? setGroupColor(history.pose, /** @type {string} */ (rope.g), c) : setRopeColor(history.pose, index, c));
+        return;
+      }
+      commit(setRopeColor(history.pose, index, c));
+    }
+
+    /**
+     * Opens the Upper or Lower harnesses.
+     * @param {"upper" | "lower"} group
+     */
+    function openHarnesses(group) {
+      pickHarness({
+        group,
+        picture: (harness) => {
+          const base = pictureBase(withShape(measuring, newPose(), history.pose.shape), BACK_CAMERA);
+          posed(measuring, base);
+          return poseImage(keptLowest(measuring, base, applyHarness(base, harness, "picture")), THUMB);
+        },
+        apply: putHarness,
+        saveNew: saveHarness,
+      });
+    }
+
+    /**
+     * Puts a harness on, as one change (Undo takes it all off): the parts
+     * its ropes are on set to its position, the body's lowest point kept.
+     * @param {import("./harness.js").Harness} harness @param {string} source @param {string} name
+     */
+    function putHarness(harness, source, name) {
+      if (!roomFor(history.pose, harness)) {
+        sayRope(`There isn't room for its ropes: a pose can have up to ${MAX_ROPES}.`, true);
+        return;
+      }
+      endRope();
+      chosen = null;
+      sliding = null;
+      const before = history.pose;
+      posed(measuring, before);
+      commit(keptLowest(measuring, before, applyHarness(before, harness, source)), true);
+      const line = positionLine(harness, myPresets);
+      const set = line?.startsWith("Arms: ") ? (line === "Arms: as saved" ? " Arms set as saved." : ` Arms set to ${line.slice(6)}.`)
+        : line === "Legs: as saved" ? " Legs set as saved." : "";
+      sayRopeUndo(`${name} added.${set}`);
+    }
+
+    /**
+     * Save new preset in a harness picker: some of the pose's ropes kept as
+     * a harness (format 2's records only).
+     * @param {"upper" | "lower"} group
+     * @returns {Promise<boolean>} whether one was saved
+     */
+    async function saveHarness(group) {
+      if (!canSaveHarnesses()) {
+        await choose({
+          title: "Your journal needs updating first",
+          message: "Saving your own harnesses needs your journal on the newer format. Reload the page to update it. The built-in harnesses work now.",
+          choices: [], cancelLabel: "OK",
+        });
+        return false;
+      }
+      return askHarness({
+        pose: history.pose, group, harnessName, positions: myPresets,
+        picture: (pose) => poseImage(pictureBase(pose, BACK_CAMERA, true), PREVIEW),
+        save: async (name, harness) => {
+          await savePreset("harness", name, harness);
+          myPresets = await savedPresets();
+        },
+      });
     }
 
     /**
@@ -1107,6 +1289,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       ropePanel.hidden = drawing || mode !== "rope";
       scene.element.hidden = drawing || mode !== "scene";
       drawPanel.hidden = !drawing;
+      ropeChecks.hidden = drawing || mode !== "rope";
     }
 
     /**
@@ -1132,10 +1315,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     function setErasingMarks(on) {
       erasingMarks = on;
       marks.svg.classList.toggle("erasing", on);
-      for (const [i, button] of markColorButtons.entries()) button.setAttribute("aria-pressed", String(!on && COLORS[i] === markColor));
-      for (const [i, button] of markWidthButtons.entries()) button.setAttribute("aria-pressed", String(!on && WIDTHS[i] === width));
-      markEraserButton.setAttribute("aria-pressed", String(on));
-      for (const button of markWidthButtons) button.className = `tool width-tool ink-${markColor}`;
+      markStyle.show(markColor, width, on);
     }
 
     /** A rope color. @param {Color} c */
@@ -1169,10 +1349,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
         chosen = null;
       }
       erasing = on;
-      for (const [i, button] of colorButtons.entries()) button.setAttribute("aria-pressed", String(!on && COLORS[i] === color));
-      for (const [i, button] of widthButtons.entries()) button.setAttribute("aria-pressed", String(!on && WIDTHS[i] === width));
-      eraserButton.setAttribute("aria-pressed", String(on));
-      for (const button of widthButtons) button.className = `tool width-tool ink-${color}`;
+      ropeStyle.show(color, width, on);
       drawAll();
     }
 

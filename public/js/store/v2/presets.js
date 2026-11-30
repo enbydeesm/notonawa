@@ -5,6 +5,7 @@
 import { records, record, save } from "./journal.js";
 import { newId } from "../../records/ids.js";
 import { stamp, requiredText, BadEdit } from "../../records/parse.js";
+import { checkHarness } from "../../harness-check.js";
 
 /** @typedef {import("../v1/presets.js").SavedPreset} SavedPreset */
 
@@ -28,7 +29,8 @@ export async function listPosePresets() {
 
 /**
  * Adds presets, in order (import adds several), in one save.
- * @param {{ kind: "body" | "arms", name: string, data: Record<string, any> }[]} presets
+ * A harness (kind "harness", harness.js) is format 2's only: its data is checked here.
+ * @param {{ kind: "body" | "arms" | "harness", name: string, data: Record<string, any> }[]} presets
  * @returns {Promise<string[]>} their ids
  */
 export async function addPosePresets(presets) {
@@ -37,7 +39,14 @@ export async function addPosePresets(presets) {
   }
   const now = stamp();
   const writes = presets.map((p, order) => {
-    if (p.kind !== "body" && p.kind !== "arms") throw new BadEdit("A preset is for the body or the arms.");
+    if (p.kind !== "body" && p.kind !== "arms" && p.kind !== "harness") throw new BadEdit("A preset is for the body, the arms or a harness.");
+    if (p.kind === "harness") {
+      try {
+        checkHarness(p.data);
+      } catch (err) {
+        throw new BadEdit(err instanceof Error ? err.message : "That harness isn't in the right format.");
+      }
+    }
     return { kind: /** @type {const} */ ("pose_preset"), id: newId(),
       body: { kind: p.kind, name: requiredText(p.name, "A preset needs a name."), data: p.data, order, created_at: now, updated_at: now } };
   });
