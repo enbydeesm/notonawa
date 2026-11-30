@@ -449,7 +449,11 @@ export function skinPoint(skeleton, parts, p) {
  * @param {Pose} pose
  * @returns {Vector3}
  */
-export function ropePoint(skeleton, [bone, x, y, z, layer = 0], pose) {
+/** Each body rope point's place on the straight body, by its array (ropePoint). @type {WeakMap<object, { key: string, p: Vector3, weights: import("./pose-skin-bind.js").Weights, rest: import("./pose-skin-bind.js").Rest }>} */
+const restPoints = new WeakMap();
+
+export function ropePoint(skeleton, point, pose) {
+  const [bone, x, y, z, layer = 0] = point;
   if (bone === ROPE) {
     const { p } = pose.ropes[x];
     return ropePoint(skeleton, p[y], pose).lerp(ropePoint(skeleton, p[y + 1], pose), z / 1000);
@@ -469,9 +473,13 @@ export function ropePoint(skeleton, [bone, x, y, z, layer = 0], pose) {
   /** @type {[number, number, number]} */
   const at = [x / 10, y / 10, z / 10];
   if (binding) {
-    // Where the skin there is, as posed (pose-skin-bind.js).
-    const { p, weights, rest } = restPoint(skeleton, bone, at, layer);
-    return deform(skeleton.all, rest, weights, p);
+    // Where the skin there is, as posed (pose-skin-bind.js). Where it is on
+    // the straight body is kept for the point and the body shape: a solver
+    // measuring a harness asks for the same points thousands of times.
+    const key = `${skeleton.shape.join()}|${x},${y},${z},${layer}`;
+    let kept = restPoints.get(point);
+    if (!kept || kept.key !== key) restPoints.set(point, kept = { key, ...restPoint(skeleton, bone, at, layer) });
+    return deform(skeleton.all, kept.rest, kept.weights, kept.p);
   }
   if (layer) {
     // Out from the skin by its layer: away from the part's middle line, the

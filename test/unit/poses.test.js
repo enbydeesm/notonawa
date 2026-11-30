@@ -537,7 +537,25 @@ describe("changing a pose", () => {
     const full = pose({ ropes: Array(page.MAX_ROPES).fill({ c: "red", w: 1, p: [["chest", 0, 0, 0], ["chest", 9, 9, 9]] }) });
     expect(page.cantAdd(full, null)).toMatch(/at most/);
     expect(page.cantAdd(page.newPose(), null)).toBeNull();
-    expect(page.cantAdd(page.newPose(), { c: "red", w: 1, p: Array(page.MAX_ROPE_POINTS).fill(["chest", 0, 0, 0]) })).toMatch(/new one/);
+    // A full rope carries on in a new one, so it's only refused when the pose has no room for another rope.
+    const long = { c: /** @type {const} */ ("red"), w: /** @type {const} */ (1), p: /** @type {any[]} */ (Array(page.MAX_ROPE_POINTS).fill(["chest", 0, 0, 0])) };
+    expect(page.cantAdd(page.newPose(), long)).toBeNull();
+    expect(page.cantAdd(full, long)).toMatch(/at most/);
+  });
+
+  it("carries a full rope on in a new one tied on at its end, the same color and thickness, which the server takes", () => {
+    expect(page.MAX_ROPE_POINTS).toBe(500);
+    /** @type {any[]} */
+    const points = Array.from({ length: page.MAX_ROPE_POINTS }, (_, i) => ["chest", i % 100, 0, 90]);
+    const { pose: done, next } = page.carryOn(page.newPose(), { c: "blue", w: 3, p: points });
+    expect(done.ropes).toHaveLength(1);
+    expect(done.ropes[0].f).toBe(true);
+    expect(next.c).toBe("blue");
+    expect(next.w).toBe(3);
+    expect(next.p).toEqual([["rope", 0, page.MAX_ROPE_POINTS - 2, 980]]);
+    const carried = { ...done, ropes: [...done.ropes, { ...next, p: [...next.p, ["spine", 0, 0, 90]] }] };
+    expect(() => server.parsePose(carried)).not.toThrow();
+    expect(() => server.parsePose({ ...done, ropes: [{ ...done.ropes[0], p: [...points, ["chest", 1, 1, 1]] }] })).toThrow();
   });
 
   it("keeps a preset's figure but the pose's ropes, ring and view", () => {

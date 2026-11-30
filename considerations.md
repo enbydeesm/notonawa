@@ -4426,7 +4426,29 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
 - **Built in**: the Boxtie (from a tutorial video), the Tengu (Tam's),
   the Tenshi (Tifereth's) and the Strappado (from step by step pictures)
   and the Butterfly, all upper body ones. The names are the plain ones,
-  "Tengu" and "Tenshi", to keep the picker short. They're ropes as a pose keeps them, made by
+  "Tengu" and "Tenshi", to keep the picker short. Those four are one
+  continuous rope each, laid in the order it's tied, as in real life
+  (frictions and locks are passes of the same rope; past 500 points it
+  carries on in a rope tied on at its end); the Boxtie stays as its bands
+  and lines.
+- **Locked**, as a rope laid in the poser is: what a harness ties stays
+  together as the body moves. For a while they came unlocked, as dragging
+  an arm a harness tied froze the poser: keepLocked re-measured every locked stretch and pair on
+  every try, for every angle, on every move (5 seconds a move for the
+  Tenshi). It now measures only the lengths the move and the joints that
+  may give can change (`separates`: an angle moves one part and not the
+  other), keeps each point's place on the straight body and each bone's
+  motion between tries, measures many stretches straight rather than over
+  the skin, and stops halving a move it can't hold after 60 ms: a locked
+  harness takes a tenth to a half of a second a move, not seconds, and
+  harnesses came locked again.
+- **500 points a rope** (it was 200, a cap picked when poses were built;
+  the pose's 3,000 is what keeps one small and quick to draw). A rope laid
+  to 500 carries on in a new one tied on at its end, the same color and
+  thickness (`carryOn`), in the poser and in the built-ins alike, so a
+  harness is drawn in full rather than with fewer points in its loops.
+  The Tengu is drawn at full detail again (368 points); the others are
+  still on fewer points, to be redrawn. They're ropes as a pose keeps them, made by
   `scripts/harness/build.mjs` on the default body (loops cut round the
   skin, lines laid along it) into `public/js/harness-data.js`. A harness
   is drawn on the body as it was tied, so it carries the angles of the
@@ -4474,9 +4496,12 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   the icon beside the word. Move the body and Runs free moved to the
   view's bottom right, where Pose has Allow collisions. No thickness for a
   chosen rope, for now.
-- **Pickers**: every picker (Body, Arms, Upper, Lower) has a picture of
-  the figure in each, drawn by the poser's own picture view, one at a
-  time; under the search box, "My positions" (or "My harnesses") shows
+- **Pickers**: every picker (Body, Arms, Upper, Lower) has two pictures
+  of the figure in each, from the front and from behind, drawn by the
+  poser's own picture view one at a time and framed on the figure as it is
+  (a seated or lying one too; an arms position or an upper body harness
+  from the hips up); every row is one height, and the list scrolls rather
+  than squeezing them; under the search box, "My positions" (or "My harnesses") shows
   only mine, and Save new preset (it was Save as preset, by the heading)
   is at the row's right. Mine follow a divider of the same words.
 

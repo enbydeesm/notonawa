@@ -107,7 +107,7 @@ export const WIDTHS = /** @type {const} */ ([1, 2, 3]);
 export const ROPE_RADIUS = /** @type {const} */ ({ 1: 0.5, 2: 0.75, 3: 1.05 });
 
 export const MAX_ROPES = 100;
-export const MAX_ROPE_POINTS = 200;
+export const MAX_ROPE_POINTS = 500;
 /** A point's layer on the body: 0 on the skin, up to 4 ropes out (the server's LAYERS). */
 export const LAYERS = /** @type {const} */ ([0, 4]);
 /** How far out a layer is (cm): half a medium rope's thickness, so stacked ropes read as stacked without jutting out. */
@@ -600,9 +600,23 @@ export const hashiraPoint = ([x, y, z]) => [HASHIRA, clamp(x, [-OFFSET, OFFSET])
  */
 export function cantAdd(pose, rope) {
   if (!rope && pose.ropes.length >= MAX_ROPES) return `A pose can have at most ${MAX_ROPES} ropes.`;
-  if (rope && rope.p.length >= MAX_ROPE_POINTS) return `A rope can have at most ${MAX_ROPE_POINTS} points. Start a new one.`;
+  // A full rope carries on in a new one (carryOn), as long as the pose has room for it.
+  if (rope && rope.p.length >= MAX_ROPE_POINTS && pose.ropes.length >= MAX_ROPES) return `A pose can have at most ${MAX_ROPES} ropes.`;
   if (pointCount(pose) >= MAX_POINTS) return "This pose has as many rope points as it can hold.";
   return null;
+}
+
+/**
+ * A rope full of points (MAX_ROPE_POINTS) finished, and a new rope to go
+ * on laying, tied on at its end (as Add rope ties one on), the same color
+ * and thickness: one rope as far as the rigger is concerned.
+ * @param {Pose} pose @param {Rope} rope the full one being laid
+ * @returns {{ pose: Pose, next: Rope }}
+ */
+export function carryOn(pose, rope) {
+  const done = finishRope(pose, rope);
+  const index = done.ropes.length - 1;
+  return { pose: done, next: { c: rope.c, w: rope.w, p: [ropeSpot(index, rope.p.length - 2, 1)] } };
 }
 
 /**

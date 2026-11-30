@@ -233,6 +233,8 @@ export function weightsAt(binding, rest, groups, p) {
 
 const motion = new Matrix4();
 const unrest = new Matrix4();
+/** Each skeleton's bones' last motions, by bone (deform). @type {WeakMap<Map<string, Object3D>, { world: number[], rest: Rest, dq: import("./pose-skinning.js").DualQuat }[]>} */
+const motionsKept = new WeakMap();
 
 /**
  * Where a point on the straight body is on the body as posed: moved by its
@@ -245,10 +247,20 @@ const unrest = new Matrix4();
  */
 export function deform(all, rest, { bones, weights }, p) {
   if (!bones.length) return p.clone();
+  let kept = motionsKept.get(all);
+  if (!kept) motionsKept.set(all, kept = []);
   const motions = bones.map((b) => {
+    // Each bone's motion is kept while its matrix (and the rest it's from)
+    // stays the same: a rope's points share a few bones, and a solver asks
+    // for them over and over.
+    const world = /** @type {Object3D} */ (all.get(BONES[b])).matrixWorld.elements;
+    const was = /** @type {typeof kept} */ (kept)[b];
+    if (was && was.rest === rest && world.every((v, i) => v === was.world[i])) return was.dq;
     const head = restHead(rest.heads, b);
     unrest.makeTranslation(-head.x, -head.y, -head.z);
-    return toDualQuat(motion.multiplyMatrices(/** @type {Object3D} */ (all.get(BONES[b])).matrixWorld, unrest).elements);
+    const dq = toDualQuat(motion.multiplyMatrices(/** @type {Object3D} */ (all.get(BONES[b])).matrixWorld, unrest).elements);
+    /** @type {typeof kept} */ (kept)[b] = { world: [...world], rest, dq };
+    return dq;
   });
   const [x, y, z] = dqTransform(blendDualQuats(motions, weights), [p.x, p.y, p.z]);
   return new Vector3(x, y, z);

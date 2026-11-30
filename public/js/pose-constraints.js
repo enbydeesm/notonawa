@@ -374,6 +374,41 @@ export function lockedStretches(pose, except = -1) {
 
 /** The most pairs of points a locked rope keeps apart (spread along it), so a long one stays quick. */
 const MOST_PAIRS = 40;
+/** The most pairs over all the locked ropes together (a harness can put on several). */
+const MOST_PAIRS_IN_ALL = 60;
+/** The most stretches measured over the skin, in keepLocked; more are measured straight. */
+const MOST_OVER_SKIN = 12;
+
+/**
+ * Each rope point bone's parent, up the body: a joint's angle moves its
+ * own part and those below it, and nothing else.
+ */
+const PARENT = Object.freeze(/** @type {Record<string, string>} */ ({
+  spine: "pelvis", chest: "spine", head: "chest",
+  ...Object.fromEntries(["l", "r"].flatMap((s) => [
+    [`${s}_shoulder`, "chest"], [`${s}_elbow`, `${s}_shoulder`], [`${s}_wrist`, `${s}_elbow`],
+    [`${s}_hip`, "pelvis"], [`${s}_knee`, `${s}_hip`], [`${s}_ankle`, `${s}_knee`], [`${s}_toes`, `${s}_ankle`],
+  ])),
+}));
+
+/** Whether a part is a joint's own or below it. @param {string} part @param {string} joint */
+function below(part, joint) {
+  for (let at = /** @type {string | undefined} */ (part); at; at = PARENT[at]) if (at === joint) return true;
+  return false;
+}
+
+/**
+ * Whether turning an angle can change the distance between two parts:
+ * only when it moves one and not the other. The whole body's tilt, height
+ * and place move both alike; the pelvis's and hips' angles are taken as
+ * changing anything (they turn the body round more than one point).
+ * @param {Angle} angle @param {string} a @param {string} b
+ */
+export function separates(angle, a, b) {
+  if (!("joint" in angle)) return false;
+  if (angle.joint === "pelvis" || angle.joint === "hips" || !(angle.joint in PARENT)) return true;
+  return below(a, angle.joint) !== below(b, angle.joint);
+}
 
 /**
  * Pairs of a locked rope's points on different parts (not next to each
@@ -394,6 +429,12 @@ export function lockedPairs(pose, except = -1) {
     return pairs.filter((_, k) => k % every === 0);
   });
 }
+
+/** At most `most` of a list, spread along it. @template T @param {T[]} list @param {number} most */
+const spread = (list, most) => {
+  const every = Math.ceil(list.length / most);
+  return every > 1 ? list.filter((_, k) => k % every === 0) : list;
+};
 
 /** The whole body's numbers, by what a change to them is called (keepLocked's `changed`). @type {Readonly<Record<string, readonly Angle[]>>} */
 const WHOLE = Object.freeze({ body: [{ body: 0 }, { body: 1 }, { body: 2 }], lift: [{ lift: true }], shift: [{ shift: 0 }, { shift: 1 }] });
@@ -418,23 +459,8 @@ const angleKey = (a) => ("joint" in a ? `${a.joint}.${a.i}` : "body" in a ? `bod
  * @returns {Pose}
  */
 export function keepLocked(before, after, changed, { except = -1, from = before } = {}) {
-  const stretches = lockedStretches(after, except);
-  if (!stretches.length || before.ropes.length !== after.ropes.length) return after;
-  const pairs = lockedPairs(after, except);
-  const skeleton = spare ??= makeSkeleton();
-  /** @param {Skeleton} sk @param {Pose} p */
-  const lengths = (sk, p) => {
-    const bent = bends(sk, p);
-    const at = (/** @type {number} */ index, /** @type {number} */ k) => ropePoint(sk, p.ropes[index].p[k], p);
-    return [
-      ...stretches.map(({ index, segment }) => segmentLength(sk, p, index, segment, bent)),
-      ...pairs.map(({ index, a, b }) => at(index, a).distanceTo(at(index, b))),
-    ];
-  };
-  posed(skeleton, before);
-  const was = lengths(skeleton, before);
-  posed(skeleton, after);
-  if (lengths(skeleton, after).every((l, k) => Math.abs(l - was[k]) < CLOSE)) return after;
+  const allStretches = lockedStretches(after, except);
+  if (!allStretches.length || before.ropes.length !== after.ropes.length) return after;
   const moved = changed ?? [
     ...Object.keys(after.joints).filter((n) => after.joints[n].some((a, i) => a !== before.joints[n]?.[i])),
     ...(after.body.some((a, i) => a !== before.body[i]) ? ["body"] : []),
@@ -443,9 +469,43 @@ export function keepLocked(before, after, changed, { except = -1, from = before 
   ];
   const touched = (/** @type {Angle} */ a) => ("joint" in a ? moved.includes(a.joint)
     : "body" in a ? moved.includes("body") : "shift" in a ? moved.includes("shift") : moved.includes("lift"));
+  /** The angles the change turns. @type {Angle[]} */
+  const turned = [];
+  for (const name of moved) {
+    const j = jointNamed(name);
+    if (j) j.moves.forEach((_, i) => turned.push(joint(name, i)));
+  }
+  // Only the lengths the change pulls on, and those the joints that may
+  // give to hold them pull on (a harness's bands round the trunk don't
+  // change when an arm moves): the rest stay as they are whatever's tried,
+  // and measuring them on every try made a harness's arms freeze.
+  const pulled = allStretches.filter(({ parts: [a, b] }) => turned.some((t) => separates(t, a, b)));
+  if (!pulled.length) return after;
   /** @type {Map<string, Angle>} */
   const free = new Map();
-  for (const { parts } of stretches) for (const part of parts) for (const a of chainFor(part)) if (!touched(a)) free.set(angleKey(a), a);
+  for (const { parts } of pulled) for (const part of parts) for (const a of chainFor(part)) if (!touched(a)) free.set(angleKey(a), a);
+  const trying = [...turned, ...free.values()];
+  const matters = (/** @type {string} */ a, /** @type {string} */ b) => trying.some((t) => separates(t, a, b));
+  const stretches = allStretches.filter(({ parts: [a, b] }) => matters(a, b));
+  const pairs = spread(lockedPairs(after, except).filter(({ index, a, b }) => matters(after.ropes[index].p[a][0], after.ropes[index].p[b][0])), MOST_PAIRS_IN_ALL);
+  const skeleton = spare ??= makeSkeleton();
+  // Many stretches (a harness locked) are measured straight, point to
+  // point, not over the skin: as good a hold on what's tied together, and
+  // the way over the skin, worked out for each on every try, took seconds.
+  const straight = stretches.length > MOST_OVER_SKIN;
+  /** @param {Skeleton} sk @param {Pose} p */
+  const lengths = (sk, p) => {
+    const bent = straight ? undefined : bends(sk, p);
+    const at = (/** @type {number} */ index, /** @type {number} */ k) => ropePoint(sk, p.ropes[index].p[k], p);
+    return [
+      ...stretches.map(({ index, segment }) => (straight ? at(index, segment).distanceTo(at(index, segment + 1)) : segmentLength(sk, p, index, segment, bent))),
+      ...pairs.map(({ index, a, b }) => at(index, a).distanceTo(at(index, b))),
+    ];
+  };
+  posed(skeleton, before);
+  const was = lengths(skeleton, before);
+  posed(skeleton, after);
+  if (lengths(skeleton, after).every((l, k) => Math.abs(l - was[k]) < CLOSE)) return after;
   const errors = (/** @type {Skeleton} */ sk, /** @type {Pose} */ trial) => lengths(sk, trial).map((l, k) => l - was[k]);
   const holds = (/** @type {Pose} */ p, /** @type {number} */ within) => {
     posed(skeleton, p);
@@ -474,7 +534,9 @@ export function keepLocked(before, after, changed, { except = -1, from = before 
   // it, from where it came from, until it holds.
   let best = from;
   let [lo, hi] = [0, 1];
-  for (let k = 0; k < HALVINGS; k++) {
+  // A drag asks on every move: past a moment, the nearest held so far does.
+  const until = Date.now() + HALVING_MS;
+  for (let k = 0; k < HALVINGS && Date.now() < until; k++) {
     const t = (lo + hi) / 2;
     const tried = hold(between(from, after, t));
     if (tried) [best, lo] = [tried, t];
@@ -487,6 +549,8 @@ export function keepLocked(before, after, changed, { except = -1, from = before 
 const HELD = 1;
 /** How many times a move that can't be held is halved, looking for how far it can go. */
 const HALVINGS = 5;
+/** How long the halving may take (ms) before the nearest held so far is used. */
+const HALVING_MS = 60;
 
 /**
  * A pose part of the way from one to another (its numbers in between).

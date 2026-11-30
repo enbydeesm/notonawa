@@ -193,6 +193,17 @@ export default async function () {
     $("#pose-turn-close").click(); await calm(200);
     return [...result, !!$("#pose-turn")];`), ["Turn body", false, 1, false]);
 
+  check("Body Presets' rows are all one height, as the harnesses' are, none squeezed over another, each with its two pictures", await run(`
+    ${openPicker("#pose-body-preset", "#pose-body-presets")}
+    for (let i = 0; i < 100 && document.querySelectorAll("#pose-body-presets img.preset-thumb[src]").length < 2 * BODY_COUNT; i++) await wait(100);
+    const rows = [...document.querySelectorAll("#pose-body-presets .preset-row")].map((r) => r.getBoundingClientRect());
+    const heights = new Set(rows.map((r) => Math.round(r.height)));
+    const apart = rows.every((r, i) => !i || r.top >= rows[i - 1].bottom - 1);
+    const pictures = document.querySelectorAll("#pose-body-presets img.preset-thumb[src]").length;
+    $("#pose-body-presets-close").click(); await calm(300);
+    return [heights.size, [...heights][0] >= 64, apart, pictures];`.replace("BODY_COUNT", String(BODY_NAMES.length))),
+  [1, true, true, 2 * BODY_NAMES.length]);
+
   // Saved presets. The body as it starts is the Standing preset, so it's
   // changed first (the head tipped), for there to be something to save.
   const myPresets = `(async () => {
@@ -604,15 +615,15 @@ async function harnesses({ tap, topDialog }) {
     $("#pose-mode-rope").click(); await calm(300);
     return [!!document.querySelector("dialog.pose-editor[open]"), $("#pose-mode-rope").getAttribute("aria-pressed")];`),
   [true, "true"]);
-  check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tengu, Tenshi, Strappado and Butterfly, each with its picture and the arms they set", await run(`
+  check("Upper opens Upper Body Harnesses: the search, My harnesses and Save new preset, then the Boxtie, Tengu, Tenshi, Strappado and Butterfly, each with its pictures from the front and behind and the arms they set", await run(`
     $("#pose-upper-harness").click(); await calm(300);
-    for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 5; i++) await wait(100);
+    for (let i = 0; i < 80 && document.querySelectorAll("#pose-upper-harnesses img.preset-thumb[src]").length < 10; i++) await wait(100);
     const d = $("#pose-upper-harnesses");
     return [d.querySelector("h2").textContent, [...d.querySelector(".preset-chips").children].map((b) => b.textContent),
       [...d.querySelectorAll(".preset-row")].map((r) => [r.querySelector(".preset-name-text").textContent, r.querySelector(".preset-sub").textContent]),
-      d.querySelectorAll("img.preset-thumb[src]").length, leakyFields()];`),
+      [...d.querySelectorAll(".preset-row")].filter((r) => r.querySelectorAll("img.preset-thumb[src]").length === 2).length, leakyFields()];`),
   ["Upper Body Harnesses", ["My harnesses", "Save new preset"],
-    [["Boxtie", "Arms: Boxtie"], ["Tengu", "Arms: Tengu"], ["Tenshi", "Arms: Arms closed"], ["Strappado", "Arms: Strappado"], ["Butterfly", "Arms free"]], 5, []]);
+    [["Boxtie", "Arms: Boxtie"], ["Tengu", "Arms: Tengu"], ["Tenshi", "Arms: Tenshi"], ["Strappado", "Arms: Strappado"], ["Butterfly", "Arms free"]], 5, []]);
   check("choosing the Boxtie puts it on as one change: the arms in Boxtie, its ropes added, a note with Undo; Undo takes it all off", await run(`
     $("#pose-upper-harnesses-b0").click(); await calm(500);
     const note = $("#pose-rope-note").textContent;

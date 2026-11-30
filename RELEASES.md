@@ -18,6 +18,8 @@ Harnesses in the poser
 - The rope's color and thickness are one button each, opening the choices. + Hardpoint is at the end of the hint.
 - Every position and harness picker shows a picture of each one, and has My positions (or My harnesses) to show only yours. Save as preset is now Save new preset.
 - On the Pose tab, Facing comes first, then Arms and Body.
+- Dragging an arm in a harness no longer freezes the poser: locked ropes are much quicker to move against.
+- A rope can have up to 500 points, and laying one past that carries on in a new rope tied on at its end.
 
 ## 2026.11.29.0908
 People, Location, and icon updates

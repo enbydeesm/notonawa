@@ -5,7 +5,7 @@ import * as page from "../../public/js/pose-format.js";
 import * as server from "../../src/poses/parse.js";
 import { makeSkeleton, posed } from "../../public/js/pose-skeleton.js";
 import { segmentLength } from "../../public/js/pose-cinch.js";
-import { keepLocked, keepRopes, keepSeesaws, lockedStretches, lockedPairs } from "../../public/js/pose-constraints.js";
+import { keepLocked, keepRopes, keepSeesaws, lockedStretches, lockedPairs, separates } from "../../public/js/pose-constraints.js";
 import { setUplineLength, uplineLength } from "../../public/js/pose-uplines.js";
 
 /** @typedef {import("../../public/js/pose-format.js").Pose} Pose */
@@ -149,3 +149,23 @@ describe("locked ropes", () => {
     }
   }, 120000);
 });
+
+describe("what a locked rope's lengths are measured for", () => {
+  it("only the lengths an angle can change: one part moved by it and the other not", () => {
+    const shoulder = { joint: "l_shoulder", i: 0 };
+    expect(separates(shoulder, "l_elbow", "chest")).toBe(true);
+    expect(separates(shoulder, "l_elbow", "l_wrist")).toBe(false);
+    expect(separates(shoulder, "chest", "spine")).toBe(false);
+    expect(separates({ joint: "spine", i: 0 }, "chest", "pelvis")).toBe(true);
+    // The whole body moves both parts alike; the pelvis's angles are taken as changing anything.
+    expect(separates({ body: 0 }, "l_elbow", "chest")).toBe(false);
+    expect(separates({ joint: "hips", i: 0 }, "chest", "spine")).toBe(true);
+  });
+
+  it("a locked band round the trunk doesn't hold back an arm it isn't on", () => {
+    const pose = { ...page.newPose(), ropes: [rope([["chest", 0, 0, 120], ["spine", 0, 0, 120], ["chest", 90, 0, 0]], { f: true })] };
+    const moved = { ...pose, joints: { ...pose.joints, l_shoulder: [40, 0, 0] } };
+    expect(keepLocked(pose, moved, ["l_shoulder"])).toBe(moved);
+  });
+});
+

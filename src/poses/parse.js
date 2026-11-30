@@ -147,7 +147,7 @@ export const MAX_ROPES = 100;
 /** Points in one rope. */
 /** A rope point's layer on the body: 0 on the skin, up to 4 ropes out. */
 export const LAYERS = Object.freeze([0, 4]);
-export const MAX_ROPE_POINTS = 200;
+export const MAX_ROPE_POINTS = 500;
 /** Points in one pose, all its ropes together. */
 export const MAX_POINTS = 3000;
 /** Poses on one tie, plan or workshop. */

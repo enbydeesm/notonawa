@@ -26,9 +26,10 @@ import { builtInFor, positionLine } from "./harness.js";
 /** @typedef {import("./harness.js").Harness} Harness */
 
 /**
- * Pictures for a picker's rows, drawn one at a time (the poser has one
- * picture view) and only while the picker's open; their URLs go with it.
- * @param {(data: Record<string, any>) => Promise<Blob>} draw
+ * Pictures for a picker's rows, the figure from the front and from behind,
+ * drawn one at a time (the poser has one picture view) and only while the
+ * picker's open; their URLs go with it.
+ * @param {(data: Record<string, any>) => Promise<Blob[]>} draw
  * @param {Promise<void>} closed
  */
 function thumbnails(draw, closed) {
@@ -42,18 +43,18 @@ function thumbnails(draw, closed) {
   });
   /** @param {Record<string, any>} data @returns {HTMLElement} */
   return (data) => {
-    const img = /** @type {HTMLImageElement} */ (h("img", { className: "preset-thumb", alt: "" }));
-    const box = h("span", { className: "preset-thumb-box", "aria-hidden": "true" }, img);
+    const imgs = [0, 1].map(() => /** @type {HTMLImageElement} */ (h("img", { className: "preset-thumb", alt: "" })));
+    const box = h("span", { className: "preset-thumb-box", "aria-hidden": "true" }, imgs);
     queue = queue.then(async () => {
       if (done) return;
       try {
-        const url = URL.createObjectURL(await draw(data));
-        if (done) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        urls.push(url);
-        img.src = url;
+        const blobs = await draw(data);
+        if (done) return;
+        blobs.forEach((blob, i) => {
+          const url = URL.createObjectURL(blob);
+          urls.push(url);
+          if (imgs[i]) imgs[i].src = url;
+        });
       } catch {
         // No picture: the row still has its name.
       }
@@ -131,7 +132,7 @@ const KIND_WORDS = /** @type {const} */ ({
  *   builtIn: readonly { name: string }[],
  *   posture: (kind: "body" | "arms") => Posture,
  *   apply: (preset: Record<string, any>) => void,
- *   picture?: (preset: Record<string, any>) => Promise<Blob>,
+ *   picture?: (preset: Record<string, any>) => Promise<Blob[]>,
  * }} options posture: the figure now, for presets of a kind (for body ones, as it would be on the
  *   default body, as body presets are); apply: puts a preset on it; picture: the figure in one
  * @returns {Promise<void>} once closed
@@ -295,7 +296,7 @@ const GROUP_WORDS = /** @type {const} */ ({ upper: "Upper Body Harnesses", lower
  *   group: "upper" | "lower",
  *   apply: (harness: Harness, source: string, name: string) => void,
  *   saveNew: (group: "upper" | "lower") => Promise<boolean>,
- *   picture?: (harness: Harness) => Promise<Blob>,
+ *   picture?: (harness: Harness) => Promise<Blob[]>,
  * }} options
  * @returns {Promise<void>} once closed
  */

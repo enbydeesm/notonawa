@@ -23,13 +23,24 @@ describe("the built-in harnesses", () => {
     expect(harness.builtInFor("lower")).toEqual([]);
   });
 
-  it("each go on a new pose as one the server takes, every rope locked and marked", () => {
+  it("each go on a new pose as one the server takes, every rope locked (as a rope laid in the poser is) and marked", () => {
     for (const h of harness.BUILT_IN) {
       const pose = harness.applyHarness(page.newPose(), h, /** @type {string} */ (h.key));
       expect(() => server.parsePose(pose)).not.toThrow();
       expect(pose.ropes.every((r) => r.f === true && r.g === `${h.key}.1`)).toBe(true);
       expect(() => harness.checkHarness(h)).not.toThrow();
     }
+  });
+
+  it("from step by step pictures are one continuous rope each, as they're tied (the Boxtie, from a video, is its bands and lines); one longer than a rope can be carries on tied to its end", () => {
+    for (const h of harness.BUILT_IN) {
+      if (h.key === "boxtie") continue;
+      // Each rope after the first starts tied on at the end of the one before.
+      h.ropes.slice(1).forEach((r, i) => expect(r.p[0]).toEqual(["rope", i, h.ropes[i].p.length - 2, 980]));
+      expect(h.ropes.slice(0, -1).every((r) => r.p.length === page.MAX_ROPE_POINTS)).toBe(true);
+    }
+    const tenshi = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "tenshi"));
+    expect(harness.positionLine(tenshi)).toBe("Arms: Tenshi");
   });
 
   it("set the arms they're tied in: the Boxtie's are the Boxtie arms preset's, the Butterfly leaves them", () => {

@@ -61,14 +61,14 @@ import {
   PICK_COLORS as COLORS, WIDTHS, HARDPOINT_RANGES, SHIFT_RANGE, RING_POINT, newPose, readPose, setJoint, setBody, setLift, setShift,
   setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
-  bonePoint, addPoint, movePoint, removePoint, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
+  bonePoint, addPoint, movePoint, removePoint, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
   samePose, isCinch, isUpline, setRopeColor, setGroupColor, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
 } from "./pose-format.js";
 import { poseView, poseImage } from "./pose-scene.js";
 import { SHAPE_RANGES, SHAPE_SLIDERS, DEFAULT_SHAPE, standingLift, sameShape } from "./figure-body.js";
 import { loadSettings, saveDefaultShape } from "./settings.js";
 import { canDrag, dragTo, onPlane, dragJoints, limbJoints } from "./pose-ik.js";
-import { makeSkeleton, posed, toBone, withShape, withBodyPresetOn, onDefaultBody, withHipsOn, keptLowest } from "./pose-skeleton.js";
+import { makeSkeleton, posed, toBone, withShape, withBodyPresetOn, onDefaultBody, withHipsOn, keptLowest, onBone } from "./pose-skeleton.js";
 import { keepAwake } from "./wake-lock.js";
 import { depths, clashingParts, settleClashes, behindBody, contactAccepted, clashesLeft, fixClashes } from "./pose-contact.js";
 import { cinchPoints, spotOn, segmentLength } from "./pose-cinch.js";
@@ -111,12 +111,15 @@ const PAN_PER_PX = 2 * Math.tan(19 * Math.PI / 180);
 
 /** The downloaded picture's size, as the visuals' full-size picture of a pose (poses-ui.js). */
 const PICTURE = { width: 900, height: 1200, type: "image/png" };
-/** The pickers' pictures of a position or harness, and the Save harness dialog's. */
-const THUMB = { width: 120, height: 160, type: "image/png" };
+/** The pickers' pictures of a position or harness (two, front and back), and the Save harness dialog's. */
+const THUMB = { width: 96, height: 128, type: "image/png" };
 const PREVIEW = { width: 240, height: 320, type: "image/png" };
-/** Where the pictures are seen from: a position from the front, a harness from behind (most are tied there). */
-const FRONT_CAMERA = /** @type {const} */ ([25, 8, 330, 95, 0, 0]);
-const BACK_CAMERA = /** @type {const} */ ([155, 10, 240, 125, 0, 0]);
+/** Where the pictures are seen from: a little round from the front, and from behind. */
+const FRONT_YAW = 20;
+const BACK_YAW = 200;
+/** The joints a picture keeps in view (the head's top is added). */
+const FRAME_JOINTS = Object.freeze(["chest", "spine", "l_shoulder", "r_shoulder", "l_elbow", "r_elbow", "l_wrist", "r_wrist",
+  "l_hip", "r_hip", "l_knee", "r_knee", "l_ankle", "r_ankle", "l_toes", "r_toes"]);
 /** The whole figure's shift sliders, in the order of its numbers. */
 const SHIFT_SLIDERS = /** @type {const} */ (["Across (cm)", "Front to back (cm)"]);
 
@@ -231,15 +234,39 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     /** A harness's name, by its key or id, for its ropes' names. @param {string} source */
     const harnessName = (source) => harnessNamed(source, myPresets.map((p) => ({ id: p.id, name: p.name })));
     /**
-     * A pose as the pickers picture it: seen from a camera, with nothing
-     * but the figure (and its ropes, if kept).
-     * @param {Pose} pose @param {readonly number[]} camera @param {boolean} [ropes]
+     * A pose as the pickers picture it: nothing but the figure (and its
+     * ropes, if kept).
+     * @param {Pose} pose @param {boolean} [ropes]
      * @returns {Pose}
      */
-    const pictureBase = (pose, camera, ropes = false) => {
+    const pictureBase = (pose, ropes = false) => {
       const { marks: _marks, ...rest } = pose;
-      return { ...rest, camera: /** @type {Pose["camera"]} */ ([...camera]), ring: null, bamboo: null, hashira: null, ropes: ropes ? rest.ropes : [] };
+      return { ...rest, ring: null, bamboo: null, hashira: null, ropes: ropes ? rest.ropes : [] };
     };
+    /**
+     * A pose seen from a side, framed on the figure as it is (kneeling,
+     * seated or lying, not where a standing one's middle would be), from
+     * the hips up when only the upper body matters.
+     * @param {Pose} pose @param {number} yaw @param {boolean} [upper]
+     * @returns {Pose}
+     */
+    const framed = (pose, yaw, upper = false) => {
+      posed(measuring, pose);
+      const at = [...FRAME_JOINTS.map((j) => onBone(measuring, j)), onBone(measuring, "head", [0, 24, 0])];
+      const hips = onBone(measuring, "l_hip").y;
+      const shown = upper ? at.filter((p) => p.y >= hips - 12) : at;
+      const ys = shown.map((p) => p.y);
+      const turn = yaw * Math.PI / 180;
+      const across = shown.map((p) => p.x * Math.cos(turn) - p.z * Math.sin(turn));
+      const [low, high] = [Math.min(...ys) - (upper ? 2 : 6), Math.max(...ys) + 4];
+      const wide = Math.max(...across) - Math.min(...across) + 16;
+      const xs = shown.map((p) => p.x), zs = shown.map((p) => p.z);
+      // The picture is 3 wide for 4 high: far enough back for the taller of the two.
+      const need = Math.max(high - low, wide * 4 / 3);
+      return setCamera(pose, [yaw, 6, need * 1.75, (low + high) / 2, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]);
+    };
+    /** A pose's two pictures, front and back. @param {Pose} pose @param {boolean} [upper] */
+    const twoPictures = async (pose, upper = false) => [await poseImage(framed(pose, FRONT_YAW, upper), THUMB), await poseImage(framed(pose, BACK_YAW, upper), THUMB)];
 
     const current = () => draft ?? history.pose;
 
@@ -322,9 +349,9 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     const openPresets = (kind) => pickPreset({
       kind, builtIn: kind === "body" ? BODY_PRESETS : ARMS_PRESETS,
       picture: (preset) => {
-        const base = pictureBase(history.pose, FRONT_CAMERA);
-        return poseImage(kind === "body" ? withBodyPresetOn(measuring, base, /** @type {BodyPreset} */ (preset))
-          : withPosture(base, withArmsPreset(base, /** @type {ArmsPreset} */ (preset))), THUMB);
+        const base = pictureBase(history.pose);
+        return twoPictures(kind === "body" ? withBodyPresetOn(measuring, base, /** @type {BodyPreset} */ (preset))
+          : withPosture(base, withArmsPreset(base, /** @type {ArmsPreset} */ (preset))), kind === "arms");
       },
       posture: (of) => (of === "body" ? onDefaultBody(measuring, history.pose) : history.pose),
       apply: (preset) => commit(kind === "body"
@@ -1154,9 +1181,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       pickHarness({
         group,
         picture: (harness) => {
-          const base = pictureBase(withShape(measuring, newPose(), history.pose.shape), BACK_CAMERA);
-          posed(measuring, base);
-          return poseImage(keptLowest(measuring, base, applyHarness(base, harness, "picture")), THUMB);
+          const base = pictureBase(withShape(measuring, newPose(), history.pose.shape));
+          return twoPictures(keptLowest(measuring, base, applyHarness(base, harness, "picture")), harness.group === "upper");
         },
         apply: putHarness,
         saveNew: saveHarness,
@@ -1202,7 +1228,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       }
       return askHarness({
         pose: history.pose, group, harnessName, positions: myPresets,
-        picture: (pose) => poseImage(pictureBase(pose, BACK_CAMERA, true), PREVIEW),
+        picture: (pose) => poseImage(framed(pictureBase(pose, true), BACK_YAW), PREVIEW),
         save: async (name, harness) => {
           await savePreset("harness", name, harness);
           myPresets = await savedPresets();
@@ -1541,16 +1567,23 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       const point = hit.kind === "ring" ? RING_POINT
         : hit.kind === "bamboo" ? bambooPoint(hit.along, /** @type {number[]} */ (history.pose.bamboo)[4])
           : hit.kind === "hashira" ? hashiraPoint(hit.mm) : bonePoint(hit.bone, hit.mm);
-      const started = laying ?? { c: color, w: width, p: [] };
+      let started = laying ?? { c: color, w: width, p: [] };
       // Wrap: a turn (or several) round the part tapped, from the tap.
       const turn = wrapping && hit.kind === "body" ? wrapPoints(hit.bone, hit.point) : [];
-      if (started.p.length + turn.length > MAX_ROPE_POINTS) {
-        sayRope(`A rope can have at most ${MAX_ROPE_POINTS} points. Finish this one and start another.`, true);
-        return;
+      if (started.p.length + Math.max(turn.length, 1) > MAX_ROPE_POINTS && layingKind !== "cinch") {
+        // Full: it's finished, and the laying carries on in a new rope tied on at its end.
+        const full = started.p.length;
+        const { pose: done, next } = carryOn(history.pose, started);
+        commit(done);
+        started = next;
+        layingKind = "added";
+        layingTaps = [];
+        sayRope(`That rope has ${full} points, as many as one can: it carries on in a new rope tied on at its end.`);
+      } else {
+        sayRope("");
       }
       layingTaps.push(started.p.length);
       laying = (turn.length ? turn : [point]).reduce(addPoint, started);
-      sayRope("");
       drawAll();
     }
 
