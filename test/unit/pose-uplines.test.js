@@ -6,8 +6,10 @@ import { JOINTS } from "../../public/js/figure-rig.js";
 import { makeSkeleton, posed } from "../../public/js/pose-skeleton.js";
 import { segmentLength } from "../../public/js/pose-cinch.js";
 import { dampedSolve, dampedSolveMany } from "../../public/js/pose-ik.js";
-import { uplineStretch, uplineLength, setUplineLength, lowestSkin, seesawSides, seesawLengths, setSeesawStart, SEESAW_END } from "../../public/js/pose-uplines.js";
-import { bodyEnd } from "../../public/js/pose-constraints.js";
+import { uplineStretch, uplineLength, setUplineLength, lockedToBody, lowestSkin, seesawSides, seesawLengths, setSeesawStart, SEESAW_END } from "../../public/js/pose-uplines.js";
+import { bodyEnd, keepLocked } from "../../public/js/pose-constraints.js";
+import { BUILT_IN, applyHarness } from "../../public/js/harness.js";
+import { ropePoint } from "../../public/js/pose-skeleton.js";
 import { Vector3 } from "../../public/js/vendor/three.js";
 
 /** @typedef {import("../../public/js/pose-format.js").Pose} Pose */
@@ -247,5 +249,53 @@ describe("solving several lengths at once", () => {
     const step = dampedSolveMany(columns, error);
     const got = error.map((_, r) => columns.reduce((sum, col, k) => sum + col[r] * step[k], 0));
     got.forEach((v, r) => expect(Math.abs(v - error[r])).toBeLessThan(0.4));
+  });
+});
+
+describe("an upline on a limb a locked rope ties to the body", () => {
+  // A strappado (one locked rope round the chest and both arms), face down
+  // under a bamboo, an upline from the rope near the elbow and one from the
+  // back of its top band: the arms can't turn on their own, so the body moves.
+  const strappado = () => {
+    let pose = /** @type {Pose} */ ({ ...page.newPose(), body: [90, 0, 0], lift: 110, bamboo: [0, 200, 0, 0, 100, 10] });
+    pose = applyHarness(pose, /** @type {any} */ (BUILT_IN.find((h) => h.key === "strappado")), "strappado");
+    const p = pose.ropes[0].p;
+    const back = p.findIndex((q) => q[0] === "chest" && /** @type {number} */ (q[3]) < 0);
+    const arm = p.findLastIndex((q) => q[0] === "l_elbow");
+    const up = (/** @type {number} */ seg) => rope([page.ropeSpot(0, seg, 0.5), ["bamboo", 0, 0, 0]]);
+    return { pose, back: up(back), arm: up(arm) };
+  };
+  /** How high an upline's end on the body is. @param {Pose} pose @param {number} index */
+  const spotY = (pose, index) => {
+    posed(skeleton, pose);
+    return ropePoint(skeleton, pose.ropes[index].p[0], pose).y;
+  };
+
+  it("moves only with the body", () => {
+    const { pose } = strappado();
+    expect(lockedToBody(pose, "r_elbow")).toBe(true);
+    expect(lockedToBody(pose, "l_knee")).toBe(false);
+    expect(lockedToBody(pose, "chest")).toBe(false);
+    expect(lockedToBody({ ...pose, ropes: pose.ropes.map(({ f, ...r }) => (void f, r)) }, "r_elbow")).toBe(false);
+  });
+
+  it("shortened raises the body, and keeping the harness's lengths doesn't undo it", () => {
+    const { pose: base, arm } = strappado();
+    const pose = { ...base, ropes: [...base.ropes, arm] };
+    const was = taut(pose, 1);
+    const next = keepLocked(pose, setUplineLength(pose, 1, 0, was - 15), undefined, { except: 1 });
+    expect(next).not.toBe(pose);
+    near(taut(next, 1) + (next.ropes[1].k ?? 0), was - 15);
+    expect(spotY(next, 1)).toBeGreaterThan(spotY(pose, 1) + 10);
+  });
+
+  it("from the back's band with one on the arm too, shortened brings the chest up, the arm's line holding", () => {
+    const { pose: base, back, arm } = strappado();
+    const pose = { ...base, ropes: [...base.ropes, back, arm] };
+    const was = [taut(pose, 1), taut(pose, 2)];
+    const next = keepLocked(pose, setUplineLength(pose, 1, 0, was[0] - 15), undefined, { except: 1 });
+    near(taut(next, 1), was[0] - 15);
+    held(taut(next, 2), was[1]);
+    expect(spotY(next, 1)).toBeGreaterThan(spotY(pose, 1) + 10);
   });
 });

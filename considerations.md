@@ -4140,6 +4140,14 @@ Slice 3: verifying.
 - **A limb stuck at a joint's limit starts again** swung forward, then
   out (`limbTo`): from hanging straight down, the steepest way up for an
   arm is backward, into the shoulder's limit.
+- **A limb a locked rope ties to the body moves with it** (`lockedToBody`:
+  a locked rope on that limb and on another part, as a strappado or any
+  harness ties the arms to the chest). Its line raises and lowers the
+  whole body, as a trunk line does, and as another held line it turns
+  nothing. Before, the arm turned on its own, which stretched the locked
+  rope, so keepLocked undid the whole change: the Length slider snapped
+  back after a long wait (found with a strappado on uplines from its back
+  band and its arms).
 
 ## Poser: a body hanging under its lines (November 2026)
 

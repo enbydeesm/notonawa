@@ -26,7 +26,7 @@
 import { DRAG_CHAINS } from "./pose-ik.js";
 import { makeSkeleton, posed } from "./pose-skeleton.js";
 import { LIFT_RANGE } from "./figure-rig.js";
-import { hangs, isCinch, setSlack, setJoint, clamp, canSeesaw, SLACK_RANGE } from "./pose-format.js";
+import { hangs, isCinch, setSlack, setJoint, clamp, canSeesaw, onBody, SLACK_RANGE } from "./pose-format.js";
 import { bends, segmentLength } from "./pose-cinch.js";
 import { capsules } from "./pose-contact.js";
 import { settle, chainFor, bodyEnd, WHOLE_BODY } from "./pose-constraints.js";
@@ -95,6 +95,39 @@ function otherStretches(pose, index) {
 /** Whether a part is the trunk's (the whole body carries it), not a limb's. @param {string} part */
 const onTrunk = (part) => !(part in DRAG_CHAINS);
 
+/** A limb's own parts, from where it joins the trunk out. @param {string} part */
+function limbParts(part) {
+  const side = part.slice(0, 2);
+  const arm = ["shoulder", "elbow", "wrist"].some((b) => part === side + b);
+  return (arm ? ["shoulder", "elbow", "wrist"] : ["hip", "knee", "ankle", "toes"]).map((b) => side + b);
+}
+
+/**
+ * Whether a limb moves only with the body: ropes with their lengths
+ * locked (a harness's, as a strappado ties the arms to the chest) tie it
+ * to the trunk, straight or through other limbs, so turning it alone
+ * would stretch them and keepLocked would undo the change. Limbs tied
+ * only to each other (the thighs together) still turn, taking each other
+ * along.
+ * @param {Pose} pose @param {string} part
+ * @returns {boolean}
+ */
+export function lockedToBody(pose, part) {
+  if (onTrunk(part)) return false;
+  const tied = new Set(limbParts(part));
+  const locked = pose.ropes.filter((rope) => rope.f && !isCinch(rope))
+    .map((rope) => rope.p.flatMap((point, k) => (onBody(rope, k) ? [/** @type {string} */ (point[0])] : [])));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const parts of locked) {
+      if (!parts.some((b) => tied.has(b)) || parts.every((b) => tied.has(b))) continue;
+      for (const b of parts) tied.add(b);
+      grew = true;
+    }
+  }
+  return [...tied].some(onTrunk);
+}
+
 /** Each angle once. @param {readonly Angle[]} angles @returns {Angle[]} */
 const once = (angles) => [...new Map(angles.map((a) => [JSON.stringify(a), a])).values()];
 
@@ -150,9 +183,16 @@ export function setUplineLength(pose, index, segment, length) {
 
   const raising = length < taut - 0.5;
   const lowering = length > taut + 0.5;
+  // A limb a locked rope ties to the body moves with it, as the trunk does.
+  /** @type {Map<string, boolean>} */
+  const tiedIn = new Map();
+  const asTrunk = (/** @type {string} */ p) => {
+    if (!tiedIn.has(p)) tiedIn.set(p, onTrunk(p) || lockedToBody(pose, p));
+    return /** @type {boolean} */ (tiedIn.get(p));
+  };
   // Whether this line carries the body: tied to the trunk, or to a limb of
   // a body off the floor with no taut line on its trunk.
-  const carries = onTrunk(part) || (offFloor && !held.some((o) => onTrunk(o.part)));
+  const carries = asTrunk(part) || (offFloor && !held.some((o) => asTrunk(o.part)));
   let next = setSlack(pose, index, 0);
 
   if (raising || (lowering && (carries ? offFloor : true))) {
@@ -169,8 +209,8 @@ export function setUplineLength(pose, index, segment, length) {
     };
     // The whole body's tilt and height, with the limbs the other lines are
     // tied to turning to keep their lengths.
-    const whole = once([...WHOLE_BODY, ...(onTrunk(part) ? [] : chainFor(part)), ...held.flatMap((o) => (onTrunk(o.part) ? [] : chainFor(o.part)))]);
-    if (onTrunk(part)) next = settle(next, whole, errors);
+    const whole = once([...WHOLE_BODY, ...(asTrunk(part) ? [] : chainFor(part)), ...held.flatMap((o) => (asTrunk(o.part) ? [] : chainFor(o.part)))]);
+    if (asTrunk(part)) next = settle(next, whole, errors);
     else {
       // The limb alone first; the body follows when the limb can't get
       // there and the line carries it (raising: always, once out of reach).
