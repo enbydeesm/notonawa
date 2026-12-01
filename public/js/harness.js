@@ -15,7 +15,7 @@
 // colored together.
 
 import { BUILT_IN_HARNESSES } from "./harness-data.js";
-import { ARM_JOINTS, ARMS_PRESETS, inPreset, restJoints } from "./figure-rig.js";
+import { ARM_JOINTS, ARMS_PRESETS, BODY_PRESETS, inPreset, restJoints, withBodyPreset } from "./figure-rig.js";
 import { HARNESS_GROUP, ROPE, HARDPOINTS, isCinch, MAX_ROPES } from "./pose-format.js";
 import { segmentSizes, SEGMENTS } from "./figure-body.js";
 
@@ -27,8 +27,11 @@ import { segmentSizes, SEGMENTS } from "./figure-body.js";
 /**
  * A harness: `key` (a built-in's), its name, which picker lists it, the arms position its
  * name is (a built-in's, shown under it), the body it was tied on, the angles it sets and its ropes.
- * @typedef {{ key?: string, name: string, group: Group, arms?: string | null, shape: Shape,
- *   joints: Record<string, number[]>, ropes: Rope[] }} Harness
+ * A built-in can also put the body in a body preset first (`body`, its name), say its position
+ * in its own words (`position`, the line under it), and name its other side's harness (`pair`,
+ * a futomomo's on the other leg: one goes on beside the other without asking).
+ * @typedef {{ key?: string, name: string, group: Group, arms?: string | null, body?: string, position?: string,
+ *   pair?: string, shape: Shape, joints: Record<string, number[]>, ropes: Rope[] }} Harness
  */
 
 /** The legs' joints: a lower body harness that folds them sets these. */
@@ -187,10 +190,12 @@ export function applyHarness(pose, harness, source) {
   const ropes = fitToShape(harness.ropes, harness.shape, pose.shape).map((r) => ({
     ...r, g, p: r.p.map((p) => /** @type {RopePoint} */ (p[0] === ROPE ? [ROPE, p[1] + base, p[2], p[3]] : [...p])),
   }));
+  const preset = harness.body ? BODY_PRESETS.find((p) => p.name === harness.body) : null;
+  const posture = preset ? withBodyPreset(pose, preset) : { joints: pose.joints, body: pose.body, lift: pose.lift };
   /** @type {Record<string, number[]>} */
-  const joints = { ...pose.joints };
+  const joints = { ...posture.joints };
   for (const [name, angles] of Object.entries(harness.joints)) if (name in joints) joints[name] = [...angles];
-  return { ...pose, joints, ropes: [...pose.ropes, ...ropes] };
+  return { ...pose, joints, body: [...posture.body], lift: posture.lift, ropes: [...pose.ropes, ...ropes] };
 }
 
 /**
@@ -257,7 +262,7 @@ export function harnessFrom(pose, chosen, { name, group }) {
  * @returns {string | null}
  */
 export function positionLine(harness, mine = []) {
-  if (harness.key) return harness.arms ? `Arms: ${harness.arms}` : (harness.group === "upper" ? "Arms free" : null);
+  if (harness.key) return harness.position ?? (harness.arms ? `Arms: ${harness.arms}` : (harness.group === "upper" ? "Arms free" : null));
   const names = Object.keys(harness.joints);
   if (names.some((n) => ARM_JOINTS.includes(n))) {
     const posture = { joints: { ...restJoints(), ...harness.joints }, body: /** @type {[number, number, number]} */ ([0, 0, 0]), lift: 0 };
@@ -267,6 +272,20 @@ export function positionLine(harness, mine = []) {
   }
   if (names.some((n) => LEG_JOINTS.includes(n))) return "Legs: as saved";
   return harness.group === "upper" ? "Arms free" : null;
+}
+
+/**
+ * What the poser says it set, after a harness's name ("Tengu added. Arms
+ * set to Tengu."), from its position line; "" when it set nothing.
+ * @param {string | null} line positionLine's
+ */
+export function setWords(line) {
+  if (!line || line === "Arms free") return "";
+  if (line === "Arms: as saved") return " Arms set as saved.";
+  if (line === "Legs: as saved") return " Legs set as saved.";
+  if (line.startsWith("Arms: ")) return ` Arms set to ${line.slice(6)}.`;
+  if (line.startsWith("Body: ")) return ` Position set to ${line.slice(6)}.`;
+  return ` ${line}.`;
 }
 
 export { HARNESS_GROUP };

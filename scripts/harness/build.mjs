@@ -8,17 +8,12 @@ import { newPose, withPosture } from "../../public/js/pose-format.js";
 import { ARMS_PRESETS, withArmsPreset, ARM_JOINTS } from "../../public/js/figure-rig.js";
 import { DEFAULT_SHAPE } from "../../public/js/figure-body.js";
 import { Vector3 } from "../../public/js/vendor/three.js";
-import { figure, sliceLoop, skinLine, point, planeLoop, joint, onParts, V, layRope, fewer, continuous } from "./lib.mjs";
+import { figure, sliceLoop, skinLine, planeLoop, joint } from "./lib.mjs";
+import { TRUNK_ARMS, TRUNK, rope, pts, laidOut, tapper, ring, turns, lineOf, inAir } from "./taps.mjs";
+import { LOWER } from "./lower.mjs";
 import { dump } from "./render.mjs";
 
-const TRUNK_ARMS = ["chest", "spine", "l_shoulder", "r_shoulder"];
-const TRUNK = ["chest", "spine"];
 const FOREARMS = ["l_elbow", "r_elbow", "l_wrist", "r_wrist"];
-
-// Harness ropes are locked, as a rope laid in the poser is: what they tie
-// stays together as the body moves.
-const rope = (points, more = {}) => ({ c: "jute", w: 2, f: true, p: points, ...more });
-const pts = (fig, list, layer = 0, only = null) => list.map((x) => point(fig, x, layer, only));
 
 /** A pose in an arms preset, on the default body. */
 function posedIn(armsName) {
@@ -49,78 +44,6 @@ function boxtie() {
   const x2 = rope(pts(fig, skinLine(fig, TRUNK, [[-9.5, 147.5, "front"], [12, 131, "front"]]), 2, TRUNK));
   return { key: "boxtie", name: "Boxtie", group: "upper", arms: "Boxtie", pose, ropes: [r1, r2, r3, x1, x2] };
 }
-
-
-
-/**
- * The built-ins from step by step pictures are one rope each, laid in
- * the order it's tied, as in real life (the Boxtie, from a video, stays
- * as its bands and lines). A rope has at most MAX_ROPE_POINTS points: a
- * longer one carries on in a new rope tied on at its end, as the poser
- * does when one is laid that long.
- */
-/**
- * One continuous rope from its taps (layRope: on the skin, a layer up
- * only where it crosses rope laid before), as ropes of at most
- * MAX_ROPE_POINTS each (continuous).
- * @param {string} key @param {any} fig @param {any[]} taps
- */
-function laidOut(key, fig, taps) {
-  const ropes = continuous(fig, layRope(fig, taps), rope);
-  console.log(key, ropes.map((r) => r.p.length).join(" + "), "points");
-  return ropes;
-}
-
-/** A tap on the skin of these parts, at x, y on a side (front, back, or the top, from inside). */
-function tapper(/** @type {any} */ fig) {
-  return (/** @type {number} */ x, /** @type {number} */ y, /** @type {"front" | "back" | "top" | "left" | "right"} */ face, names = TRUNK_ARMS, z = 0) =>
-    skinLine(fig, names, [[x, y, face, z], [x, y + 0.01, face, z]], { out: 0.8 })[0];
-}
-
-/**
- * A loop round a part, all the way round (back to where it started, so
- * the next turn carries on beside it), with only the taps it needs.
- * @template T @param {T[]} loop
- */
-const ring = (loop) => fewer([...loop, loop[0]]);
-
-/**
- * Turns round a part one after another, as a rope wrapped round it: each
- * starting beside where the one before started and going the same way
- * round (sliceLoop and planeLoop can start a loop elsewhere, or go the
- * other way), all the way round each.
- * The first starts where the rope comes from (`from`, if given), going
- * on the way it was going, so it doesn't double back into the turn.
- * @param {{ p: Vector3, v: number }[][]} loops @param {{ p: Vector3 } | null} [from]
- */
-function turns(loops, from = null) {
-  const out = [];
-  let prev = null;
-  for (const raw of loops) {
-    let loop = raw;
-    if (!prev && from) {
-      const near = loop.reduce((best, x, i) => (x.p.distanceTo(from.p) < loop[best].p.distanceTo(from.p) ? i : best), 0);
-      loop = [...loop.slice(near), ...loop.slice(0, near)];
-      const way = loop[0].p.clone().sub(from.p);
-      if (loop[1].p.clone().sub(loop[0].p).dot(way) < 0) loop = [loop[0], ...loop.slice(1).reverse()];
-    }
-    if (prev) {
-      const near = loop.reduce((best, x, i) => (x.p.distanceTo(prev[0].p) < loop[best].p.distanceTo(prev[0].p) ? i : best), 0);
-      loop = [...loop.slice(near), ...loop.slice(0, near)];
-      const way = prev[1].p.clone().sub(prev[0].p);
-      if (loop[1].p.clone().sub(loop[0].p).dot(way) < 0) loop = [loop[0], ...loop.slice(1).reverse()];
-    }
-    out.push(...ring(loop));
-    prev = loop;
-  }
-  return out;
-}
-
-/** A line over the skin through waypoints (skinLine's), with only the taps it needs (fewer). */
-function lineOf(/** @type {any} */ fig, /** @type {string[]} */ names, /** @type {any[]} */ way) {
-  return fewer(skinLine(fig, names, way, { step: 1.5, out: 0.8 }), 0.5);
-}
-
 function tengu() {
   const pose = posedIn("Tengu");
   const fig = figure(pose);
@@ -178,35 +101,64 @@ function tengu() {
 function butterfly() {
   const pose = posedIn("At sides");
   const fig = figure(pose);
+  const tap = tapper(fig);
   const WAIST = ["spine", "pelvis"];
   const BACK = [...TRUNK, "pelvis"];
-  // From the knot between the shoulder blades: over one shoulder and down
-  // across the front under the other breast, round that side to the knot;
-  // then the other strap the other way, crossing the first at the front;
-  // both traced again beside the first (doubled).
-  const strap = (/** @type {number} */ s, /** @type {number} */ dx) => lineOf(fig, TRUNK, [[0, 138, "back"], [(6 + dx) * s, 150, "back"],
-    [(9 + dx) * s, 157, "top", -3], [(9.5 + dx) * s, 150, "front"], [-(11 - dx) * s, 128.5, "front"]]);
-  const roundTo = (/** @type {number} */ s) => lineOf(fig, TRUNK, [[-(11 + 3) * s, 128.5, "front"], [0, 129, s > 0 ? "right" : "left", 0],
-    [-5 * s, 134, "back"], [0, 137.5, "back"]]);
-  // The chest band under the pecs, twice round, hitched at the knot.
-  const chest = turns([127.5, 125.7].map((y) => (sliceLoop(fig, TRUNK, 1, y, { n: 50, start: [0, -1] }))), roundTo(-1).at(-1));
-  // The stem down from the knot to a hojo cuff round the waist, twice round.
-  const stem = lineOf(fig, BACK, [[0, 124.5, "back"], [0, 116, "back"]]);
-  const waist = turns([114, 112.2].map((y) => (sliceLoop(fig, WAIST, 1, y, { n: 50, start: [0, -1] }))), stem.at(-1));
-  // Round the side to the front: the diamond, up to the chest band, down
-  // to a cow hitch on the waist rope and back up the other side.
-  // (Round the side the waist cuff was going.)
-  const k = Math.sign(waist.at(-1).p.x - waist.at(-2).p.x || 1);
+  const KNOT = 130.5;
+  const BAND = 127;
+  // 1-4. A loose larks head over one shoulder and down across the front
+  //      under the other breast, round that side to the larks head; the
+  //      second diagonal over the other shoulder, crossing the first at the
+  //      front; each traced again beside the first (doubled), weaving at
+  //      the front. The band under the breasts is the diagonals going round.
+  const strap = (/** @type {number} */ s, /** @type {number} */ dx) => lineOf(fig, TRUNK, [[0, KNOT + 1, "back"], [(6 + dx) * s, 150, "back"],
+    [(9 + dx) * s, 157, "top", -3], [(9.5 + dx) * s, 150, "front"], [-(11 - dx) * s, BAND + 1.2 - dx * 0.6, "front"]]);
+  const roundTo = (/** @type {number} */ s, /** @type {number} */ dy) => lineOf(fig, TRUNK, [[-(11 + 3) * s, BAND + dy, "front"], [0, BAND + dy, s > 0 ? "right" : "left", 0],
+    [-6 * s, BAND + dy, "back"], [-1.5 * s, KNOT - 1, "back"]]);
+  // 5. A full turn round both shoulder straps at the larks head, and a half
+  //    hitch on the far lower wrap: the first block. Then down the spine.
+  const block = [tap(2.5, KNOT + 2, "back", TRUNK), tap(-2.5, KNOT + 2, "back", TRUNK), tap(-2.5, KNOT - 1.5, "back", TRUNK), tap(2.5, KNOT - 1.5, "back", TRUNK),
+    tap(4, BAND - 1, "back", TRUNK), tap(1.5, BAND + 0.5, "back", TRUNK)];
+  // 6-7. Down the stem to a hojo cuff round the waist, three times round,
+  //      locked with a half hitch at the spine.
+  const stem = lineOf(fig, BACK, [[0, BAND - 2.5, "back"], [0, 116, "back"]]);
+  const waist = turns([114, 112.4, 110.8].map((y) => (sliceLoop(fig, WAIST, 1, y, { n: 50, start: [0, -1] }))), stem.at(-1));
+  const hitch = [tap(-2, 115.5, "back", BACK), tap(2, 109.5, "back", BACK), tap(1.5, 115, "back", BACK)];
+  // 8. Gently wrapped up the stem to reinforce it, a turn on each lower wrap.
+  const twist = [116.5, 118.5, 120.5, 122.5].map((y, i) => tap(i % 2 ? 1.3 : -1.3, y, "back", BACK));
+  const onWraps = [tap(-3, BAND + 1.5, "back", TRUNK), tap(-3.5, BAND - 1.8, "back", TRUNK), tap(3, BAND + 1.5, "back", TRUNK), tap(3.5, BAND - 1.8, "back", TRUNK)];
+  // 9. A full stop round the stem; out along the lower wrap to the side.
+  const stop = [tap(-1.8, BAND - 2.6, "back", TRUNK), tap(1.8, BAND - 3.4, "back", TRUNK), tap(-1.5, BAND - 3.8, "back", TRUNK)];
+  // 10-11. Along the lower wrap round to the front: a half hitch on it under
+  //        one breast, down to the waist rope at the middle (a cow hitch,
+  //        two half hitches), up to the wrap under the other breast, a half
+  //        hitch there, and on round the wrap to the back: the diamond.
+  const k = 1;
   const [near, far] = k > 0 ? ["left", "right"] : ["right", "left"];
-  const diamond = lineOf(fig, BACK, [[0, 113.5, near, 0], [9 * k, 114, "front"], [8 * k, 126, "front"], [0, 114, "front"], [-8 * k, 126, "front"],
-    [-9 * k, 114, "front"], [0, 113.5, far, 0], [-4 * k, 116, "back"], [0, 120, "back"]]);
-  // From the stem up to the knot, and the upper wraps: round each side,
-  // catching the shoulder strap and pulling it out from the neck, and back.
-  const up = lineOf(fig, TRUNK, [[0, 121, "back"], [0, 133, "back"]]);
-  const wrap = (/** @type {number} */ s) => lineOf(fig, TRUNK, [[1 * s, 133, "back"], [11 * s, 135, "back"],
-    [0, 137.5, s > 0 ? "left" : "right", 0], [11.5 * s, 141, "front"], [7 * s, 145.5, "front"]]);
-  const taps = [...strap(1, 0), ...roundTo(1), ...strap(-1, 0), ...roundTo(-1), ...strap(1, 1.6), ...roundTo(1), ...strap(-1, 1.6), ...roundTo(-1),
-    ...chest, ...stem, ...waist, ...diamond, ...up, ...wrap(1), ...[...wrap(1)].reverse().slice(1), ...wrap(-1)];
+  const diamond = [
+    ...lineOf(fig, TRUNK, [[8 * k, BAND - 2, "back"], [0, BAND - 1.5, near, 0], [12 * k, BAND - 1.5, "front"]]),
+    tap(8.5 * k, BAND + 1.5, "front", TRUNK), tap(7.5 * k, BAND - 2.5, "front", TRUNK), tap(9 * k, BAND - 2.5, "front", TRUNK),
+    tap(1, 115, "front", BACK), tap(-1.5, 112, "front", BACK), tap(1.5, 111, "front", BACK), tap(-1, 115.5, "front", BACK), tap(1.5, 115, "front", BACK),
+    tap(-8.5 * k, BAND - 2.5, "front", TRUNK), tap(-7.5 * k, BAND + 1.5, "front", TRUNK), tap(-9 * k, BAND - 2, "front", TRUNK),
+    ...lineOf(fig, TRUNK, [[-12 * k, BAND - 2, "front"], [0, BAND - 2, far, 0], [-6 * k, BAND - 2, "back"], [-1.5 * k, BAND - 1, "back"]]),
+  ];
+  // 12. Locked with an L friction on one side of the stem, a half hitch on the other.
+  const lock = (/** @type {number} */ dy) => [tap(-3, BAND + dy + 2, "back", TRUNK), tap(-1, BAND + dy - 1, "back", TRUNK), tap(1.5, BAND + dy + 1.5, "back", TRUNK),
+    tap(3, BAND + dy - 1.5, "back", TRUNK), tap(1, BAND + dy - 1, "back", TRUNK)];
+  // 13-14. Behind the lower wraps to the front, round one shoulder strap
+  //        above the breast and back (reverse tension, the strap pulled out
+  //        from the neck), behind the wraps and the stem, a full turn; the
+  //        same on the other side.
+  const pull = (/** @type {number} */ s) => lineOf(fig, TRUNK, [[2 * s, BAND - 0.5, "back"], [11 * s, BAND + 3, "back"],
+    [0, BAND + 7, s > 0 ? "left" : "right", 0], [11.5 * s, 140, "front"], [6.5 * s, 144.5, "front"]]);
+  const turnAt = [tap(1.8, BAND + 3.5, "back", TRUNK), tap(-1.8, BAND + 2.5, "back", TRUNK), tap(1.5, BAND + 1.5, "back", TRUNK)];
+  const taps = [
+    ...strap(1, 0), ...roundTo(1, 0), ...strap(-1, 0), ...roundTo(-1, -0.8), ...strap(1, 1.6), ...roundTo(1, -1.6), ...strap(-1, 1.6), ...roundTo(-1, -2.4),
+    ...block, ...stem, ...waist, ...hitch, ...twist, ...onWraps, ...stop, ...diamond, ...lock(0),
+    ...pull(1), ...[...pull(1)].reverse().slice(1), ...turnAt, ...pull(-1), ...[...pull(-1)].reverse().slice(1), ...turnAt,
+    // 15. Locked with an L friction on one side and a half hitch on the other.
+    ...lock(1.5),
+  ];
   return { key: "butterfly", name: "Butterfly", group: "upper", arms: null, pose, ropes: laidOut("butterfly", fig, taps) };
 }
 
@@ -220,49 +172,52 @@ function tenshi() {
     const side = s > 0 ? "l" : "r";
     const sh = joint(fig, `${side}_shoulder`), el = joint(fig, `${side}_elbow`), wr = joint(fig, `${side}_wrist`);
     const arm = [`${side}_shoulder`, `${side}_elbow`];
-    // A loose single column tie on the wrist, two turns.
-    const sct = turns([0, 1].map((k) => (planeLoop(fig, [`${side}_elbow`], el.clone().lerp(wr, 0.8 + 0.07 * k), wr.clone().sub(el), { n: 24 }))));
-    // The arm closed and wrapped loosely twice, near the wrist and nearer
-    // the elbow, each set locked with an X friction on the outside.
     const upperArm = el.clone().sub(sh);
-    const sets = [0.45, 0.78].map((f) => turns([0, 1].map((k) => (planeLoop(fig, arm, sh.clone().lerp(el, f + 0.06 * k), upperArm, { n: 30, out: 0.9 })))));
-    const outside = new Vector3(s, 0, -0.4);
-    const most = (/** @type {any[]} */ set) => set.reduce((a, b) => (b.p.dot(outside) > a.p.dot(outside) ? b : a));
+    const axis = upperArm.clone().normalize();
+    /** The way `dir` points turned `deg` round the upper arm. */
+    const turned = (/** @type {Vector3} */ dir, /** @type {number} */ deg) => dir.clone().applyAxisAngle(axis, (deg * Math.PI) / 180);
+    /** A turn's place furthest the way `dir` points. */
+    const most = (/** @type {any[]} */ loop, /** @type {Vector3} */ dir) => loop.reduce((x, y) => (y.p.dot(dir) > x.p.dot(dir) ? y : x));
+    // 1. A loose single column tie on the wrist, two turns; the arm closed.
+    const sct = turns([0, 1].map((k) => (planeLoop(fig, [`${side}_elbow`], el.clone().lerp(wr, 0.8 + 0.07 * k), wr.clone().sub(el), { n: 24 }))));
+    // 2-3. The closed arm wrapped loosely twice near the wrist, and twice
+    //      nearer the elbow, each set locked with an X friction on the
+    //      outside of the arm, behind.
+    const loops = [0.45, 0.78].map((f) => [0, 1].map((k) => planeLoop(fig, arm, sh.clone().lerp(el, f + 0.06 * k), upperArm, { n: 30, out: 0.9 })));
+    const behind = new Vector3(s, 0, -1).normalize();
+    const front = new Vector3(s * 0.4, 0, 1).normalize();
+    const friction = (/** @type {any[][]} */ set) => [most(set[0], turned(behind, 14)), most(set[1], turned(behind, -14)),
+      most(set[1], turned(behind, 14)), most(set[0], turned(behind, -14))];
+    const [nearWrist, nearElbow] = loops;
+    const wraps = [...turns(nearWrist, sct.at(-1)), ...friction(nearWrist), ...turns(nearElbow), ...friction(nearElbow)];
+    // 4. A turn round the stem, to the front, reversing on the wrap near the elbow.
+    // 5. A munter hitch on it, then up the front, reversing on the wrap near the wrist.
+    // 6. A full turn round the stem, a bight pulled through: a Yuki knot on the front of the arm.
+    const stem = (/** @type {number} */ f, /** @type {number} */ deg) => most(planeLoop(fig, arm, sh.clone().lerp(el, f), upperArm, { n: 30, out: 0.9 }), turned(front, deg));
+    const knots = [
+      most(nearElbow[1], turned(behind, 40)), most(nearElbow[1], turned(front, -40)),
+      stem(0.9, 8), stem(0.75, -8), stem(0.9, -14), stem(0.82, 10),
+      stem(0.6, -6), stem(0.41, 6), stem(0.4, -10), stem(0.55, 10),
+      stem(0.64, -18), stem(0.68, 18), stem(0.6, 4), stem(0.66, -10), stem(0.7, 4),
+    ];
     // Where it leaves the arm for the back: the inside of the elbow set, behind.
-    const leave = sets[1].reduce((a, b) => (b.p.x * s < a.p.x * s && b.p.z < a.p.z + 2 ? b : a));
-    arms[s] = { sct, sets, munter: [most(sets[0]), most(sets[1])], leave };
+    const leave = nearElbow[0].reduce((a, b) => (b.p.x * s < a.p.x * s && b.p.z < a.p.z + 2 ? b : a));
+    arms[s] = { sct, wraps, knots, yuki: knots.at(-1), leave };
   }
-  // The leftover through the other arm's Yuki knot and back, twisted with
-  // the first strand: a bridge of two strands across the back.
+  // 7. The leftover from each arm through the other's Yuki knot, the two
+  //    strands pulled together across the back and twisted.
   const y = (arms[1].leave.p.y + arms[-1].leave.p.y) / 2;
-  const across = (/** @type {number} */ s, /** @type {number} */ dy) => {
-    const way = [tap(8 * s, y + dy, "back", TRUNK), tap(3 * s, y - dy, "back", TRUNK), tap(-3 * s, y + dy, "back", TRUNK), tap(-8 * s, y - dy, "back", TRUNK)];
-    return way;
-  };
+  const across = (/** @type {number} */ s, /** @type {number} */ dy) => [tap(8 * s, y + dy, "back", TRUNK), tap(3 * s, y - dy, "back", TRUNK),
+    tap(-3 * s, y + dy, "back", TRUNK), tap(-8 * s, y - dy, "back", TRUNK)];
   const L = arms[1], R = arms[-1];
   const taps = [
-    // The left arm: its wrist, the wraps from the wrist up, the munter.
-    ...L.sct, ...L.sets[0], ...L.sets[1], ...L.munter, L.leave,
-    // Across the back to the right arm: its wraps from the elbow down, its wrist, the munter up the outside.
-    ...across(1, 0.6), R.leave, ...R.sets[1], ...R.sets[0], ...R.sct, R.munter[0], R.munter[1], R.leave,
-    // And back across, twisted with the first strand, to the left arm's knot.
-    ...across(-1, -0.6), L.leave,
+    // The left arm, start to Yuki knot; round the arm to the back and
+    // across to the right arm, tied the same; its leftover back across to
+    // the left arm's knot, twisted with the first strand.
+    ...L.sct, ...L.wraps, ...L.knots, L.leave, ...across(1, 0.6),
+    ...R.sct, ...R.wraps, ...R.knots, R.leave, ...across(-1, -0.6), L.leave, L.yuki,
   ];
   return { key: "tenshi", name: "Tenshi", group: "upper", arms: "Tenshi", pose, ropes: laidOut("tenshi", fig, taps) };
-}
-
-/**
- * A place off the skin (a stem running between the arms), kept on the
- * nearest of these parts' vertices' bone, so it moves with them.
- * @param {any} fig @param {string[]} names @param {Vector3} p
- */
-function inAir(fig, names, p) {
-  let best = -1, d = Infinity;
-  for (const v of onParts(names)) {
-    const q = V(fig.skin, v).distanceTo(p);
-    if (q < d) [best, d] = [v, q];
-  }
-  return { p, v: best, air: true };
 }
 
 // Strappado, from its step by step pictures: the arms behind, straight,
@@ -334,7 +289,7 @@ function strappado() {
   return { key: "strappado", name: "Strappado", group: "upper", arms: "Strappado", pose, ropes: laidOut("strappado", fig, taps) };
 }
 
-const HARNESSES = [boxtie, tengu, tenshi, strappado, butterfly];
+const HARNESSES = [boxtie, tengu, tenshi, strappado, butterfly, ...LOWER];
 
 const args = process.argv.slice(2);
 const json = args.includes("--json") ? args[args.indexOf("--json") + 1] : null;
@@ -348,15 +303,17 @@ if (json) {
   }
 }
 if (!only) {
-  const out = built.map(({ key, name, group, arms, pose, ropes }) => ({
-    key, name, group, arms, shape: [...DEFAULT_SHAPE],
-    joints: Object.fromEntries(ARM_JOINTS.map((j) => [j, pose.joints[j]])), ropes,
+  // Each one's own angles: an upper body one's arms (its position); a
+  // lower body one's the joints it says (`sets`), or a body preset by name.
+  const out = built.map(({ key, name, group, arms = null, pose, ropes, sets = ARM_JOINTS, body, position, pair }) => ({
+    key, name, group, arms, ...(body ? { body } : {}), ...(position ? { position } : {}), ...(pair ? { pair } : {}), shape: [...DEFAULT_SHAPE],
+    joints: Object.fromEntries(sets.map((j) => [j, pose.joints[j]])), ropes,
   }));
   writeFileSync("public/js/harness-data.js", `// Generated by scripts/harness/build.mjs: never edit. The built-in harnesses
 // (harness.js): each one's ropes as the poser keeps them, tied on the default
 // body in its arms position.
 
 /** @type {readonly import("./harness.js").Harness[]} */
-export const BUILT_IN_HARNESSES = Object.freeze(${JSON.stringify(out)});
+export const BUILT_IN_HARNESSES = Object.freeze(/** @type {import("./harness.js").Harness[]} */ (/** @type {unknown} */ (${JSON.stringify(out)})));
 `);
 }

@@ -36,13 +36,12 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
   as part of "Dangle" (the body hanging as one piece is built:
   considerations.md), and partial suspensions, where the floor carries
   part of the body.
-- **More built-in harnesses** (rope presets: the first four, and saving
-  my own, are built; considerations.md, "Poser: harnesses"). Upper: Bunny
-  ears, Lief's Hug Harness. Lower (none yet): Booty Basket /
-  Monoblock, Half Basket L and R, Futomomo L and R, Hip Loader, Moon Tie.
-  Each is authored in `scripts/harness/build.mjs` from tutorials or step
-  by step pictures, and checked by its picture in the poser. A lower body
-  one sets the legs it ties (as Boxtie sets the arms).
+- **More built-in harnesses** (rope presets: five upper, five lower and
+  saving my own are built; considerations.md, "Poser: harnesses"). Upper:
+  Bunny ears, Lief's Hug Harness. Lower: Monoblock, Half Basket L and R,
+  Hip Loader, Moon Tie. Each is authored in `scripts/harness/build.mjs`
+  (lower body ones in `lower.mjs`) from tutorials or step by step
+  pictures, and checked by its picture in the poser.
 - **Nerves on the body** (6–10, for rope safety: radial, ulnar, median,
   axillary, brachial plexus, common fibular, lateral femoral cutaneous,
   femoral, sciatic, saphenous), taken from Z-Anatomy (CC BY-SA 4.0,

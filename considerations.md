@@ -4424,8 +4424,24 @@ Harnesses are rope presets: ropes tied as one, put on the figure from the
 Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
 
 - **Built in**: the Boxtie (from a tutorial video), the Tengu (Tam's),
-  the Tenshi (Tifereth's) and the Strappado (from step by step pictures)
-  and the Butterfly, all upper body ones. The names are the plain ones,
+  the Tenshi (Tifereth's), the Strappado and the Butterfly (from step by
+  step pictures), upper body ones; and lower body ones from step by step
+  pictures: the Futomomo (one for each leg), the Hip harness, and the
+  Booty basket twice, sitting and standing. The Butterfly and Tenshi were
+  drawn again from their pictures (the Butterfly's waist cuff, the
+  diamond down to it, the straps pulled out from the neck; the Tenshi's
+  frictions and Yuki knots), each still one continuous rope, the Tenshi's
+  going across the back from one arm to the other where it's two ropes in
+  real life. A lower body one is laid from the body's own directions
+  (`frameOf`: the pelvis up the spine, hip to hip), so the same code ties
+  a seated or leaning body.
+- **What a lower body one sets**: the futomomo only its knee (bent 150°,
+  twisted out 20°), not the "leg folded" body preset, which would reset
+  the rest of a pose for no reason; one goes on beside the other leg's
+  without asking (`pair`). The hip harness sets nothing. The booty basket
+  is tied in a body preset (Sitting, legs closed; Chair pose for
+  standing) and puts the body in it (`body`), its line saying so ("Body:
+  Chair pose"). The names are the plain ones,
   "Tengu" and "Tenshi", to keep the picker short. Those four are one
   continuous rope each, laid in the order it's tied, as in real life
   (frictions and locks are passes of the same rope; past 300 points it

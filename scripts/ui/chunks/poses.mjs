@@ -670,6 +670,26 @@ async function harnesses({ tap, topDialog }) {
     (${buttonIn})("Remove Boxtie").click(); await calm(800);
     return [asked, $("#pose-rope-note").textContent.startsWith("Tengu added.")];`),
   [["Remove Boxtie?", ["Remove Boxtie", "Add on top"]], true]);
+  check("Lower lists the futomomo for each leg, the hip harness and the booty basket sitting and standing, with what each sets; a futomomo goes on beside the other leg's without asking, another lower body harness asks; Undo takes them off", await run(`
+    $("#pose-lower-harness").click(); await calm(300);
+    for (let i = 0; i < 80 && document.querySelectorAll("#pose-lower-harnesses img.preset-thumb[src]").length < 10; i++) await wait(100);
+    const rows = [...document.querySelectorAll("#pose-lower-harnesses .preset-row")].map((r) => [r.querySelector(".preset-name").firstChild.textContent, r.querySelector(".preset-sub")?.textContent ?? null]);
+    $("#pose-lower-harnesses-b0").click(); await calm(500);
+    const left = [$("#pose-rope-note").textContent];
+    $("#pose-lower-harness").click(); await calm(300);
+    $("#pose-lower-harnesses-b1").click(); await calm(500);
+    const right = [!${topDialog}?.querySelector("h2")?.textContent?.startsWith("Remove"), $("#pose-rope-note").textContent];
+    $("#pose-lower-harness").click(); await calm(300);
+    $("#pose-lower-harnesses-b4").click(); await calm(400);
+    const asked = ${topDialog}.querySelector("h2")?.textContent;
+    (${buttonIn})("Remove Futomomo, left leg and Futomomo, right leg").click(); await calm(800);
+    const basket = $("#pose-rope-note").textContent;
+    for (let i = 0; i < 3; i++) { $("#pose-undo").click(); await calm(300); }
+    return [rows, left[0], right, asked, basket];`),
+  [[["Futomomo, left leg", "Left knee folded"], ["Futomomo, right leg", "Right knee folded"], ["Hip harness", null],
+    ["Booty basket, sitting", "Body: Sitting, legs closed"], ["Booty basket, standing", "Body: Chair pose"]],
+  "Futomomo, left leg added. Left knee folded. Undo", [true, "Futomomo, right leg added. Right knee folded. Undo"],
+  "Remove Futomomo, left leg and Futomomo, right leg?", "Booty basket, standing added. Position set to Chair pose. Undo"]);
   check(FORMAT === 2
     ? "Save new preset asks which ropes to keep (named as the poser names them: the Tengu's now), with a picture and where it's listed, and saves my harness, listed under My harnesses with the arms it's saved in"
     : "Save new preset says saving harnesses needs the newer format", await run(`

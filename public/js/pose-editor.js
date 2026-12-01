@@ -53,7 +53,7 @@ import {
 import { canReach } from "./joint-limits.js";
 import { pickPreset, pickTurn, pickHarness } from "./preset-picker.js";
 import { askHarness } from "./harness-save-dialog.js";
-import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine, harnessesOn, groupNamed } from "./harness.js";
+import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine, harnessesOn, groupNamed, setWords } from "./harness.js";
 import { popover } from "./pose-popover.js";
 import { savedPresets, savePreset } from "./pose-presets.js";
 import { canSaveHarnesses } from "./store/index.js";
@@ -1206,7 +1206,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       // upper body one): take it off first, or add this one on top. Its
       // ropes keep their layers either way.
       let start = history.pose;
-      const on = harnessesOn(start, harness.group, (s) => groupNamed(s, myPresets));
+      // (A futomomo goes on beside the one on the other leg.)
+      const on = harnessesOn(start, harness.group, (s) => groupNamed(s, myPresets)).filter((h) => h.source !== harness.pair);
       if (on.length) {
         const names = [...new Set(on.map((h) => harnessName(h.source)))];
         const words = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -1228,10 +1229,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       const before = start;
       posed(measuring, before);
       commit(keptLowest(measuring, before, applyHarness(before, harness, source)), true);
-      const line = positionLine(harness, myPresets);
-      const set = line?.startsWith("Arms: ") ? (line === "Arms: as saved" ? " Arms set as saved." : ` Arms set to ${line.slice(6)}.`)
-        : line === "Legs: as saved" ? " Legs set as saved." : "";
-      sayRopeUndo(`${name} added.${set}`);
+      sayRopeUndo(`${name} added.${setWords(positionLine(harness, myPresets))}`);
     }
 
     /**

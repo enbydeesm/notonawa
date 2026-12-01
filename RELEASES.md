@@ -12,7 +12,8 @@ new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
 ## Next
 Harnesses in the poser
-- The Rope tab has harnesses: tap Upper to put a Boxtie, Tengu, Tenshi, Strappado or Butterfly on the figure in one go. Its arms are set to the position the harness is tied in, and Undo takes it all off. Lower body harnesses are on the way.
+- The Rope tab has harnesses: tap Upper to put a Boxtie, Tengu, Tenshi, Strappado or Butterfly on the figure in one go. Its arms are set to the position the harness is tied in, and Undo takes it all off.
+- Tap Lower for a futomomo on either leg (it folds just that knee), a hip harness, or a booty basket sitting or standing (it puts the body in that position).
 - Save ropes you've laid as your own harness from the same picker (Save new preset), to put on any pose later.
 - Tap a harness's rope and change its color: it asks whether to color the whole harness or just that rope. Ropes are named now, like "Boxtie · rope 2" or "Rope 3 – Chest".
 - The rope's color and thickness are one button each, opening the choices. + Hardpoint is at the end of the hint.

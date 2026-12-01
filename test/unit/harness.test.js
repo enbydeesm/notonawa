@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import * as harness from "../../public/js/harness.js";
 import * as page from "../../public/js/pose-format.js";
 import * as server from "../../src/poses/parse.js";
-import { ARMS_PRESETS } from "../../public/js/figure-rig.js";
+import { ARMS_PRESETS, BODY_PRESETS } from "../../public/js/figure-rig.js";
 import { DEFAULT_SHAPE } from "../../public/js/figure-body.js";
 
 /** @typedef {import("../../public/js/pose-format.js").Rope} Rope */
@@ -15,12 +15,53 @@ const rope = (p, more = {}) => ({ c: "jute", w: 2, p, ...more });
 const BOXTIE = /** @type {import("../../public/js/harness.js").Harness} */ (harness.BUILT_IN.find((h) => h.key === "boxtie"));
 
 describe("the built-in harnesses", () => {
-  it("are the Boxtie, Tengu, Tenshi, Strappado and Butterfly, upper body ones", () => {
+  it("are the Boxtie, Tengu, Tenshi, Strappado and Butterfly upper body ones, and the futomomo (each leg), hip harness and booty basket (sitting and standing) lower body ones", () => {
     expect(harness.BUILT_IN.map((h) => [h.key, h.name, h.group])).toEqual([
       ["boxtie", "Boxtie", "upper"], ["tengu", "Tengu", "upper"], ["tenshi", "Tenshi", "upper"], ["strappado", "Strappado", "upper"],
-      ["butterfly", "Butterfly", "upper"],
+      ["butterfly", "Butterfly", "upper"], ["futomomo-l", "Futomomo, left leg", "lower"], ["futomomo-r", "Futomomo, right leg", "lower"],
+      ["hip", "Hip harness", "lower"], ["basket-sitting", "Booty basket, sitting", "lower"], ["basket-standing", "Booty basket, standing", "lower"],
     ]);
-    expect(harness.builtInFor("lower")).toEqual([]);
+    expect(harness.builtInFor("lower").map((h) => h.key)).toEqual(["futomomo-l", "futomomo-r", "hip", "basket-sitting", "basket-standing"]);
+  });
+
+  it("the futomomo folds only its knee (150°, twisted out 20°), leaving the rest of the pose, and goes on beside the other leg's", () => {
+    const right = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "futomomo-r"));
+    expect(right.joints).toEqual({ r_knee: [150, 20] });
+    expect(right.pair).toBe("futomomo-l");
+    const start = page.newPose();
+    const pose = harness.applyHarness({ ...start, joints: { ...start.joints, r_hip: [30, 0, 0] }, lift: 80 }, right, "futomomo-r");
+    expect(pose.joints.r_knee).toEqual([150, 20]);
+    expect(pose.joints.r_hip).toEqual([30, 0, 0]);
+    expect(pose.lift).toBe(80);
+    expect(harness.positionLine(right)).toBe("Right knee folded");
+    expect(harness.ropeLabel(pose, 0, () => "Futomomo, right leg")).toBe("Futomomo, right leg · rope 1");
+  });
+
+  it("the booty basket puts the body in its body preset; the hip harness sets nothing", () => {
+    const standing = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "basket-standing"));
+    const chair = /** @type {any} */ (BODY_PRESETS.find((p) => p.name === "Chair pose"));
+    const pose = harness.applyHarness(page.newPose(), standing, "basket-standing");
+    expect(pose.body).toEqual(chair.body);
+    expect(pose.lift).toBe(chair.lift);
+    expect(pose.joints.l_knee[0]).toBe(chair.joints.l_knee[0]);
+    expect(harness.positionLine(standing)).toBe("Body: Chair pose");
+    const sitting = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "basket-sitting"));
+    expect(harness.positionLine(sitting)).toBe("Body: Sitting, legs closed");
+    const hip = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "hip"));
+    expect(hip.joints).toEqual({});
+    const start = { ...page.newPose(), lift: 50 };
+    expect(harness.applyHarness(start, hip, "hip").joints).toEqual(start.joints);
+    expect(harness.applyHarness(start, hip, "hip").lift).toBe(50);
+  });
+
+  it("say what they set when put on", () => {
+    expect(harness.setWords("Arms: Tengu")).toBe(" Arms set to Tengu.");
+    expect(harness.setWords("Arms: as saved")).toBe(" Arms set as saved.");
+    expect(harness.setWords("Legs: as saved")).toBe(" Legs set as saved.");
+    expect(harness.setWords("Body: Chair pose")).toBe(" Position set to Chair pose.");
+    expect(harness.setWords("Left knee folded")).toBe(" Left knee folded.");
+    expect(harness.setWords("Arms free")).toBe("");
+    expect(harness.setWords(null)).toBe("");
   });
 
   it("each go on a new pose as one the server takes, every rope locked (as a rope laid in the poser is) and marked", () => {
