@@ -3,14 +3,14 @@
 Planned features and known gaps that still need building. Once something
 is built, move what we decided into [considerations.md](considerations.md)
 (with the reasons) and take it off this list. Decisions that need no code
-change, and "revisit if…" notes, stay in considerations.md.
+change, and "revisit if…" notes, stay in [considerations.md](considerations.md).
 
 
 ## Drop `users.email`
 
 **Status:** planned, at the next full rebuild of `users`.
 
-The column is a leftover from Cloudflare Access: migration 0003 overwrote each email with the user's id, and new users get email = id, because SQLite won't drop a UNIQUE column and rebuilding `users` would cascade-delete every journal row (DROP TABLE runs an implicit DELETE). Drop it the next time `users` has to be rebuilt anyway, children first, like migration 0002. See "Passkey sign-in as built" in considerations.md.
+The column is a leftover from Cloudflare Access: migration 0003 overwrote each email with the user's id, and new users get email = id, because SQLite won't drop a UNIQUE column and rebuilding `users` would cascade-delete every journal row (DROP TABLE runs an implicit DELETE). Drop it the next time `users` has to be rebuilt anyway, children first, like migration 0002. See "Passkey sign-in as built" in [considerations.md](considerations.md).
 
 ## Finishing a photo import that stopped part-way through a tie
 
@@ -26,7 +26,7 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 
 ## Poses: what's next
 
-**Status:** planned, after poses (built 2026-10-23; see considerations.md).
+**Status:** planned, after poses (built 2026-10-23; see [considerations.md](considerations.md)).
 
 - **Stepping through a sequence**: a plan's poses one after another, with
   the one before shown faintly behind.
@@ -34,7 +34,7 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 - **Animated transitions** between a sequence's poses.
 - **Limbs with weight**: unsupported limbs and the head drooping, perhaps
   as part of "Dangle" (the body hanging as one piece is built:
-  considerations.md), and partial suspensions, where the floor carries
+  [considerations.md](considerations.md)), and partial suspensions, where the floor carries
   part of the body.
 - **Rope presets** (a chest harness, hip harness, futomomo, cuffs, and my
   own saved). After the encryption branch merges: it changes how presets

@@ -3,7 +3,12 @@
 A private rope journal: plan ties, log what happened, and keep notes on the
 people and places involved. Design ideas we've weighed live in
 [considerations.md](considerations.md); planned features that still need
-building live in [roadmap.md](roadmap.md).
+building live in [roadmap.md](roadmap.md). [architecture.md](architecture.md)
+describes the components, trust boundaries, every data element and every
+use case, and
+[threat-model.md](threat-model.md) the threats to them (Shostack's four
+questions: security threats with STRIDE per element, privacy threats with
+LINDDUN per element).
 
 ## AI behavior rules
 
@@ -28,9 +33,28 @@ building live in [roadmap.md](roadmap.md).
   new one. Check with `npx wrangler d1 migrations list notonawa --remote`.
   Test every migration on a copy of the local database first
   (`--persist-to <copy of .wrangler/state>`), seeded with linked data.
+- **Keep [architecture.md](architecture.md) and [threat-model.md](threat-model.md) current**: a new or changed
+  flow, data element, route, outside service or trust boundary updates
+  both (its components, data, use case and its sequence diagram, and
+  security and privacy threats, Mermaid only), and a fixed threat gets
+  its status changed. A change to what's collected, stored, readable or
+  kept is also checked for LINDDUN's privacy threats, and against
+  [PRIVACY.md](PRIVACY.md). In
+  the data flow diagram a flow starts and ends at a component or actor,
+  never at a trust boundary (add a component if one is missing). A data
+  element row describes one element: two things kept together get a row
+  each. In a sequence diagram every request gets its response (`-->>`),
+  D1's and R2's to the API Worker included, unless the requester neither
+  waits for it nor cares whether it worked (a cron trigger, ending the
+  crypto Worker, a push delivered to the service worker).
+- **Refer to the repo's other Markdown files with links**, relative to the
+  file they're in (`[considerations.md](considerations.md)`, or
+  `[its README](scripts/figure/README.md)`), not as bare names or in
+  backticks, except inside code blocks and for files that no longer
+  exist.
 - **Record design decisions** that we weigh but don't adopt in
-  considerations.md with the reasons, and planned features that still need
-  building in roadmap.md (moving them to considerations.md once built).
+  [considerations.md](considerations.md) with the reasons, and planned features that still need
+  building in [roadmap.md](roadmap.md) (moving them to [considerations.md](considerations.md) once built).
 - **When the user's request won't work as stated** (e.g. it conflicts with a
   database constraint), say so, explain why, and propose the closest working
   alternative instead of silently changing it.
@@ -110,7 +134,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   (`getUser`: the session's user), `routes.js` (`/api/auth/register|login/
   options|verify`, `/api/auth/recover`, `/api/auth/logout`).
 - `src/link/`: signing in on a new device with one that's signed in
-  (migration 0034; see considerations.md, "Linking a device as built").
+  (migration 0034; see [considerations.md](considerations.md), "Linking a device as built").
   `parse.js` (pure: X-Wing's public key and the sealed key by length,
   `LINK_MINUTES`, 5), `db.js`, `routes.js` (signed out, routed in
   `index.js` before signing in is checked: `POST /api/link` with `{
@@ -120,7 +144,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   /api/link/:id` (the public key), `POST /api/link/:id/approve` with `{
   sealed_key }` (fresh session), `DELETE /api/link/:id`). Expired ones go
   in the daily clean-up.
-- `src/push/`: push notifications (migration 0035; considerations.md,
+- `src/push/`: push notifications (migration 0035; [considerations.md](considerations.md),
   "Push notifications as built"). `webpush.js` (pure apart from WebCrypto:
   RFC 8291 encryption, VAPID, `newVapidKeys`), `parse.js` (pure: the push
   services' hosts only, a subscription, `KINDS` (`connections`,
@@ -163,7 +187,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `plans` by id (workshops import last; the page swaps in the tie ids it
   got back, `remapWorkshops`). Drawings are in the export as
   their lines (a zip with an SVG of each), and imported by the page
-  through `POST /api/drawings`. See considerations.md,
+  through `POST /api/drawings`. See [considerations.md](considerations.md),
   "Export, import and deletion as built".
 - `src/media/`: photos and videos on ties, plans and workshops (migration
   0010, workshops since 0018; files in the R2 bucket `PHOTOS`). `parse.js` (pure: limits, including 5
@@ -284,7 +308,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   Worker can't open its own backups; `names.js` (pure). The key pair comes
   from `scripts/backup-keys.mjs`; `scripts/restore-backup.mjs` opens one.
 - `src/consent/` and `src/policy-version.js`: agreeing to the privacy
-  policy again. `policy-version.js` is generated from PRIVACY.md by
+  policy again. `policy-version.js` is generated from [PRIVACY.md](PRIVACY.md) by
   `scripts/privacy-html.mjs` (never edit it): `POLICY_VERSION` (new
   accounts agree to it), `CONSENT_VERSION` (anyone who agreed to an older
   one must agree again) and `CONSENT_SUMMARY`. `parse.js` (pure:
@@ -304,7 +328,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   is logged, and doesn't fail the request).
 - `src/shares/`: shares, sealed copies of a profile, tie, plan or workshop
   that someone else opens with a link (migrations 0022, 0023 and 0027; see
-  considerations.md, "Sharing between accounts" and "Photos and videos in
+  [considerations.md](considerations.md), "Sharing between accounts" and "Photos and videos in
   shares as built"). `parse.js` (pure: kinds,
   expiries, limits (50 an account, live or being uploaded, a 2 MB
   snapshot, up to 30 photos and videos (5 videos) sized as mine, counted
@@ -329,7 +353,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   is sealed with the link's own key, which the server only ever has sealed
   with the owner's.
 - `src/connections/`: connections between accounts, made by accepting a
-  profile invite that offers one (migration 0026; see considerations.md,
+  profile invite that offers one (migration 0026; see [considerations.md](considerations.md),
   "Connecting accounts as built"). Each account has its own row of a
   connection (`owner_id`, `peer_id`, `invited`, its own sealed `label`,
   `answered`), so pages only ever see their own row's id; deleting one
@@ -397,7 +421,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `src/stats/`: the analytics' data (`parse.js`: pure, the filters and
   `ROLE_GROUPS`; `db.js`; `routes.js`: `POST /api/stats/ties`, the ties in a
   date range with only what the counting needs, filtered by my role and by
-  any of the chosen people, locations and tags). See considerations.md,
+  any of the chosen people, locations and tags). See [considerations.md](considerations.md),
   "Analytics".
 - `src/tags/`: tags, shared by ties, plans and workshops (`parse.js` parses and
   matches names, ignoring capitals; `db.js`: `tagStatements` and
@@ -410,7 +434,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `scripts/releases.mjs` (never edit it): `APP_VERSION`, up to which new
   accounts start as having seen the release notes.
 - `public/`: `index.html` (the app: a `<template id="view-…">` for each
-  view), `privacy.html` (built from PRIVACY.md; a separate page, opened from
+  view), `privacy.html` (built from [PRIVACY.md](PRIVACY.md); a separate page, opened from
   the app in a new tab), `import-template.csv` (the "Your data" view's CSV
   template), shared `app.css`, and scripts in `public/js/`: `app.js` (the
   shell: shows the view for the address, handles links and Back/Forward),
@@ -493,7 +517,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   like it's there already; its photos' thumbnails, and each photo sealed
   as mine in the crypto Worker (`adoptShareFile`) and uploaded with
   the store's `uploadSealed`)),
-  format 2, built but not used yet (considerations.md, "Encrypt
+  format 2, built but not used yet ([considerations.md](considerations.md), "Encrypt
   everything: the formats"): `crypto/records.js` (pure: item keys
   `k2.`, sealed bodies `e2.` padded to 256 bytes, bound to user, kind, id
   and version; `RECORD_KINDS`), `crypto/files.js` (pure: v3 files, a key
@@ -633,7 +657,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   kind), `import-dedupe.js` (pure: import duplicates from candidates),
   `seal-leftovers.js` (encrypting older plain text), `links.js` (pure: album
   links, checked before sealing and again before being made clickable),
-  `releases.js` (generated from `VERSION` and RELEASES.md: `APP_VERSION`,
+  `releases.js` (generated from `VERSION` and [RELEASES.md](RELEASES.md): `APP_VERSION`,
   `RELEASES`),
   `version-rules.js` (pure: whether to reload) and `version-check.js`
   (a page left open over a deploy: the sign-in and Unlock views ask
@@ -1054,8 +1078,8 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 ### Commands
 
 - `npm run check`: lint + type check + tests, and checks `public/privacy.html`
-  matches PRIVACY.md, the release files match VERSION and RELEASES.md and
-  `public/js/vendor/` matches node_modules. Run before a release.
+  matches [PRIVACY.md](PRIVACY.md), the release files match VERSION and [RELEASES.md](RELEASES.md) and
+  `public/js/vendor/` matches node_modules and every Mermaid diagram renders. Run before a release.
 - `npm run check:changed [-- <area>…] [-- --ui] [-- --jobs N] [-- --list]`: lint, type
   check and every Vitest test (about 1½ minutes), then (with `--ui`) only
   the walkthrough chunks of the areas changed since the last commit, or of
@@ -1067,22 +1091,26 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   2026.10.28.2104; older releases end in 001, 002… that day), shown on
   sign-in and in the menu, so open pages and installed apps reload into
   it (`version-check.js`). It's written to `VERSION`, `## Next` in
-  RELEASES.md is renamed to it, the release files are rebuilt, and the
+  [RELEASES.md](RELEASES.md) is renamed to it, the release files are rebuilt, and the
   Worker deployed with `--tag <version>`. Production's changed files are
   committed afterwards; dev puts them back. Plain `npm run deploy` refuses
   (npm drops a `--dev` given without `--`, so there's no default). It refuses a version not
   newer than the one being served (twice in a minute).
 - `node scripts/releases.mjs`: rebuild `public/js/releases.js` and
-  `src/app-version.js` after editing RELEASES.md. New notes go under a
+  `src/app-version.js` after editing [RELEASES.md](RELEASES.md). New notes go under a
   `## Next` heading at the top (`- ` bullets), left out of the app until
   a deploy names it; releases are newest first, none newer than `VERSION`.
   Never edit `VERSION` by hand.
 - `scripts/figure/` (Python, with Anny and PyTorch kept outside the repo;
-  see its README): rebuild the poser's body, `public/figure/body-*.bin` and
+  see [its README](scripts/figure/README.md)): rebuild the poser's body, `public/figure/body-*.bin` and
   `public/js/figure-body-data.js`. A changed body needs a new file name.
 - `node scripts/world-map.mjs <ne_110m_admin_0_countries.geojson>`:
   rebuild `public/js/world-shapes.js`, the Analytics map's country
   outlines, from Natural Earth's 1:110m countries (downloaded; not kept).
+- `npm run diagrams [-- --out <dir>]` (`scripts/diagrams.mjs`): render
+  every Mermaid diagram in the root's Markdown files with mermaid-cli, in
+  the Chrome in `CHROME_PATH` (or Google Chrome's usual place); fails if
+  one doesn't render (in `npm run check`). `--out` keeps the SVGs.
 - `node scripts/vendor.mjs`: copy `public/js/vendor/` again from
   node_modules after updating a vendored package (mediabunny, three, uqr,
   hpke-js (@hpke/core, @hpke/hybridkem-x-wing), @mediabunny/aac-encoder: its bundle split into the page's side and
@@ -1093,7 +1121,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   [--remote | --dev]`: the bug reports and ideas sent from the app, newest first.
   Answer one with `notice.mjs --user <id>`.
 - `node scripts/privacy-html.mjs`: rebuild `public/privacy.html` after
-  editing PRIVACY.md. A wording change stamps today's date on the policy
+  editing [PRIVACY.md](PRIVACY.md). A wording change stamps today's date on the policy
   and makes a new version (`src/policy-version.js`). Add
   `--require-consent "what changed"` when people must agree again; post a
   notice first for changes they should hear about before they take effect.
@@ -1164,7 +1192,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   with `ownership mismatch`, which the Worker turns into "Linked item not found."
 - **Always check whether a code path should set `updated_at`.** Nothing updates
   it automatically (we chose not to use triggers, to avoid a second write per
-  UPDATE; see considerations.md). Any UPDATE to a table with an `updated_at`
+  UPDATE; see [considerations.md](considerations.md)). Any UPDATE to a table with an `updated_at`
   column (people, profile_notes, locations, plans, ties, workshops, drawings, poses, pose_presets) should normally include
   `updated_at = ${NOW}`.
 - **Timestamps are ISO text**, e.g. `2026-10-11T21:51:00Z`. In SQL, use the
@@ -1332,7 +1360,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 
 ### Privacy rules
 
-The plan and reasons are in considerations.md ("Privacy and
+The plan and reasons are in [considerations.md](considerations.md) ("Privacy and
 accounts"); [PRIVACY.md](PRIVACY.md) is the policy. Keep it true: when a
 change affects what's collected, stored, readable or kept, update it too.
 

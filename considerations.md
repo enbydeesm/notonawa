@@ -44,14 +44,14 @@ Each one left the app working and shippable on its own.
   sign-in as built"). *Before encryption because the keys hang off
   passkeys and the recovery code.*
 - **Account export, import and deletion**, plus the retention rules in
-  PRIVACY.md: JSON export, delete-account (one cascading delete), encrypted
+  [PRIVACY.md](PRIVACY.md): JSON export, delete-account (one cascading delete), encrypted
   operator backups with a fixed retention, and import (from an export or a
   CSV). *Built 2026-10-13; see "Export, import and deletion as built".*
   *Built before encryption while it was simple; the encryption features
   each extended it.*
 - **Optional recovery email**, stored only as a salted hash, so the
   operator can check that someone asking to recover an account owns it.
-  PRIVACY.md strongly recommends a second passkey and the recovery code,
+  [PRIVACY.md](PRIVACY.md) strongly recommends a second passkey and the recovery code,
   and says recovery isn't guaranteed. *Built 2026-10-14; see "Recovery
   email as built".*
 - **Single-page app** (no change in behaviour). One document with a
@@ -130,7 +130,7 @@ Each one left the app working and shippable on its own.
     only its URL, plus `worker-src 'self'`.
   - The PRF output passes through the page (`navigator.credentials` only
     runs there): transfer the buffer to the Worker so the page's copy is
-    emptied. PRIVACY.md says so.
+    emptied. [PRIVACY.md](PRIVACY.md) says so.
   - Wraps are checked by unwrapping them before upload: the server can't
     tell a bad wrap from a good one.
   - Once notes are encrypted, the recovery email's ⓘ text should add that
@@ -138,7 +138,7 @@ Each one left the app working and shippable on its own.
     says signing in that way doesn't unlock them.)
 - **Titles, names, dates, ratings, links, tags, location coordinates and map
   links stay readable by the server** so filtering, sorting and paging keep
-  working server-side. PRIVACY.md says so plainly. **Revisit** encrypting
+  working server-side. [PRIVACY.md](PRIVACY.md) says so plainly. **Revisit** encrypting
   people's names and location coordinates/map links, now that encrypted
   notes are done.
 - **Passkeys without PRF** unlock with the recovery code. **Revisit** if that
@@ -307,17 +307,17 @@ it signs in without unlocking), or the recovery code.
   calls `PublicKeyCredential.signalUnknownCredential` where the browser has
   it, so the passkey can disappear from the user's password manager.
 - **Daily cleanup:** a cron trigger (`src/cleanup.js`) deletes ended
-  sessions and expired challenges, as PRIVACY.md promises.
+  sessions and expired challenges, as [PRIVACY.md](PRIVACY.md) promises.
 - **Backups:** `scripts/backup.mjs --remote` exports D1 and encrypts it
   (PBKDF2-SHA256 600k + AES-256-GCM via WebCrypto, header authenticated).
   The plaintext backups from earlier migrations were deleted (2026-10-13).
   **Kept 30 days** (`RETENTION_DAYS` in `scripts/backup-lib.mjs`), as
-  PRIVACY.md says; confirmed 2026-10-19. It first kept 7, matching D1's
+  [PRIVACY.md](PRIVACY.md) says; confirmed 2026-10-19. It first kept 7, matching D1's
   rolling history on the Free plan, and had to run weekly for that to
   hold. Since the Worker's own daily backup (see "Notices, agreeing to
   policy changes, and daily backups" below, also 30 days), this script is
   only an extra copy on the Mac, and deletes old ones only when it runs,
-  so it should run at least monthly. PRIVACY.md's "up to 30 days" for
+  so it should run at least monthly. [PRIVACY.md](PRIVACY.md)'s "up to 30 days" for
   D1's own history covers both the Free plan's 7 days and Paid's 30.
 - **Import**: from an export, or a CSV of ties (one per row:
   date, title, type, duration, rating, location, latitude, longitude, people
@@ -443,7 +443,7 @@ it signs in without unlocking), or the recovery code.
   script out (strict CSP with Trusted Types, no third-party code) and
   limiting where data could go (`connect-src 'self'` stops `fetch` to other
   sites; it could still be written into a readable field through our own
-  API, or carried off by navigating the page). PRIVACY.md says so. The
+  API, or carried off by navigating the page). [PRIVACY.md](PRIVACY.md) says so. The
   Worker's operations for notes act on whole records (decrypt a tie's notes
   for display, search), never a general `decrypt(ciphertext)`: that limits
   misuse a little, not entirely.
@@ -543,7 +543,7 @@ it signs in without unlocking), or the recovery code.
   (`search-match.js`): title, notes and linked plans' titles. Notes of ties
   not on screen never reach the page. `POST /api/ties/search` takes
   `match_ids` and refuses `q`; it still filters, sorts and pages. The server
-  learns which ties matched (not the keyword); PRIVACY.md says so. This
+  learns which ties matched (not the keyword); [PRIVACY.md](PRIVACY.md) says so. This
   fixed "Keyword search ignores case for A–Z only" (below).
 - **Import duplicates** (decided 2026-10-14): the import preview returns
   `candidates: [{ i, notes }]` (my ties the same in all but the notes, from
@@ -563,7 +563,7 @@ it signs in without unlocking), or the recovery code.
   walkthrough).
 - **Starting a new key** empties the encrypted fields in the same batch, and
   deletes profile notes, whose description can't be empty (an API test
-  found the NOT NULL failure). PRIVACY.md already says what the old key
+  found the NOT NULL failure). [PRIVACY.md](PRIVACY.md) already says what the old key
   encrypted is lost.
 - **No sentence on D1's history or backups holding pre-encryption plain
   text** (decided 2026-10-14): only test data existed then.
@@ -606,7 +606,7 @@ Agreed 2026-10-14, before building:
   (2026-10-20, "Dragging photos into order"), with these buttons kept.
 - **Ties list** shows a photo count only, not thumbnails (up to 100
   decrypts a page). **Revisit** if thumbnails are wanted there (also in
-  roadmap.md as an idea).
+  [roadmap.md](roadmap.md) as an idea).
 - **Deleting** a tie, plan or the account, or starting a new key, deletes
   the rows in D1 (cascades) and then the R2 files. Rows and files can't
   change in one transaction, so the daily clean-up deletes files that have
@@ -653,7 +653,7 @@ Agreed 2026-10-14, before building:
   ids. **Known gap:** if an import stops part-way through one tie's
   photos, running it again skips that tie (it has some photos already).
   Fixing it is in [roadmap.md](roadmap.md).
-- **Backups** are of D1 only: photos aren't backed up, which PRIVACY.md
+- **Backups** are of D1 only: photos aren't backed up, which [PRIVACY.md](PRIVACY.md)
   says. (True of `scripts/backup.mjs` and of the daily backup added
   later.)
 - **Deploying** (done): create the bucket (`npx wrangler r2 bucket create
@@ -691,7 +691,7 @@ and poses in one order", both save with `PUT /api/visuals/order`).
 
 ### Videos as built
 
-Built 2026-10-20, from what was weighed on 2026-10-14 (roadmap.md). No
+Built 2026-10-20, from what was weighed on 2026-10-14 ([roadmap.md](roadmap.md)). No
 migration: `media.kind` already allowed `video`.
 
 - **Re-encoded, not box-rewritten.** Rewriting MP4/MOV boxes by hand would
@@ -841,7 +841,7 @@ The `WHEN` clause stops it looping and lets code set its own value when needed.
 - Some automatic changes would count as edits, e.g. deleting a location empties
   `ties.location_id` and would bump the tie's `updated_at`.
 
-**Instead:** code sets `updated_at` explicitly, and CLAUDE.md has a rule
+**Instead:** code sets `updated_at` explicitly, and [CLAUDE.md](CLAUDE.md) has a rule
 to check for it on every write path.
 
 **Revisit if:** stale `updated_at` values start causing bugs, or something
@@ -1207,10 +1207,10 @@ tables (migration 0014).
   album links.
 - **Version and release notes.** The version is the release date and that
   day's release number, `YYYY.MM.DD.NNN` (three digits, so they compare as
-  text). RELEASES.md holds the notes, built into the page and the Worker by
-  `scripts/releases.mjs`, as PRIVACY.md is. Each account stores the last
+  text). [RELEASES.md](RELEASES.md) holds the notes, built into the page and the Worker by
+  `scripts/releases.mjs`, as [PRIVACY.md](PRIVACY.md) is. Each account stores the last
   version whose notes it saw (`users.seen_release`, plain text like the
-  other settings, and in PRIVACY.md). After unlocking, any releases since
+  other settings, and in [PRIVACY.md](PRIVACY.md)). After unlocking, any releases since
   then are shown together in one dialog, newest first (up to 10), so
   several releases in a day mean one dialog, not several; closing it in
   any way counts as seen. New accounts start on the current version, so
@@ -1232,7 +1232,7 @@ Built for release 2026.10.20.001 (migration 0015).
   before What's new, one after the other, never both at once. The text is
   WELCOME.md, built into `welcome-text.js` by `scripts/welcome.mjs` and
   drawn with `h()` (the CSP and Trusted Types rule out putting HTML on the
-  page), as RELEASES.md and PRIVACY.md are built. It mentioned features
+  page), as [RELEASES.md](RELEASES.md) and [PRIVACY.md](PRIVACY.md) are built. It mentioned features
   not built yet (the map, workshops) on purpose; both are built now.
 - **Feedback goes to D1, with email as the other way.** The app can't send
   email, and a `mailto:` link alone isn't a form. So the form saves to a
@@ -1241,7 +1241,7 @@ Built for release 2026.10.20.001 (migration 0015).
   account: we don't have anyone's email address. The form also links to
   our email for a screenshot or an answer by email. Feedback is plain
   text, as we have to read it; the form warns not to put journal details
-  in it, and PRIVACY.md says so. It's in the export and deleted with the
+  in it, and [PRIVACY.md](PRIVACY.md) says so. It's in the export and deleted with the
   account (import ignores it, like notices). The kind starts blank and is
   required, so it's a choice, not a default. Ten a day per account,
   counted in the insert itself.
@@ -1273,7 +1273,7 @@ Built for release 2026.10.20.001 (migration 0015).
   destination), so no other address or service is involved. It says only
   the kind (a bug report, or feedback for an idea), the app version and
   the time, with the script to read it, so nothing anyone wrote is copied
-  into the inbox and PRIVACY.md needed no change. It's sent once the
+  into the inbox and [PRIVACY.md](PRIVACY.md) needed no change. It's sent once the
   report is saved; if it fails, the report is still saved and the error is
   logged. A daily digest from the cron job is the plan once reports are
   more frequent.
@@ -1287,7 +1287,7 @@ Built for release 2026.10.20.002 (migration 0016).
   identifying than anything else we keep, and nothing on the server needs
   to read them: every people search already runs on the device. Names and
   pronouns stay readable (the pickers, import's matching by name and the
-  ties' "With:" line use them), as PRIVACY.md says. The educator flag is
+  ties' "With:" line use them), as [PRIVACY.md](PRIVACY.md) says. The educator flag is
   readable too: a yes/no, which a workshop's educators list will need.
 - **The names are one sealed column (`people.aliases`), not a table.** A
   JSON list of `{ platform, alias }` (`public/js/aliases.js`), sealed
@@ -1483,7 +1483,7 @@ about 6 minutes, too slow to run after every change.
     in nothing for dropped pins or addresses.
 
   Leaning to Nominatim. Either service would see a location (from
-  Cloudflare's address, not the user's), so PRIVACY.md would need to say
+  Cloudflare's address, not the user's), so [PRIVACY.md](PRIVACY.md) would need to say
   so, with a notice first. A pasted street address wouldn't be stored.
 - **The Locations dialog**, as on People: "Add a Location" with the +
   first, a search card, and the form in a dialog that + and tapping a name
@@ -1560,7 +1560,7 @@ about 6 minutes, too slow to run after every change.
 - **"Not now" is per device, for good**, in localStorage
   (`install-dismissed`), like the light/dark mode. Not an account setting:
   installing is per device, and it would mean a migration for little.
-  Nothing about it is sent to us, so PRIVACY.md isn't changed (it doesn't
+  Nothing about it is sent to us, so [PRIVACY.md](PRIVACY.md) isn't changed (it doesn't
   mention the stored mode either).
 - **Known gap**: Safari can't tell the page whether the app is already
   installed, so someone who installed it but opens it in a Safari tab
@@ -1637,7 +1637,7 @@ us (migration 0035, `src/push/`, `public/sw.js`, `push.js`).
   files to clean up, and the daily backup holds them.
 - **Not encrypted, by choice**; the caption is. The server checks the
   format (known colors and widths, whole-number points on the canvas) and
-  stores only those fields. PRIVACY.md says drawings are readable and not
+  stores only those fields. [PRIVACY.md](PRIVACY.md) says drawings are readable and not
   to put identifying details in one. Captions are sealed like notes
   (`drawings.caption` in both encrypted-column lists), not bound to the
   drawing's id as photo captions are, so a copy needs no re-sealing and a
@@ -1711,7 +1711,7 @@ us (migration 0035, `src/push/`, `public/sw.js`, `push.js`).
   again, and is far bigger. Rope points are kept in millimetres from a bone,
   in the bone's own directions, so a rope stays on the arm it was laid on
   when the arm moves. **Not encrypted, by choice**, as drawings aren't; the
-  caption is. PRIVACY.md says so.
+  caption is. [PRIVACY.md](PRIVACY.md) says so.
 - **One copy of the joint limits each side**, page and server, kept in step
   by a unit test (as drawings' format is), and the tests pose the figure
   with three.js's math (`pose-skeleton.js` has no drawing in it) to check
@@ -1754,7 +1754,7 @@ us (migration 0035, `src/push/`, `public/sw.js`, `push.js`).
   view, which the export doesn't load. Import saves them once the journal
   is in, onto items with none yet, as drawings (`import-poses.js`; the
   data page's `importSaved` does both).
-- **Left out for now** (see roadmap.md): ropes that follow the body's
+- **Left out for now** (see [roadmap.md](roadmap.md)): ropes that follow the body's
   surface between points, a second figure, props, and animation.
   (Dragging a limb came next: "Poser: dragging limbs, typed values, saved
   presets", below.)
@@ -1936,7 +1936,7 @@ us (migration 0035, `src/push/`, `public/sw.js`, `push.js`).
   anatomy atlas (github.com/authorOd/3d-anatomy-atlas) has CPAL-1.0 code,
   so we wouldn't take its code. Its nerves come from Z-Anatomy (CC BY-SA),
   which is where we'd take the nerves from, for the overlay
-  (roadmap.md).
+  ([roadmap.md](roadmap.md)).
 - **Always an adult.** Anny's age slider at 0.5 sits between "child" and
   "young adult", so its own demo's default is a teenager. The figure's age
   is fixed at Anny's young-adult setting, with no age slider.
@@ -2606,7 +2606,7 @@ below).
   file can't link to anyone: an id that isn't one of my live connections
   is refused like any other. Shares by me are listed but not imported.
   The round-trip test covers both a kept and a refused link.
-- **PRIVACY.md** must say what the server holds: sealed shares until they
+- **[PRIVACY.md](PRIVACY.md)** must say what the server holds: sealed shares until they
   end, their counts, and connections that people chose. Whether existing
   accounts must agree again is a decision for when it's written: nothing
   new is collected unless someone chooses to share, so a notice may do.
@@ -2663,7 +2663,7 @@ Built 2026-10-26 (migration 0026). What changed from the plan above, and why:
   someone, and not on "Me"; the rest come in unlinked, counted as
   `links_dropped` in the preview and the result. The export lists my rows
   (`account.connections`: id, invited, label, answered, created_at).
-- **PRIVACY.md** now covers sharing and connections (and the About fields
+- **[PRIVACY.md](PRIVACY.md)** now covers sharing and connections (and the About fields
   from phase 1), as a wording change with a new version, not one people
   must agree to again: nothing new is collected unless someone shares or
   connects. A notice should go out before deploying.
@@ -2864,14 +2864,14 @@ tests and the walkthrough included.
 
 1. **Two notes fields on people** (about 1 day). *Built 2026-10-24.* The
    About field's label and whether it's shown come from `person-about.js`
-   (pure). PRIVACY.md isn't changed yet: it's folded into phase 4's update,
+   (pure). [PRIVACY.md](PRIVACY.md) isn't changed yet: it's folded into phase 4's update,
    so people see one new policy version when sharing arrives (until then it
    names fewer encrypted fields than there are, never more). Migration 0021:
    `people.about`, encrypted. `src/encryption/config.js` and
    `crypto/fields.js`, `src/resources/config.js`, the People dialog (About
    me on my profile, Private notes on every card, About them shown and
    not editable on others' when filled), export and import
-   (`src/data/shape.js`, `import-parse.js`, `journal-fields.js`), PRIVACY.md
+   (`src/data/shape.js`, `import-parse.js`, `journal-fields.js`), [PRIVACY.md](PRIVACY.md)
    (one more encrypted field). Tests: the encrypted-columns unit test, the
    export round trip, the People walkthrough chunk. *First: small, no new
    ideas, and invites need it.*
@@ -2935,7 +2935,7 @@ tests and the walkthrough included.
    one-card-per-connection index. Import keeping or refusing links. Routes to accept
    one (inside opening an invite) and remove one; the two disclosures; the
    link icon on cards and in the dialog; Remove link; connections in Shared
-   by me and the export; PRIVACY.md, and a notice. Tests: `test/db/` for
+   by me and the export; [PRIVACY.md](PRIVACY.md), and a notice. Tests: `test/db/` for
    the triggers and index, API for accept, remove, account deletion
    from either side and import (kept, refused, another account's), the walkthrough for the disclosures and the icon.
 5. **Ties, plans and workshops** (3 days). *Built 2026-10-26, no
@@ -3007,7 +3007,7 @@ tests and the walkthrough included.
    - **Pages**: a shared Locks fieldset for both Share dialogs
      (`share-locks.js`), the passphrase and code forms on `/open`
      (`open-locks.js`), "Passphrase" and "Code" in Shared by me, both
-     flags (never the hash) in the export, and a sentence in PRIVACY.md
+     flags (never the hash) in the export, and a sentence in [PRIVACY.md](PRIVACY.md)
      (a new version, not one to agree to again).
    - **Still to decide**: the wrong-try limits (5 codes as above; 10
      passphrases suggested, as a class shares one count), whether the
@@ -3077,7 +3077,7 @@ deploy), and the menu's logo appeared only after the menu had slid in.
   file is a 304 with no body, and a deploy is never missed. Images are
   kept without asking, so a changed image needs a new file name. The page
   itself, `privacy.html`, the manifest and the API stay `no-store` (the
-  page out of the back/forward cache, as before). PRIVACY.md says so.
+  page out of the back/forward cache, as before). [PRIVACY.md](PRIVACY.md) says so.
 - **The journal views' code loads ahead** (`warmUp` in `app.js`), once the
   first journal view is drawn and the browser is idle, without showing
   them. Not `/open`, which only a link opens. If one fails to load (a
@@ -3140,7 +3140,7 @@ deploy), and the menu's logo appeared only after the menu had slid in.
 
 ## A version for every deploy (October 2026)
 
-A deploy without a new RELEASES.md heading kept the old version, so pages
+A deploy without a new [RELEASES.md](RELEASES.md) heading kept the old version, so pages
 left open over it, installed apps above all (phones resume them rather
 than reloading), never reloaded: the update check only reloads into a
 newer version. That deploy also removed the PNG logos the old page's
@@ -3386,7 +3386,7 @@ time. Mocked up first, then built (`pose-editor.js`, with
   it's money, but chose to match the rest). The recipient's copy reads as their Paid (unless they're one of
   its educators). Its new ratings aren't offered yet.
 - **Tutorial in the menu reopens the welcome** until a click-through tour
-  replaces it (roadmap.md).
+  replaces it ([roadmap.md](roadmap.md)).
 
 
 ## Card counts and lines, a pinned nav (November 2026)
@@ -3512,7 +3512,7 @@ in Claude Docs; this file records each part as it's built.
 
 A read-only audit of every cryptographic flow (keys and sign-in,
 encryption at rest, flows between accounts and devices), 2026-11-20; the
-threat model is threat-model.md. The primitives and their use held up;
+threat model is [threat-model.md](threat-model.md). The primitives and their use held up;
 what was fixed is where the device trusted the server, or other accounts,
 too far:
 
@@ -3539,14 +3539,32 @@ too far:
   verified, as a key change does; a notification opens only this site's
   paths; the page zeroes PRF output it doesn't hand to the Worker (and on
   lock); the crypto Worker looks up only its own operations.
-- **Not changed, recorded as open in threat-model.md:** the inviter's side
+- **Not changed, recorded as open in [threat-model.md](threat-model.md):** the inviter's side
   takes the acceptor's claimed key and account id on the invite link's
   word (a proof of possession would need a protocol change); rollback
   protection lasts only as long as a device's cache; format 1 fields aren't
   tied to their row; format 1 fields, captions and share snapshots aren't
   padded; the data key is also the id key's input; replacing the recovery
   code doesn't end other sessions; a key reset leaves a format 2 account's
-  records and identity key sealed under the old key.
+  records and identity key sealed under the old key. (Several of these
+  were dealt with afterwards: "Mitigating the open threats", below.)
+
+## Mitigating the open threats (November 2026)
+
+The threat model's open security threats, gone through one by one on
+2026-11-25, with what was chosen:
+
+- **T14, rolling back a device with no cache: accepted.** A device that
+  has synced keeps its high-water mark and refuses older versions and
+  deleted ids; a fresh one (new, signed out, site data cleared) has
+  nothing trusted to compare with, so a server rolling back the whole
+  journal consistently can't be caught there. Weighed: a sealed "head"
+  record updated with every save, holding the highest seq and counts per
+  kind (declined: it catches only partial rollbacks, since an old head
+  rolls back with the rest, and every two devices' saves would clash on
+  it), and showing the date of the latest change after a first sync (a
+  person would rarely notice). Revisit if passkeys' large-blob storage
+  becomes widely supported.
 
 ## Encrypt everything: the store (November 2026)
 
@@ -3713,7 +3731,7 @@ is untouched, and opens no IndexedDB (the lock walkthrough checks).
   memory (`store/v2/journal.js`) while unlocked; the queries run there.
 - **Saving needs a connection**, as before: the cache is for reading
   and searching. Weighed: a queue of offline saves; left for later
-  (roadmap.md, "Saving while offline"), as it brings its own conflicts.
+  ([roadmap.md](roadmap.md), "Saving while offline"), as it brings its own conflicts.
 - **A save another device beat** (409 stale): the store syncs, carries
   each edit onto the newer version field by field (`mergeEdit`: the
   fields I changed take mine, the rest theirs; mine wins a clash, as I'm
@@ -3756,7 +3774,7 @@ Phase 4, slice 2: people and locations in format 2 (`store/v2/resources.js`).
   that's gone (the person is just still there).
 - **Maps links, both formats**: a full Google Maps link is read on the
   device now, never sent; only a short link, which has to be followed, goes
-  to `POST /api/locations/coords`. PRIVACY.md still says full links are
+  to `POST /api/locations/coords`. [PRIVACY.md](PRIVACY.md) still says full links are
   read on our server, which now overstates what's sent; it's corrected in
   phase 7's rewrite rather than with a policy version of its own.
 
@@ -4204,7 +4222,7 @@ Slice 3: verifying.
   separate "keep trunk" tick box; left out until someone wants the old
   rigid tip (bend the waist, or the whole body's Tip, for that).
 - **Not built yet**: deep hip bends rolling the pelvis back and wide
-  spreads hiking it (roadmap.md).
+  spreads hiking it ([roadmap.md](roadmap.md)).
 
 ## Poser: raising and lowering uplines (November 2026)
 

@@ -79,7 +79,7 @@ export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scr
 
 /** Files no check covers (notes for people, editor settings). */
 export const IGNORED = [
-  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", ".gitignore", ".claude/",
+  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", "architecture.md", "threat-model.md", ".gitignore", ".claude/",
   "personal.code-workspace", "public/img/", "public/manifest.webmanifest",
 ];
 
@@ -330,7 +330,7 @@ export const AREAS = [
   },
   {
     name: "tooling",
-    files: ["scripts/areas.mjs", "scripts/check-changed.mjs", "scripts/dev-local.mjs"],
+    files: ["scripts/areas.mjs", "scripts/check-changed.mjs", "scripts/dev-local.mjs", "scripts/diagrams.mjs"],
     ui: [],
   },
 ];
