@@ -107,7 +107,7 @@ export const WIDTHS = /** @type {const} */ ([1, 2, 3]);
 export const ROPE_RADIUS = /** @type {const} */ ({ 1: 0.5, 2: 0.75, 3: 1.05 });
 
 export const MAX_ROPES = 100;
-export const MAX_ROPE_POINTS = 500;
+export const MAX_ROPE_POINTS = 300;
 /** A point's layer on the body: 0 on the skin, up to 4 ropes out (the server's LAYERS). */
 export const LAYERS = /** @type {const} */ ([0, 4]);
 /** How far out a layer is (cm): half a medium rope's thickness, so stacked ropes read as stacked without jutting out. */
@@ -661,6 +661,14 @@ export function finishRope(pose, rope) {
  * @param {Pose} pose @param {number} index @returns {Pose}
  */
 export const removeRope = (pose, index) => ({ ...pose, ropes: relink(pose.ropes, pose.ropes.map((r, i) => (i === index ? null : r))) });
+
+/**
+ * A pose without the ropes a harness put on (each of `groups`, a rope's `g`),
+ * as if each were deleted (what was tied to them goes too, as removeRope's).
+ * @param {Pose} pose @param {string[]} groups
+ * @returns {Pose}
+ */
+export const removeHarnesses = (pose, groups) => ({ ...pose, ropes: relink(pose.ropes, pose.ropes.map((r) => (r.g && groups.includes(r.g) ? null : r))) });
 
 /**
  * Whether a rope's point can be moved or taken out by its dot: on the

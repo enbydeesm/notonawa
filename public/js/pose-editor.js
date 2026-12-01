@@ -53,7 +53,7 @@ import {
 import { canReach } from "./joint-limits.js";
 import { pickPreset, pickTurn, pickHarness } from "./preset-picker.js";
 import { askHarness } from "./harness-save-dialog.js";
-import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine } from "./harness.js";
+import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine, harnessesOn, groupNamed } from "./harness.js";
 import { popover } from "./pose-popover.js";
 import { savedPresets, savePreset } from "./pose-presets.js";
 import { canSaveHarnesses } from "./store/index.js";
@@ -62,7 +62,7 @@ import {
   setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
   bonePoint, addPoint, movePoint, removePoint, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
-  samePose, isCinch, isUpline, setRopeColor, setGroupColor, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
+  samePose, isCinch, isUpline, setRopeColor, setGroupColor, removeHarnesses, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
 } from "./pose-format.js";
 import { poseView, poseImage } from "./pose-scene.js";
 import { SHAPE_RANGES, SHAPE_SLIDERS, DEFAULT_SHAPE, standingLift, sameShape } from "./figure-body.js";
@@ -1201,15 +1201,31 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
      * its ropes are on set to its position, the body's lowest point kept.
      * @param {import("./harness.js").Harness} harness @param {string} source @param {string} name
      */
-    function putHarness(harness, source, name) {
-      if (!roomFor(history.pose, harness)) {
+    async function putHarness(harness, source, name) {
+      // Another harness of its kind on already (an upper body one for an
+      // upper body one): take it off first, or add this one on top. Its
+      // ropes keep their layers either way.
+      let start = history.pose;
+      const on = harnessesOn(start, harness.group, (s) => groupNamed(s, myPresets));
+      if (on.length) {
+        const names = [...new Set(on.map((h) => harnessName(h.source)))];
+        const words = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+        const choice = await choose({
+          title: `Remove ${words}?`,
+          message: `${words} ${names.length === 1 ? "is" : "are"} on the figure already. Remove ${names.length === 1 ? "it" : "them"} and put ${name} on, or add ${name} on top.`,
+          choices: [{ label: `Remove ${words}`, value: "remove" }, { label: "Add on top", value: "add" }],
+        });
+        if (!choice || history.pose !== start) return;
+        if (choice === "remove") start = removeHarnesses(start, on.map((h) => h.g));
+      }
+      if (!roomFor(start, harness)) {
         sayRope(`There isn't room for its ropes: a pose can have up to ${MAX_ROPES}.`, true);
         return;
       }
       endRope();
       chosen = null;
       sliding = null;
-      const before = history.pose;
+      const before = start;
       posed(measuring, before);
       commit(keptLowest(measuring, before, applyHarness(before, harness, source)), true);
       const line = positionLine(harness, myPresets);

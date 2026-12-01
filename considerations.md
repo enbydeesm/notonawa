@@ -4428,7 +4428,7 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   and the Butterfly, all upper body ones. The names are the plain ones,
   "Tengu" and "Tenshi", to keep the picker short. Those four are one
   continuous rope each, laid in the order it's tied, as in real life
-  (frictions and locks are passes of the same rope; past 500 points it
+  (frictions and locks are passes of the same rope; past 300 points it
   carries on in a rope tied on at its end); the Boxtie stays as its bands
   and lines.
 - **Locked**, as a rope laid in the poser is: what a harness ties stays
@@ -4442,12 +4442,14 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   the skin, and stops halving a move it can't hold after 60 ms: a locked
   harness takes a tenth to a half of a second a move, not seconds, and
   harnesses came locked again.
-- **500 points a rope** (it was 200, a cap picked when poses were built;
+- **300 points a rope** (it was 200, a cap picked when poses were built;
+  raised to 500, then settled at 300 once harnesses were laid with fewer
+  points;
   the pose's 3,000 is what keeps one small and quick to draw). A rope laid
-  to 500 carries on in a new one tied on at its end, the same color and
+  to 300 carries on in a new one tied on at its end, the same color and
   thickness (`carryOn`), in the poser and in the built-ins alike, so a
   harness is drawn in full rather than with fewer points in its loops.
-- **Laid as a rigger taps** (the Tengu so far; the others to follow): a
+- **Laid as a rigger taps** (all four from pictures): a
   few points where the rope is, the poser drawing it smooth between them.
   Loops and lines are worked out finely, then thinned (`fewer`, Douglas
   and Peucker's way: a point goes when the line either side passes within
@@ -4460,7 +4462,17 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   layer 2. Each point is kept on whichever part puts it back where it was
   laid (`point` tries the parts beside the nearest one): at the top of a
   shoulder turned round, the nearest part's could land 20 cm off, which
-  is what pushed rope into the body there. They're ropes as a pose keeps them, made by
+  is what pushed rope into the body there. Every crossing gets its own
+  point; a tap can be marked to go under what it crosses (the Strappado's
+  cuffs passing behind the stem), raising the rope it passes under
+  instead. Turns round a part follow on from where the rope comes from
+  and from each other, the same way round, so it doesn't double back
+  into a turn (a sharp turn back is where the drawing would swing out).
+- **One of a kind on**: choosing an upper body harness with another
+  already on (each time one was put on, by its `g`) asks "Remove …?":
+  Remove it (its ropes and what's tied to them go, in the same change, so
+  Undo brings it back) or Add on top. A harness's layers are always as
+  saved: putting one on top doesn't step it up over the one under it. They're ropes as a pose keeps them, made by
   `scripts/harness/build.mjs` on the default body (loops cut round the
   skin, lines laid along it) into `public/js/harness-data.js`. A harness
   is drawn on the body as it was tied, so it carries the angles of the

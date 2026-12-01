@@ -19,8 +19,9 @@ Harnesses in the poser
 - Every position and harness picker shows a picture of each one, and has My positions (or My harnesses) to show only yours. Save as preset is now Save new preset.
 - On the Pose tab, Facing comes first, then Arms and Body.
 - Dragging an arm in a harness no longer freezes the poser: locked ropes are much quicker to move against.
-- A rope can have up to 500 points, and laying one past that carries on in a new rope tied on at its end.
-- The Tengu harness lies on the skin, only stepping up where it crosses itself, with far fewer points to move.
+- A rope can have up to 300 points, and laying one past that carries on in a new rope tied on at its end.
+- The harnesses lie on the skin, only stepping up where the rope crosses itself, with far fewer points to move, and follow their step by step instructions more closely.
+- Choosing an upper body harness with another already on asks whether to remove the one there or add the new one on top.
 - The thickness choices show each thickness again. With the eraser on, tapping the color or thickness turns it off; tap again for the choices.
 
 ## 2026.11.29.0908

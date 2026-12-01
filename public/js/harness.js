@@ -104,6 +104,25 @@ export function harnessNamed(source, mine) {
 }
 
 /**
+ * The harnesses of a group on a pose: each time one was put on (a rope's
+ * `g`), in the order they were, with its source; `groupOf` says a source's
+ * group (a built-in's, or one of mine's), null when it's not known.
+ * @param {Pose} pose @param {Group} group @param {(source: string) => Group | null} groupOf
+ * @returns {{ g: string, source: string }[]}
+ */
+export function harnessesOn(pose, group, groupOf) {
+  const seen = new Map();
+  for (const r of pose.ropes) if (r.g && !seen.has(r.g) && groupOf(sourceOf(r.g)) === group) seen.set(r.g, sourceOf(r.g));
+  return [...seen].map(([g, source]) => ({ g, source }));
+}
+
+/** A harness's group by its key (a built-in) or id (one of mine). @param {string} source @param {{ id: string, kind: string, data: any }[]} mine */
+export function groupNamed(source, mine) {
+  const g = BUILT_IN.find((h) => h.key === source)?.group ?? mine.find((p) => p.id === source && p.kind === "harness")?.data?.group;
+  return g === "upper" || g === "lower" ? g : null;
+}
+
+/**
  * The next time a harness is put on a pose: "boxtie.1", then "boxtie.2".
  * @param {Pose} pose @param {string} source
  */

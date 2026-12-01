@@ -663,8 +663,15 @@ async function harnesses({ tap, topDialog }) {
     return [/^Boxtie · (rope|cinch) [0-9]+$/.test(named), asked, $("#pose-rope-color").classList.contains("ink-red")];`),
   [true, ["Make it red?", true], true]);
   await run(`$("#pose-rope-letgo")?.click(); await calm(200);`);
+  check("choosing another upper body harness with the Boxtie on asks whether to remove it, or add the new one on top; Remove Boxtie puts the Tengu on in its place", await run(`
+    $("#pose-upper-harness").click(); await calm(300);
+    $("#pose-upper-harnesses-b1").click(); await calm(400);
+    const asked = [${topDialog}.querySelector("h2")?.textContent, [...${topDialog}.querySelectorAll("button")].map((b) => b.textContent).filter((t) => /Remove|top/.test(t))];
+    (${buttonIn})("Remove Boxtie").click(); await calm(800);
+    return [asked, $("#pose-rope-note").textContent.startsWith("Tengu added.")];`),
+  [["Remove Boxtie?", ["Remove Boxtie", "Add on top"]], true]);
   check(FORMAT === 2
-    ? "Save new preset asks which ropes to keep (named as the poser names them), with a picture and where it's listed, and saves my harness, listed under My harnesses with the arms it's saved in"
+    ? "Save new preset asks which ropes to keep (named as the poser names them: the Tengu's now), with a picture and where it's listed, and saves my harness, listed under My harnesses with the arms it's saved in"
     : "Save new preset says saving harnesses needs the newer format", await run(`
     $("#pose-upper-harness").click(); await calm(300);
     $("#pose-upper-harnesses-save").click(); await calm(500);
@@ -675,18 +682,18 @@ async function harnesses({ tap, topDialog }) {
       return said;
     }
     const ropes = [...document.querySelectorAll("#pose-harness-ropes .pose-harness-rope-name")].map((n) => n.textContent);
-    const asked = [$("#pose-harness-title").textContent, ropes.length > 3, ropes.every((n) => n.startsWith("Boxtie · ")),
+    const asked = [$("#pose-harness-title").textContent, ropes.length > 0, ropes.every((n) => n.startsWith("Tengu · ")),
       $("#pose-harness-upper").checked, $("#pose-harness-position").textContent, leakyFields()];
     $("#pose-harness-name").value = "My boxtie";
     $("#pose-harness-save").click(); await calm(800);
     const rows = [...document.querySelectorAll("#pose-upper-harnesses .preset-list > *")].map((el) => el.querySelector(".preset-name-text")?.textContent ?? el.textContent);
     const mine = [...document.querySelectorAll("#pose-upper-harnesses .preset-row")].pop()?.querySelector(".preset-sub")?.textContent;
-    const saved = (await store.listPosePresets()).filter((p) => p.kind === "harness").map((p) => [p.name, p.data.group, p.data.ropes.length > 3]);
+    const saved = (await store.listPosePresets()).filter((p) => p.kind === "harness").map((p) => [p.name, p.data.group, p.data.ropes.length > 0]);
     $("#pose-upper-harnesses-close").click(); await calm(300);
     return [asked, rows.slice(-2), mine, saved];`),
   FORMAT === 2
-    ? [["Save ropes as a harness", true, true, true, "Saved with the arms in Boxtie, so it always goes on in that position.", []],
-      ["My harnesses", "My boxtie"], "Arms: Boxtie", [["My boxtie", "upper", true]]]
+    ? [["Save ropes as a harness", true, true, true, "Saved with the arms in Tengu, so it always goes on in that position.", []],
+      ["My harnesses", "My boxtie"], "Arms: Tengu", [["My boxtie", "upper", true]]]
     : "Your journal needs updating first");
   await run(`$("#pose-cancel").click(); await calm(500); (${buttonIn})("Discard changes")?.click(); await calm(500);`);
 }

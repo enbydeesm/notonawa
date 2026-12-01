@@ -544,7 +544,7 @@ describe("changing a pose", () => {
   });
 
   it("carries a full rope on in a new one tied on at its end, the same color and thickness, which the server takes", () => {
-    expect(page.MAX_ROPE_POINTS).toBe(500);
+    expect(page.MAX_ROPE_POINTS).toBe(300);
     /** @type {any[]} */
     const points = Array.from({ length: page.MAX_ROPE_POINTS }, (_, i) => ["chest", i % 100, 0, 90]);
     const { pose: done, next } = page.carryOn(page.newPose(), { c: "blue", w: 3, p: points });

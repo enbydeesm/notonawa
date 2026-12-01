@@ -8,6 +8,7 @@ import { Matrix4, Vector3 } from "../../public/js/vendor/three.js";
 import { BONES, BODY_FILE, readBody, bodyPositions } from "../../public/js/figure-body.js";
 import { toDualQuat, blendDualQuats, dqTransform } from "../../public/js/pose-skinning.js";
 import { bindInverses } from "../../public/js/pose-skin-bind.js";
+import { MAX_ROPE_POINTS, ropeSpot } from "../../public/js/pose-format.js";
 import { makeSkeleton, posed, toBone, useSkin, vertexParts, onBone, ropePoint } from "../../public/js/pose-skeleton.js";
 import { bonePoint } from "../../public/js/pose-format.js";
 
@@ -263,48 +264,89 @@ export function onSkin(fig, names, q, out = 0.8) {
 
 /**
  * A rope laid as a rigger taps it: the places given, in order, on the
- * skin (layer 0), and where the rope crosses over itself further back a
- * point is put in on top of what it crosses (a layer up), and only there.
- * Crossings are found on the skin between the taps (the line between two
- * taps pulled onto the skin every `sample` cm).
- * @param {any} fig @param {{ p: Vector3, v: number }[]} taps
- * @param {{ sample?: number, near?: number, names?: string[] }} [options]
+ * skin (layer 0), and where the rope crosses rope laid before it a point
+ * is put in a layer up, and only there: on the new rope where it goes
+ * over, or on the rope it crosses where a tap is marked `under` (the
+ * stretch to it goes under what it crosses, as a line passing behind a
+ * stem). Crossings are found between the taps, along the skin (the line
+ * between two taps pulled onto it every `sample` cm), or straight for a
+ * stretch to or from a tap marked `air` (off the skin, a stem between the
+ * arms). Each separate crossing gets its own point.
+ * @param {any} fig @param {{ p: Vector3, v: number, under?: boolean, air?: boolean }[]} taps
+ * @param {{ sample?: number, near?: number }} [options]
  * @returns {{ p: Vector3, v: number, layer: number }[]}
  */
 export function layRope(fig, taps, { sample = 1, near = 1.1 } = {}) {
-  const partOf = (v) => parts.names[parts.of[v]];
-  /** Every segment's places on the skin, with the layer it's at. */
+  const partOf = (/** @type {number} */ v) => parts.names[parts.of[v]];
+  /** Each stretch: its places between its taps, and the points put in it (by place). */
   const laid = [];
-  const out = [{ ...taps[0], layer: 0 }];
+  const tapLayer = taps.map(() => 0);
+  const layerOf = (/** @type {any} */ seg) => Math.max(0, ...seg.inserts.map((/** @type {any} */ x) => x.pt.layer));
   for (let i = 1; i < taps.length; i++) {
     const [a, b] = [taps[i - 1], taps[i]];
     const names = [...new Set([partOf(a.v), partOf(b.v)])];
+    const air = a.air || b.air;
     const n = Math.max(1, Math.round(a.p.distanceTo(b.p) / sample));
-    const here = [];
-    /** Where it crosses what's laid before (not the two segments just before). */
-    let crossing = null;
+    const at = [];
     for (let k = 1; k < n; k++) {
-      const s = onSkin(fig, names, a.p.clone().lerp(b.p, k / n));
-      here.push(s.p);
-      for (const seg of laid.slice(0, -2)) {
-        for (const q of seg.at) {
-          const d = q.distanceTo(s.p);
-          if (d < near && (!crossing || d < crossing.d)) crossing = { d, s, layer: seg.layer + 1, k };
-        }
-      }
+      const q = a.p.clone().lerp(b.p, k / n);
+      const s = onSkin(fig, names, q);
+      at.push(air ? { p: q, v: s.v } : s);
     }
-    if (crossing && crossing.k > 1 && crossing.k < n - 1) {
-      out.push({ ...crossing.s, layer: Math.min(4, crossing.layer) });
-      laid.push({ at: here, layer: Math.min(4, crossing.layer) });
-    } else {
-      laid.push({ at: here, layer: 0 });
+    const seg = { at, inserts: [] };
+    // Each run of places near rope laid before (not the two stretches just before) is one crossing.
+    const earlier = laid.slice(0, -2);
+    /** @type {{ k: number, j: number, m: number, d: number } | null} */
+    let run = null;
+    const close = () => {
+      if (!run) return;
+      const other = earlier[run.j];
+      if (b.under) other.inserts.push({ k: run.m, pt: { ...other.at[run.m], layer: Math.min(4, layerOf(seg) + 1) } });
+      else seg.inserts.push({ k: run.k, pt: { ...at[run.k], layer: Math.min(4, layerOf(other) + 1) } });
+      run = null;
+    };
+    for (let k = 0; k < at.length; k++) {
+      let hit = null;
+      earlier.forEach((other, j) => other.at.forEach((q, m) => {
+        const d = q.p.distanceTo(at[k].p);
+        if (d < near && (!hit || d < hit.d)) hit = { k, j, m, d };
+      }));
+      // Not right at the taps: a tap on rope is handled below.
+      if (hit && k > 0 && k < at.length - 1) {
+        if (!run || hit.d < run.d) run = run ? { ...hit } : hit;
+      } else close();
     }
-    // A tap on top of what's laid before goes over it too.
-    let over = 0;
-    for (const seg of laid.slice(0, -3)) for (const q of seg.at) if (q.distanceTo(b.p) < near) over = Math.max(over, seg.layer + 1);
-    out.push({ ...b, layer: Math.min(4, over) });
+    close();
+    laid.push(seg);
+    // A tap on top of rope laid before goes over it too.
+    for (const other of laid.slice(0, -3)) for (const q of other.at) if (q.p.distanceTo(b.p) < near) tapLayer[i] = Math.max(tapLayer[i], layerOf(other) + 1);
+    tapLayer[i] = Math.min(4, tapLayer[i]);
   }
+  const out = [{ ...taps[0], layer: 0 }];
+  laid.forEach((seg, i) => {
+    for (const { pt } of [...seg.inserts].sort((x, y) => x.k - y.k)) out.push(pt);
+    out.push({ ...taps[i + 1], layer: tapLayer[i + 1] });
+  });
   return out;
+}
+
+/**
+ * The ropes for one continuous rope's points: up to MAX_ROPE_POINTS a
+ * rope, each after the first tied on at the end of the one before (as the
+ * poser carries a full rope on), the layers as laid.
+ * @param {any} fig @param {{ p: Vector3, v: number, layer: number }[]} laid
+ * @param {(points: any[]) => any} rope makes a rope from points
+ */
+export function continuous(fig, laid, rope) {
+  const all = laid.map((t) => point(fig, t, t.layer));
+  const ropes = [];
+  let rest = all;
+  while (rest.length > MAX_ROPE_POINTS) {
+    ropes.push(rope(rest.slice(0, MAX_ROPE_POINTS)));
+    rest = [ropeSpot(ropes.length - 1, MAX_ROPE_POINTS - 2, 1), ...rest.slice(MAX_ROPE_POINTS)];
+  }
+  ropes.push(rope(rest));
+  return ropes;
 }
 
 /**

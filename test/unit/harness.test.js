@@ -156,3 +156,25 @@ describe("a rope's harness", () => {
     expect(page.setRopeColor(pose, 2, "blue").ropes.map((r) => r.c)).toEqual(["jute", "jute", "blue"]);
   });
 });
+
+describe("another harness of the same kind", () => {
+  it("is found on a pose by each time one was put on, and taken off with what's tied to it", () => {
+    const tengu = /** @type {any} */ (harness.BUILT_IN.find((h) => h.key === "tengu"));
+    let pose = harness.applyHarness(page.newPose(), BOXTIE, "boxtie");
+    pose = { ...pose, ropes: [...pose.ropes, rope([["spine", 0, 0, 90], ["spine", 90, 0, 0]])] };
+    pose = harness.applyHarness(pose, BOXTIE, "boxtie");
+    const groupOf = (/** @type {string} */ s) => harness.groupNamed(s, []);
+    expect(harness.harnessesOn(pose, "upper", groupOf)).toEqual([{ g: "boxtie.1", source: "boxtie" }, { g: "boxtie.2", source: "boxtie" }]);
+    expect(harness.harnessesOn(pose, "lower", groupOf)).toEqual([]);
+    const off = page.removeHarnesses(pose, ["boxtie.1", "boxtie.2"]);
+    expect(off.ropes).toHaveLength(1);
+    expect(off.ropes[0].g).toBeUndefined();
+    // A saved one's group is its data's; one not known is none.
+    expect(harness.groupNamed("abc", [{ id: "abc", kind: "harness", data: { group: "lower" } }])).toBe("lower");
+    expect(harness.groupNamed("gone", [])).toBeNull();
+    // Its layers are kept as saved when it goes on top of another's.
+    const both = harness.applyHarness(harness.applyHarness(page.newPose(), BOXTIE, "boxtie"), tengu, "tengu");
+    expect(both.ropes.filter((r) => r.g === "tengu.1").map((r) => r.p.map((p) => p[4] ?? 0))).toEqual(tengu.ropes.map((/** @type {any} */ r) => r.p.map((/** @type {any} */ p) => (p[0] === "rope" ? 0 : p[4] ?? 0))));
+  });
+});
+
