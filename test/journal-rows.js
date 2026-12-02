@@ -42,6 +42,6 @@ export const rows = {
   media: [{ id: "f1", tie_id: "t1", kind: "photo", mime: "image/webp", caption: "Front", position: 0, created_at: T1 }],
   drawings: [{ id: "d1", tie_id: "t1", data: JSON.stringify(shape), caption: null, position: 1, created_at: T1, updated_at: T1 }],
   poses: [{ id: "q1", plan_id: "tk", data: JSON.stringify(pose), caption: "Kneel", position: 0, created_at: T1, updated_at: T1 }],
-  notices: [], feedback: [], shares: [], connections: [],
+  notices: [], feedback: [], shares: [], connections: [], recoveries: [],
   posePresets: [{ kind: "arms", name: "Box", data: JSON.stringify({ joints: {} }), created_at: T1, updated_at: T1 }],
 };

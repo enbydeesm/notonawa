@@ -592,8 +592,8 @@
         </div>
         <p class="info-text" id="email-info" hidden>Optional. If you lose every passkey and your recovery code, this is
           the only way we can check the account is yours and help you sign in again. We keep only a scrambled copy,
-          so we can't see the address or send you email. Signing in this way doesn't unlock your encrypted notes and
-          photos: only a passkey or recovery code that unlocked them before can.</p>
+          so we can't see the address or send you email. Signing in this way opens your journal only if operator
+          recovery is on. Otherwise only a passkey or recovery code that unlocked it before can.</p>
         <input id="recovery-email" type="email" maxlength="254" autocomplete="off" spellcheck="false">
         <label for="recovery-email-again">Type it again</label>
         <input id="recovery-email-again" type="email" maxlength="254" autocomplete="off" spellcheck="false">
@@ -608,6 +608,17 @@
         <button type="button" class="danger" id="email-remove">Remove</button>
       </div>
       <p class="message" id="email-message"></p>
+    </section>
+
+    <section class="card" id="escrow-card" hidden>
+      <h2>Operator recovery</h2>
+      <p class="hint" id="escrow-status"></p>
+      <div class="item-actions">
+        <button type="button" id="escrow-on">Turn on</button>
+        <button type="button" class="danger" id="escrow-off">Turn off</button>
+      </div>
+      <div id="recoveries"></div>
+      <p class="message" id="escrow-message"></p>
     </section>
 
     <button type="button" class="primary" id="sign-out">Sign out</button>
@@ -707,6 +718,12 @@
 
         <label class="inline"><input type="checkbox" id="adult" required> I'm 18 or older</label>
         <label class="inline"><input type="checkbox" id="consent" required> <span>I agree to the <a href="/privacy" target="_blank" rel="noopener">privacy policy</a></span></label>
+        <div id="escrow-choice" hidden>
+          <label class="inline"><input type="checkbox" id="escrow" checked> <span>Let us restore my journal if I lose every passkey and my recovery code</span></label>
+          <p class="hint">With this ticked, we can open your journal. We do it only when you ask us to restore it,
+            and only after you prove your recovery email is yours. Untick it so that only you can ever open your
+            journal. You can change this later in Account.</p>
+        </div>
 
         <button type="submit" class="primary">Create account</button>
         <p class="message" id="signup-message"></p>

@@ -43,3 +43,25 @@ export function parseWrap(value, kind) {
 export function parseOptionalWrap(value, kind) {
   return value === undefined || value === null ? null : parseWrap(value, kind);
 }
+
+// An escrow (public/js/crypto/escrow.js): "x1.<key id>.<sealed>". We cannot
+// open it. Only its shape is checked here.
+const ESCROW = /^x1\.([A-Za-z0-9_-]{43})\.[A-Za-z0-9_-]{1558}$/;
+
+/**
+ * @param {unknown} value
+ * @returns {{ keyId: string, sealed: string }}
+ */
+export function parseEscrow(value) {
+  const match = typeof value === "string" ? value.match(ESCROW) : null;
+  if (!match) throw new BadInput("Couldn't save your recovery setting. Please try again.");
+  return { keyId: match[1], sealed: match[0] };
+}
+
+/**
+ * An escrow that may be left out (null when it is).
+ * @param {unknown} value
+ */
+export function parseOptionalEscrow(value) {
+  return value === undefined || value === null ? null : parseEscrow(value);
+}

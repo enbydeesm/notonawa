@@ -25,6 +25,7 @@ import { keyHash, linkBinding, sealLinkKey, openLinkKey, linkCode } from "./link
 import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
 import { syncCache } from "../cache/sync.js";
+import { sealEscrow } from "./escrow.js";
 
 /** @typedef {import("./keys.js").Wrap} Wrap */
 /** @typedef {import("./fields.js").RecordKind} RecordKind */
@@ -89,8 +90,12 @@ export class VaultCore {
    * @param {(fileId: string, part: "thumb" | "full") => Promise<ArrayBuffer>} [loadFile]
    *   fetches a sealed part of a format v3 file, likewise
    * @param {CacheIo} [cacheIo] the cache and the records routes (format 2)
+   * @param {import("./escrow.js").EscrowKey | null} [escrowKey] this site's
+   *   operator escrow key (escrow.js), chosen by the Worker from its own
+   *   hostname, never by a message: null where operator recovery is not set up
    */
-  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo) {
+  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKey = null) {
+    this.#escrowKey = escrowKey;
     this.#cacheIo = cacheIo ?? null;
     this.#loadIndex = loadIndex ?? (async () => []);
     this.#loadPart = loadPart ?? (async () => { throw new Error("No photos here."); });
@@ -100,6 +105,8 @@ export class VaultCore {
 
   /** @type {(fileId: string, part: "thumb" | "full") => Promise<ArrayBuffer>} */
   #loadFile;
+  /** @type {import("./escrow.js").EscrowKey | null} */
+  #escrowKey;
   /** @type {CacheIo | null} */
   #cacheIo;
 
@@ -116,12 +123,14 @@ export class VaultCore {
 
   /**
    * Makes a new data key, wraps it for the recovery code (and the passkey,
-   * if it gave PRF output), and stays unlocked with it.
-   * @param {{ userId: string, code: string, prf?: ArrayBuffer | null }} args
-   * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null }>}
+   * if it gave PRF output), and stays unlocked with it. With escrow, it
+   * also seals the key to this site's escrow key (null where there is none).
+   * @param {{ userId: string, code: string, prf?: ArrayBuffer | null, escrow?: boolean }} args
+   * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null, escrow: string | null }>}
    */
-  async setup({ userId, code, prf = null }) {
+  async setup({ userId, code, prf = null, escrow = false }) {
     const key = await newDataKey();
+    const sealed = escrow ? await this.#sealEscrow(key, userId) : null;
     const recoverySecret = recoveryKeyMaterial(code);
     const recovery = await this.#checkedWrap(key, userId, "recovery", recoverySecret);
     /** @type {Wrap | null} */
@@ -133,7 +142,26 @@ export class VaultCore {
     }
     await this.#adopt(recovery, userId, recoverySecret);
     recoverySecret.fill(0);
-    return { recovery, passkey };
+    return { recovery, passkey, escrow: sealed };
+  }
+
+  /**
+   * The key sealed to this site's operator escrow key, given proof (as
+   * addWrap: an existing wrap and its secret, given just now). It takes no
+   * key: the only key it seals to is the one the Worker was made with.
+   * Throws WrongSecret if the proof does not open.
+   * @param {{ userId: string, proof: { wrap: Wrap, secret: Secret } }} args
+   * @returns {Promise<string>}
+   */
+  async escrow({ userId, proof }) {
+    if (!this.#escrowKey) throw new Error("Operator recovery is not set up on this site.");
+    const proofBytes = secretBytes(proof.secret);
+    try {
+      const key = await unwrapDataKey(proof.wrap, { userId, secret: proofBytes }, { extractable: true });
+      return /** @type {string} */ (await this.#sealEscrow(key, userId));
+    } finally {
+      proofBytes.fill(0);
+    }
   }
 
   /**
@@ -870,6 +898,21 @@ export class VaultCore {
   #unlocked() {
     if (!this.#key || !this.#userId) throw new Error("Your journal is locked.");
     return [this.#key, this.#userId];
+  }
+
+  /**
+   * @param {CryptoKey} key extractable
+   * @param {string} userId
+   * @returns {Promise<string | null>} null where operator recovery is not set up
+   */
+  async #sealEscrow(key, userId) {
+    if (!this.#escrowKey) return null;
+    const raw = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw", key)));
+    try {
+      return await sealEscrow(raw, userId, this.#escrowKey);
+    } finally {
+      raw.fill(0);
+    }
   }
 
   /**

@@ -99,7 +99,10 @@ export default async function () {
   check("…and the key is wrapped for both again", await keysNow(), [true, true, true]);
   account.currentCode = setupCode ?? "";
 
-  // The operator gives the account a new recovery code (someone locked out).
+  // The operator gives the account a new recovery code (someone locked out),
+  // with operator recovery off: the code only signs in. (The account chunk
+  // runs a recovery with it on.)
+  sql(`DELETE FROM key_escrows WHERE user_id = '${userId}'`);
   const operatorCode = script("recovery-code.mjs", userId, "--quiet");
   check("after the operator's reset, the recovery wrap no longer matches the code", await keysNow(), [true, true, false]);
   await go("/", { unlock: false });

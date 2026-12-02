@@ -2,7 +2,7 @@
 // account routes. Uses a software passkey (test/fake-passkey.js).
 import { describe, it, expect } from "vitest";
 import { SELF } from "cloudflare:test";
-import { ORIGIN, call, sql, sessionCookieFor, createOtherUser, fakeWrap } from "../helpers.js";
+import { ORIGIN, call, sql, sessionCookieFor, createOtherUser, fakeWrap, fakeEscrow } from "../helpers.js";
 import { newFakePasskey } from "../fake-passkey.js";
 import { sha256Hex, isoAt } from "../../src/auth/session.js";
 import { POLICY_VERSION } from "../../src/policy-version.js";
@@ -44,9 +44,9 @@ async function secretFor(code) {
 
 /**
  * Signs up a new account through the API, as the sign-in page does.
- * @param {{ invite?: string }} [options]
+ * @param {{ invite?: string, escrow?: string }} [options] escrow: operator recovery on
  */
-async function signUp({ invite } = {}) {
+async function signUp({ invite, escrow } = {}) {
   const passkey = await newFakePasskey();
   const recoveryCode = newRecoveryCode();
   const options = await post("/api/auth/register/options", { invite: invite ?? await makeInvite(), adult: true, consent: true });
@@ -54,6 +54,7 @@ async function signUp({ invite } = {}) {
   const done = await post("/api/auth/register/verify", {
     response: await passkey.register(options.body), name: "Test phone", prf_capable: true,
     recovery_secret: await secretFor(recoveryCode), recovery_wrap: fakeWrap("recovery"), passkey_wrap: fakeWrap("passkey"),
+    escrow,
   });
   expect(done.status).toBe(200);
   const { user_id: userId } = /** @type {{ user_id: string }} */ (await sql("SELECT user_id FROM passkeys WHERE id = ?", passkey.id).first());
@@ -126,6 +127,26 @@ describe("signing up", () => {
     expect(await sql("SELECT 1 FROM sessions WHERE token_hash = ?", token).first()).toBeNull();
     expect(await sql("SELECT used_by FROM invites WHERE code_hash = ?", await sha256Hex(/** @type {string} */ (normaliseCode(invite)))).first())
       .toEqual({ used_by: user?.id });
+  });
+
+  it("stores the escrow when operator recovery is ticked, and none when it is not", async () => {
+    const escrow = fakeEscrow();
+    const on = await signUp({ escrow });
+    expect(await sql("SELECT key_id, sealed FROM key_escrows WHERE user_id = ?", on.userId).first())
+      .toEqual({ key_id: escrow.split(".")[1], sealed: escrow });
+    const off = await signUp();
+    expect(await sql("SELECT 1 FROM key_escrows WHERE user_id = ?", off.userId).first()).toBeNull();
+  });
+
+  it("refuses an escrow of the wrong shape, and makes no account", async () => {
+    const passkey = await newFakePasskey();
+    const options = await post("/api/auth/register/options", { invite: await makeInvite(), adult: true, consent: true });
+    const done = await post("/api/auth/register/verify", {
+      response: await passkey.register(options.body), name: "Phone", prf_capable: true,
+      recovery_secret: await secretFor(newRecoveryCode()), recovery_wrap: fakeWrap("recovery"), escrow: "x1.short.body",
+    });
+    expect(done.status).toBe(400);
+    expect(await sql("SELECT 1 FROM passkeys WHERE id = ?", passkey.id).first()).toBeNull();
   });
 
   it("needs 18+, consent and a working invite", async () => {
@@ -422,7 +443,7 @@ describe("encryption keys", () => {
     const { kind: _p, ...ofPasskey } = passkeyWrap;
     expect(await keys(cookie)).toEqual({
       user_id: expect.any(String), has_key: true, passkey_id: passkey.id,
-      recovery: { ...recovery, kind: "recovery", current: true }, passkey: { ...ofPasskey, kind: "passkey" }, format: 1, converting: false, convert: false,
+      recovery: { ...recovery, kind: "recovery", current: true }, passkey: { ...ofPasskey, kind: "passkey" }, escrow_key_id: null, format: 1, converting: false, convert: false,
     });
     expect((await call("/api/account", { cookie })).body.passkeys).toMatchObject([{ unlocks: true }]);
   });

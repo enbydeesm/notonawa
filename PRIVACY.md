@@ -1,19 +1,27 @@
 # nōtonawa Privacy Policy
 
-**Last updated:** November 18, 2026
+**Last updated:** December 2, 2026
 
 ## The short version
 
 - nōtonawa is a private journal for rope practice. **Everything you put in
   your journal is encrypted on your device before it leaves it**: your ties,
   plans, workshops, people, locations, tags, notes, photos, videos, drawings
-  and poses. We can't read any of it, and neither can anyone who gets hold of
-  our servers.
+  and poses. Our servers can't read any of it, and neither can anyone who
+  gets hold of them.
+- **Operator recovery, unless you turn it off.** We keep a locked copy of
+  your encryption key that only we can open, with a key we keep offline. If
+  you lose every passkey and your recovery code, we can then restore your
+  journal. **This means we can open your journal.** We do it only when you
+  ask us to and prove your recovery email is yours. You can turn it off
+  when you sign up or at any time in Account; then only you can open your
+  journal.
 - **You sign in with a passkey.** There are no passwords, and we don't ask for
   your name. A recovery email is optional, and we keep only a scrambled copy
   we can't read.
-- **Keep a second passkey and your recovery code.** If you lose them all, your
-  journal can't be recovered, by you or by us.
+- **Keep a second passkey and your recovery code.** If you lose them all and
+  operator recovery is off, your journal can't be recovered, by you or by
+  us.
 - **No ads, no tracking, no third-party analytics, and we never sell or share
   your data.** We only count basic totals, such as how many accounts are
   active (see [Usage statistics](#usage-statistics)).
@@ -61,9 +69,16 @@ nothing of what it was) so your other devices know to remove it too.
 - **Your recovery email, scrambled, if you add one.** Your device scrambles it
   before sending it, so we can't read it or email you. We use it only to check
   that someone asking us to recover an account is its owner.
-- **Your encryption key, locked**, so we can't use it (see
+- **Your encryption key, locked**, so our servers can't use it (see
   [How encryption works](#how-encryption-works)), and a public key other
   accounts use to connect with you.
+- **Your operator recovery copy, if it is on**: your encryption key locked
+  with our offline recovery key. Our servers cannot open it. We can, with a
+  key and a passphrase that we keep offline, away from our servers. It is
+  deleted when you turn operator recovery off.
+- **Each recovery we do for you**: when we gave your account a new recovery
+  code, and whether it opened your journal. You see these in Account and in
+  your export.
 - **A few settings**: light or dark mode, the last release notes you saw, and
   whether you've hidden the welcome. They're readable by our server.
 - **Your agreement** to this policy, which version, and when; and that you
@@ -105,10 +120,18 @@ entry, only its kind and size.
   only. We pass it on and can't open it. The request lasts 5 minutes and
   is deleted once the new device picks it up or it's cancelled; any left
   over are cleared daily.
-- **If you lose every passkey and your recovery code, your journal can't be
-  recovered, by you or by us.** That's the cost of us not being able to read
-  it. Keep a second passkey (on another device, or a hardware security key)
-  and keep your recovery code somewhere safe.
+- **Operator recovery** (on unless you turn it off): your device also locks
+  your key for our offline recovery key (X-Wing, a post-quantum method).
+  Our servers store that copy but can't open it. We open it only on an
+  offline computer, when you ask us to restore your journal, to make a new
+  recovery code that opens it. Your app replaces that code with a new one
+  the first time you use it. We tell you in the app, with a notification,
+  each time we do this.
+- **If you lose every passkey and your recovery code, and operator recovery
+  is off, your journal can't be recovered, by you or by us.** That's the
+  cost of us not being able to read it. Keep a second passkey (on another
+  device, or a hardware security key) and keep your recovery code somewhere
+  safe.
 
 ## On your device
 
@@ -221,7 +244,9 @@ that only shows notifications. Nothing is used for tracking.
   recovery, and we back up the database every day, encrypted with a key that
   only Mx_Piggie holds, away from our servers. Both are gone after 30 days.
   Photos and videos aren't backed up. We restore only to recover from a
-  failure, never to bring back something you deleted unless you ask.
+  failure, never to bring back something you deleted unless you ask. If you
+  turn operator recovery off, the backups keep the old recovery copy for up
+  to 30 days.
 - **When your account was updated to full encryption**, our backups and our
   database provider's history still held the older, partly readable version
   of your journal; that copy is gone 30 days after the update.
@@ -255,30 +280,39 @@ to complain to your data protection authority.
 order to provide the service. Information about your or other people's sex
 lives is special-category data, which we process only with your explicit
 consent, given when you create your account. You can withdraw it at any time
-by deleting your data or your account. We count usage statistics because we
+by deleting your data or your account. That consent covers operator
+recovery too, while it is on: you can turn it off at any time in Account. We count usage statistics because we
 have a legitimate interest in improving the service; they're totals, worked
 out from data we already hold for running your account.
 
 ## Our own access
 
 The only person who can access nōtonawa's systems is Mx_Piggie, using an
-account protected by a hardware security key. We don't browse accounts, and we
-can't read your journal under any circumstances.
+account protected by a hardware security key. We don't browse accounts.
 
-**We can't restore your journal if you lose every passkey and your recovery
-code.** If you added a recovery email, we can help you sign in again: contact
-us from that address, we'll send a one-time code to it, and when you send it
-back we'll give your account a new recovery code. That restores signing in
-only. Your journal still needs one of your own passkeys or your earlier
-recovery code; without either, you can start again, but the old journal can't
-be read.
+**With operator recovery off, we can't read your journal under any
+circumstances. With it on, we can**, using our offline recovery key. We
+open it only to restore your journal when you ask, and only after you
+prove that your recovery email is yours.
+
+**If you lose every passkey and your recovery code**, contact us from your
+recovery email address. We'll send a one-time code to it, and when you send
+it back we'll give your account a new recovery code.
+- **With operator recovery on**, the new code opens your journal.
+- **With it off**, it restores signing in only. Your journal still needs one
+  of your own passkeys or your earlier recovery code. Without either, you can
+  start again, but the old journal can't be read.
+
+Without a recovery email we can't check that the account is yours, so we
+can't help.
 
 ## Legal requests
 
 If we receive a legally valid demand for data, we can only provide what we
-store (see [What we store](#what-we-store)), and we can't decrypt your
-journal. Unless the law forbids it, we will tell you in the app before handing
-anything over.
+store (see [What we store](#what-we-store)). With operator recovery off, we
+can't decrypt your journal. **With it on, we can, so a court could order us
+to.** Unless the law forbids it, we will tell you in the app before handing
+anything over. If that worries you, turn operator recovery off.
 
 ## Security incidents
 

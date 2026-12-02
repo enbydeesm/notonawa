@@ -101,9 +101,10 @@ export function isUnlocked() {
 
 /**
  * Makes the account's first key (or a new one), wrapped for the recovery
- * code and, if given, the passkey's PRF output. Unlocked afterwards.
- * @param {{ userId: string, code: string, prf: ArrayBuffer | null }} args code canonical
- * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null }>}
+ * code and, if given, the passkey's PRF output. Unlocked afterwards. With
+ * escrow, also the key sealed to this site's escrow key, if it has one.
+ * @param {{ userId: string, code: string, prf: ArrayBuffer | null, escrow?: boolean }} args code canonical
+ * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null, escrow: string | null }>}
  */
 export async function setup(args) {
   const wraps = await call("setup", args, args.prf ? [args.prf] : []);
@@ -131,6 +132,17 @@ export async function addWrap(args) {
   const wrap = await call("addWrap", args, [...buffersIn(args.proof.secret), ...buffersIn(args.add.secret)]);
   unlocked = true;
   return wrap;
+}
+
+/**
+ * The key sealed to this site's operator escrow key, given proof (as
+ * addWrap).
+ * @param {{ userId: string, proof: { wrap: Wrap, secret: Secret } }} args
+ * @returns {Promise<string>}
+ * @throws {WrongSecret}
+ */
+export function escrow(args) {
+  return call("escrow", args, buffersIn(args.proof.secret));
 }
 
 /**

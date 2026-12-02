@@ -41,6 +41,7 @@ export const EXPORT_VERSION = 1;
  *   shares: Row[],
  *   posePresets: Row[],
  *   connections: Row[],
+ *   recoveries: Row[],
  * }} AccountRows
  */
 
@@ -98,6 +99,9 @@ export function exportDocument(rows, exportedAt) {
       notices: rows.notices.map((n) => ({
         message: n.message, created_at: n.created_at, just_for_me: !!n.just_for_me, dismissed_at: n.dismissed_at,
       })),
+      // Each new recovery code the operator gave me, and whether it opened
+      // my journal (not imported: it is a record of what we did).
+      operator_recoveries: rows.recoveries.map((r) => ({ at: r.at, unlocked: !!r.unlocked })),
       // Bug reports and ideas I sent (not imported either: they were for us).
       feedback: rows.feedback.map((f) => ({
         kind: f.kind, message: f.message, app_version: f.app_version, created_at: f.created_at,

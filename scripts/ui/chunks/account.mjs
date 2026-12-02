@@ -1,6 +1,7 @@
 // The walkthrough's account chunk. The Account page, signing in and out, recovery, notices and policy changes, and deleting the account.
 
-import { account, check, freshAccount, go, replaceAuthenticator, run, sleep, sql } from "../harness.mjs";
+import { account, check, freshAccount, go, replaceAuthenticator, run, script, sleep, sql } from "../harness.mjs";
+import { LOCALHOST_PASSPHRASE } from "../../escrow-lib.mjs";
 
 export default async function () {
   const recoveryCode = await freshAccount();
@@ -42,6 +43,16 @@ export default async function () {
     $("#email-remove").click(); await calm(300); await clickDialog("Remove"); await calm(800);
     return [changing, back, $("#email-form").hidden, (await (await fetch("/api/account")).json()).has_recovery_email];`),
     [[false, false, true], [true, false], false, false]);
+  const escrowState = `const a = await (await fetch("/api/account")).json();
+    return [a.escrow, $("#escrow-card").hidden, $("#escrow-status").textContent.split(".")[0], $("#escrow-on").hidden, $("#escrow-off").hidden];`;
+  check("operator recovery is on from sign-up (its box is ticked by default), and Account says so", await run(escrowState),
+    [true, false, "On", true, false]);
+  check("turning operator recovery off asks first, then deletes the escrow", await run(`
+    $("#escrow-off").click(); await calm(300); await clickDialog("Turn off"); await calm(1500); ${escrowState}`),
+  [false, false, "Off", false, true]);
+  check("turning it on again asks first, then seals the key again with proof", await run(`
+    $("#escrow-on").click(); await calm(300); await clickDialog("Turn on"); await calm(2500); ${escrowState}`),
+  [true, false, "On", true, false]);
   const newRecovery = await run(`
     $("#new-code").click(); await calm(300); await clickDialog("Make a new code"); await calm(2500);
     const code = $("#recovery-code").textContent; await finishRecoveryDialog(); return code;`);
@@ -141,6 +152,32 @@ export default async function () {
     return [first, save, data, back, enabled, after];`),
     [["Privacy policy update · nōtonawa", true, true, true], "refused", "Your data · nōtonawa", "Privacy policy update · nōtonawa", true,
       ["nōtonawa", true, false]]);
+
+  console.log("Operator recovery");
+  // Lose every passkey and the recovery code. The operator checks the
+  // recovery email (set here directly) and runs the script with the
+  // localhost escrow key.
+  await replaceAuthenticator({ prf: false });
+  await run(`await fetch("/api/auth/logout", { method: "POST" });`);
+  sql(`UPDATE users SET recovery_email_hash = 'h', recovery_email_salt = 's' WHERE id = '${myId}'`);
+  process.env.ESCROW_PASSPHRASE = LOCALHOST_PASSPHRASE;
+  const operatorCode = script("recovery-code.mjs", myId, "--key", "scripts/escrow/localhost.enc", "--quiet");
+  await go("/signin");
+  await run(`
+    [...document.querySelectorAll("[data-show=recover]")][0].click(); $("#code").value = ${JSON.stringify(operatorCode)};
+    $("#recover-form button[type=submit]").click(); await calm(1200);
+    $("#new-passkey-name").value = "Recovered phone"; $("#add-passkey-form button[type=submit]").click(); await calm(2500);`);
+  const afterOperator = await run(`
+    const shown = recoveryDialog()[0]; $("#recovery-saved").click(); $("dialog[open] button.primary").click(); return shown;`);
+  await sleep(1500);
+  check("the operator's code opens the journal, and is replaced with a new code at once", [
+    /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(afterOperator ?? ""), afterOperator !== operatorCode,
+    ...await run(`return [location.pathname, $("#tie-count").textContent, ${noticeTexts}];`),
+  ], [true, true, "/", "Showing 1 of 1", ["We gave your account a new recovery code, as you asked. If you did not ask, contact us at once.", "Just for you"]]);
+  account.currentCode = afterOperator ?? "";
+  await go("/account");
+  check("Account lists the recovery", await run(`
+    return [...$("#recoveries").querySelectorAll(".recovery-row td")].slice(1, 2).map((t) => t.textContent);`), ["Restored"]);
 
   console.log("Deleting the account");
   await go("/account");

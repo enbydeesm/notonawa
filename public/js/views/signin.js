@@ -10,6 +10,7 @@ import { $, showMessage } from "../dom.js";
 import { tell } from "../dialog.js";
 import { recoverySecret } from "../auth-flows.js";
 import { signInAndUnlock, signUp, finishRecovery } from "../key-flows.js";
+import { escrowKeyFor } from "../crypto/escrow.js";
 import { startLink, checkLink, confirmLink, finishLink } from "../link-flows.js";
 import { readCode } from "../crypto/link.js";
 import { qrCode } from "../share-code.js";
@@ -72,6 +73,9 @@ export async function mount(_root, { signal }) {
   /** @type {string | null} */
   let recoveryCode = null;
 
+  // Operator recovery is offered only on a site with an escrow key.
+  $("#escrow-choice").hidden = !escrowKeyFor(location.hostname);
+
   $("#signup-form").addEventListener("submit", (e) => {
     e.preventDefault();
     attempt($("#signup-message"), async () => {
@@ -79,7 +83,10 @@ export async function mount(_root, { signal }) {
       const value = (id) => /** @type {HTMLInputElement} */ ($(id)).value;
       /** @param {string} id */
       const checked = (id) => /** @type {HTMLInputElement} */ ($(id)).checked;
-      await signUp({ invite: value("#invite"), adult: checked("#adult"), consent: checked("#consent"), name: value("#passkey-name") });
+      await signUp({
+        invite: value("#invite"), adult: checked("#adult"), consent: checked("#consent"), name: value("#passkey-name"),
+        escrow: checked("#escrow"),
+      });
       showMessage($("#signup-message"), "");
       toJournal();
     });

@@ -16,6 +16,7 @@ import { WrongSecret } from "./crypto/keys.js";
 import { TooLong, CantOpen } from "./crypto/fields.js";
 import { openCache } from "./cache/db.js";
 import { webLock } from "./cache/sync.js";
+import { escrowKeyFor } from "./crypto/escrow.js";
 
 // The ties' search index, fetched here (with the session cookie, as the
 // page's requests are) so the notes in it are only ever opened in here.
@@ -84,13 +85,15 @@ const cacheIo = {
   exclusive: (userId) => webLock(`notonawa-sync-${userId}`),
 };
 
-const vault = new VaultCore(loadIndex, loadPart, loadShareFile, loadFile, cacheIo);
+// The escrow key comes from this Worker's own address, so no message can choose it.
+const vault = new VaultCore(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKeyFor(self.location.hostname));
 
 /** @type {Record<string, (args: any) => Promise<unknown>>} */
 const OPERATIONS = {
   setup: (args) => vault.setup(args),
   unlock: async (args) => { await vault.unlock(args); return null; },
   addWrap: (args) => vault.addWrap(args),
+  escrow: (args) => vault.escrow(args),
   // Signing in on a new device (src/link/).
   linkStart: () => vault.linkStart(),
   linkSeal: (args) => vault.linkSeal(args),

@@ -4573,3 +4573,61 @@ locked; ropes saved before it keep what they had (unlocked). As built
   for screen readers only), then Move the body or Runs free where the rope
   has one, then the lock, the eye, Delete and ✕. The checkbox takes a line
   of its own under the buttons only where it won't fit beside them.
+
+## Operator recovery as built (December 2026)
+
+Threat T40 in [threat-model.md](threat-model.md): someone who loses every
+passkey and the recovery code loses the journal. Operator recovery
+mitigates it with key escrow. The device seals the data key to an
+operator escrow public key, and the server stores the sealed copy
+(`key_escrows`, migration 0038). In a recovery, the operator opens it
+offline, wraps the key for a new recovery code
+(`scripts/recovery-code.mjs --key`), and gives the user the code. The app
+replaces the code at its first use.
+
+This breaks the promise that the operator can never read a journal, for
+every account that keeps it on. The threat model's goal 1, T47–T54 and
+P27–P29 describe the cost. The policy says it, and everyone agrees to it
+again.
+
+Choices, and the options we did not take:
+
+- **A seal to an offline public key, not "encryption at rest".** A key
+  that the Worker, D1 or Cloudflare holds (a Worker secret, D1's own
+  encryption) protects against nothing that matters here. Whoever runs
+  the server (A2) or the operator (A3) has that key too. Only a public key
+  whose private half never touches Cloudflare keeps the server out. So the
+  server stores escrows that it cannot open.
+- **X-Wing (HPKE), not RSA-OAEP as the backups use.** An escrow stays in
+  D1 and in 30 days of backups for years. A post-quantum seal stops
+  "harvest now, decrypt later". hpke-js is already vendored for identity
+  keys, through `crypto/identity.js`'s `sealTo` and `openWith`.
+- **The key in the code, one per site, picked by the crypto Worker.** The
+  page and the server never name the key that a data key is sealed to. The
+  Worker reads its own hostname, and its `escrow` operation takes no key
+  argument, so an injected script cannot pick the localhost test key (its
+  seed is in the repo) or a key of its own. A key fetched from the API
+  would let the server swap it.
+- **On by default for new accounts (opt-out), off for existing ones.** The
+  user chose opt-out. Existing accounts did not see the tickbox or the new
+  policy when they signed up, so turning it on for them silently would be
+  the unawareness threat P27. They get a notice and the Account switch.
+- **Proof to turn it on later**, as every other wrap needs (a passkey use
+  or the recovery code, given just now), and a fresh session to turn it on
+  or off. Off is allowed before agreeing to a changed policy, and on is
+  not.
+- **No seal again at unlock after a key change.** The unlock transfers the
+  PRF output to the Worker, which zeroes it, so the page cannot reuse it as
+  proof. Account offers Update instead. Escrows sealed to an old key still
+  open with the old seed, so the operator keeps it until none are left.
+- **No waiting period.** A delay of days before the operator's code
+  works, which any signed-in device could cancel, would stop a phisher who
+  fools the operator (T49). The user chose not to build it now. The notice
+  with a push and the recovery log tell the account instead.
+- **No split custody.** Shamir shares of the escrow seed across two
+  people would stop one person alone from opening an escrow (T47, T48). It
+  needs a second custodian, so it waits.
+- **A recovery log the account can see** (`operator_recoveries`, in
+  Account and the export). It records what the script did. It cannot stop
+  an operator who skips the script.
+

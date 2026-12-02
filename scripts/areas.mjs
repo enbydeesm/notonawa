@@ -65,6 +65,7 @@ export const SHARED = [
   "public/js/form-changes.js", "public/js/router.js",
   "public/js/navigate.js", "public/js/nav.js", "public/js/nav-art.js", "public/js/plus-icon.js", "public/js/open-link.js", "public/js/format.js", "public/js/vault.js",
   "public/js/crypto-worker.js", "public/js/crypto/fields.js", "public/js/crypto/keys.js",
+  "public/js/crypto/escrow.js", "public/js/crypto/escrow-key.js",
   "public/js/crypto/vault-core.js", "public/js/key-flows.js", ".npmrc", "public/js/store/index.js",
   // The cache and the journal in memory: opened at every unlock (format 2).
   "public/js/cache/", "public/js/store/v2/journal.js", "public/js/store/v2/identity.js",
@@ -101,7 +102,7 @@ export const AREAS = [
     files: ["src/auth/", "src/keys/", "public/js/auth-flows.js", "public/js/webauthn.js", "public/js/webauthn-json.js",
       "public/js/codes.js", "public/js/recovery.js", "public/js/recovery-email.js", "public/js/views/signin.js",
       "public/js/views/unlock.js", "scripts/invite.mjs", "scripts/recovery-code.mjs", "scripts/d1.mjs",
-      "scripts/d1-target.mjs"],
+      "scripts/d1-target.mjs", "scripts/escrow-keys.mjs", "scripts/escrow-lib.mjs", "scripts/escrow/"],
     ui: ["basics", "lock", "account", "link"],
   },
   {

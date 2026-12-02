@@ -13,7 +13,10 @@ components (**C**n), data elements (**DE**n) and use cases (**UC**n).
 nōtonawa is a private rope journal, a single-page web app. The server is a
 Cloudflare Worker over a D1 (SQLite) database and two R2 buckets. The
 journal is end-to-end encrypted: the browser seals it before it sends it,
-and only the browser opens it. The encryption key lives, non-extractable,
+and only the browser opens it. There is one exception, on by default and
+the user's to turn off: operator recovery. The data key is also sealed to
+an offline operator key, so the operator can restore a journal whose owner
+lost every passkey and the recovery code (UC7, UC41). The encryption key lives, non-extractable,
 in a dedicated Web Worker (the crypto Worker). The server stores only
 ciphertext, and the metadata it needs to route and limit requests.
 
@@ -42,7 +45,7 @@ one that is signed in.
 | **TB3, Cloudflare** | Static assets, the API Worker, D1, R2, rate limiters, cron, Email Routing, the control plane | Availability, ordering, and enforcing access rules. **Not trusted** with the journal: the design assumes it may be malicious or compromised, and only ciphertext and metadata cross into it |
 | **TB4, outside services** | Push services, Google Maps' short-link hosts, the sites the user opens from a link (C21) | Nothing beyond delivery: they see only what is needed to deliver, or what the user's browser sends when the user opens a link |
 | **TB5, other accounts** | Connected accounts' devices, anyone holding a share link | Only what was deliberately sent to them |
-| **TB6, the operator** | The operator's computer and scripts, the Cloudflare account, the backup private key | Running the service. The operator can read what the server can (metadata), not the journal |
+| **TB6, the operator** | The operator's computer and scripts, the Cloudflare account, the backup private key, the offline escrow private key (C22) | Running the service. The operator can read what the server can (metadata). With C22, also the journal of an account with operator recovery on: trusted to open one only when its owner asks |
 
 ## Data flow diagram
 
@@ -86,6 +89,7 @@ flowchart LR
 
   subgraph TB6["TB6: operator"]
     Ops["C19 Operator scripts<br/>+ backup private key"]
+    Escrow[("C22 Escrow private key<br/>(offline media)")]
   end
 
   Page -- "HTML, JS, CSS" --- Assets
@@ -94,7 +98,7 @@ flowchart LR
   Page <-- "WebAuthn: assertion,<br/>PRF output" --> Auth
   Page --- LS
   Vault <-- "sealed rows" --> IDB
-  Page <-- "HTTPS JSON:<br/>sessions, sealed fields,<br/>shares, mailboxes" --> API
+  Page <-- "HTTPS JSON:<br/>sessions, sealed fields,<br/>shares, mailboxes,<br/>escrow (sealed to C22)" --> API
   Vault <-- "HTTPS: /api/sync, /api/records,<br/>files, photos, share files" --> API
   API --- RL
   API <-- "SQL" --> D1
@@ -113,6 +117,7 @@ flowchart LR
   CP -- "static files" --> Assets
   CP -- "D1 queries,<br/>migrations" --> D1
   R2B -- "download" --> Ops
+  Escrow -- "seed, with its passphrase<br/>(operator recovery only)" --> Ops
 ```
 
 ## Components
@@ -261,9 +266,10 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
   share.
 
 **C19. Operator.**
-- **Scripts in `scripts/`:** invite codes, recovery codes on request,
-  notices, reading feedback, extra backups, restoring backups, the release
-  clean-up.
+- **Scripts in `scripts/`:** invite codes, recovery codes on request
+  (with C22, a code that opens the journal), notices, reading feedback,
+  extra backups, restoring backups, the release clean-up, and making the
+  escrow key pairs (`escrow-keys.mjs`).
 - **Access:** the Cloudflare account (deploys, D1, secrets) and the backup
   private key (PBKDF2-protected, never on Cloudflare).
 - **A local copy** (`npm run dev:local`, `scripts/dev-local.mjs`): the app
@@ -272,6 +278,14 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
   (`.wrangler/state`). It copies the local database to
   `backups/local-state-<time>/` (git-ignored) before it applies new
   migrations.
+
+**C22. Escrow private key, offline.** One X-Wing seed per site
+(production, dev), made by `scripts/escrow-keys.mjs` and encrypted with a
+passphrase (PBKDF2-600k, as the backup private key). It stays on the
+operator's offline media, never on Cloudflare, in wrangler or in the repo.
+Its public half is in the app's code (`public/js/crypto/escrow-key.js`),
+and the crypto Worker picks it by its own hostname. The localhost key is
+for tests only, and its seed is in the repo.
 
 ## Data elements
 
@@ -283,7 +297,7 @@ or an attacker who gets in).
 
 | Id | Element | Where | Protection | Readable by | Kept |
 |---|---|---|---|---|---|
-| DE1 | **Data key** (AES-256-GCM, one per account) | C2 memory while unlocked. DE5 wraps in C10 | Non-extractable after unlock. Wrapped per secret | C2 only | Until lock (memory). Account life (wraps) |
+| DE1 | **Data key** (AES-256-GCM, one per account) | C2 memory while unlocked. DE5 wraps in C10. DE53 with operator recovery on | Non-extractable after unlock. Wrapped per secret | C2 only. With operator recovery on, also the operator with C22 | Until lock (memory). Account life (wraps) |
 | DE2 | **Passkey PRF output** (32 bytes) | C7, then transferred to C2 | Never sent to the server (`withoutPrfResults`). Zeroed after use | C2 (briefly C1) | Moments |
 | DE3 | **Recovery code** (256 bits in base58, case-sensitive. Older codes 160 bits in Crockford base32) | Shown once on the device. The user keeps it | Never sent. Only DE4 is | The user | User's keeping |
 | DE4 | **Recovery login secret hash** (SHA-256 of HKDF(code)) | C10 `users.recovery_secret_hash` | Hash of a 256-bit secret | No one (a hash) | Until replaced |
@@ -305,6 +319,7 @@ or an attacker who gets in).
 | DE20 | **VAPID key pair** | Public in `wrangler.jsonc`. Private as a Worker secret | Cloudflare secrets | Server | Until rotated |
 | DE21 | **Backup key pair** (RSA-4096) | Public in `wrangler.jsonc`. Private with the operator, PBKDF2-600k sealed | Off Cloudflare | Operator | Long-term |
 | DE22 | **Recovery email hash and salt** | C10 `users` | PBKDF2-SHA256 600k. The email never leaves the device | No one (a hash) | Until removed |
+| DE53 | **Escrow** (operator recovery: DE1 sealed to C22's public key, `x1.<key id>.<sealed>`) | C10 `key_escrows`, one per account | X-Wing HPKE, AAD user and key id. Made in C2 with proof. Never exported | The operator with C22, offline. Not the server | Until operator recovery is turned off, a key reset, or the account goes. Backups (DE50) 30 days more |
 
 ### Account and service data
 
@@ -316,6 +331,7 @@ or an attacker who gets in).
 | DE26 | **Notices** (messages from the operator, for everyone or one account) | C10 `notices` | Plain (written by the operator). Shown with `textContent` | Server | Until ended |
 | DE27 | **Notice dismissals** (which notices an account dismissed) | C10 `notice_dismissals` | Plain | Server | Account life |
 | DE28 | **Feedback** (bug reports and ideas, plain text) | C10 `feedback`. An email gets the kind and time only | Plain by design: the form warns not to include journal details | Server, operator | Account life |
+| DE54 | **Recovery log** (each new recovery code the operator gave, its time and whether it opened the journal) | C10 `operator_recoveries` | Plain. In the account's export | Server, the account | Account life |
 | DE29 | **Request metadata** (IP, user agent, timing) | Cloudflare's edge. Rate limiters count IPs in memory | No request logs (`observability` off) | Cloudflare | Not stored by the app |
 
 ### The journal, format 1
@@ -370,13 +386,13 @@ looks at the sensitive ones again, with its threats.
 
 | Id | Use case | Components | Data elements |
 |---|---|---|---|
-| UC1 | Signing up with an invite | C1, C2, C7, C9, C10, C13 | DE1–DE5, DE14, DE15, DE18, DE19, DE23 |
+| UC1 | Signing up with an invite | C1, C2, C7, C9, C10, C13 | DE1–DE5, DE14, DE15, DE18, DE19, DE23, DE53 |
 | UC2 | Signing in with a passkey and unlocking | C1, C2, C7, C9, C10, C13 | DE1, DE2, DE5, DE14, DE18, DE19 |
 | UC3 | Locking, and unlocking again | C1, C2, C7, C9, C10 | DE1–DE3, DE5 |
 | UC4 | Recovering with the recovery code | C1, C2, C7, C9, C10, C13 | DE1–DE5, DE14, DE19 |
 | UC5 | Adding, renaming or removing a passkey | C1, C2, C7, C9, C10 | DE1, DE2, DE5, DE14, DE18, DE19 |
 | UC6 | Replacing the recovery code | C1, C2, C7, C9, C10 | DE1–DE5, DE14 |
-| UC7 | Setting a recovery email, and operator recovery | C1, C9, C10, C19, C20 | DE3, DE4, DE22 |
+| UC7 | Setting a recovery email, and operator recovery | C1, C9, C10, C19, C20, C22 | DE1, DE3–DE5, DE22, DE26, DE53, DE54 |
 | UC8 | Linking a new device | C1, C2, C7, C9, C10, C13 | DE1, DE2, DE5, DE12, DE13, DE14, DE17, DE49 |
 | UC9 | Signing out, and ending other sessions | C1, C2, C5, C9, C10 | DE1, DE14, DE24, DE25, DE37 |
 | UC10 | Agreeing to a changed privacy policy | C1, C9, C10 | DE23 |
@@ -400,7 +416,7 @@ looks at the sensitive ones again, with its threats.
 | UC28 | Sending an item to a connection | C1, C2, C9, C10, C11, C18 | DE10, DE11, DE40–DE42, DE45–DE47 |
 | UC29 | Verifying a safety number | C1, C2, C18 | DE9, DE45, DE48 |
 | UC30 | Removing a connection | C1, C2, C9, C10, C18 | DE43, DE45–DE47 |
-| UC31 | Exporting | C1, C2, C9, C10, C11 | DE30–DE39, DE51 |
+| UC31 | Exporting | C1, C2, C9, C10, C11 | DE30–DE39, DE51, DE54 |
 | UC32 | Importing | C1, C2, C9, C10, C11 | DE30–DE39, DE51 |
 | UC33 | Sending feedback | C1, C9, C10, C15, C19, C20 | DE28 |
 | UC34 | Notices from the operator | C1, C9, C10, C19, C20 | DE26, DE27 |
@@ -410,6 +426,7 @@ looks at the sensitive ones again, with its threats.
 | UC38 | The daily backup, and restoring one | C9, C10, C12, C14, C19, C20 | DE21, DE50 |
 | UC39 | The daily clean-up and sweep | C9, C10, C11, C14 | DE14, DE18, DE40–DE42, DE44, DE46, DE47, DE49 |
 | UC40 | Opening a saved link | C1, C2, C21 | DE31, DE37 |
+| UC41 | Turning operator recovery on or off | C1, C2, C7, C9, C10 | DE1, DE2, DE5, DE14, DE53, DE54 |
 
 ### Account and access
 
@@ -419,7 +436,9 @@ The server checks the invite code (DE15) and uses it once. The page makes
 a passkey (C7) with PRF. The crypto Worker (C2) makes the data key (DE1),
 and wraps it for the PRF output (DE2) and for a new recovery code (DE3).
 The page sends only the wraps (DE5) and the hash of the recovery login
-secret (DE4).
+secret (DE4). If "Let us restore my journal" stays ticked (the default,
+shown on a site with an escrow key), the crypto Worker also seals the data
+key to the site's escrow key (C22), and the page sends that escrow (DE53).
 
 ```mermaid
 sequenceDiagram
@@ -436,10 +455,10 @@ sequenceDiagram
   S-->>P: options (RP notonawa.app, user verification required)
   P->>A: create a passkey with PRF
   A-->>P: attestation (DE19) and PRF output (DE2)
-  P->>W: new data key (DE1), recovery code (DE3), PRF output transferred
-  W-->>P: passkey wrap and recovery wrap (DE5), login secret
-  P->>S: POST /api/auth/register/verify (DE19, DE5, SHA-256 of the login secret)
-  S->>D: invite used, user (DE23), passkey (DE19), wraps (DE5), DE4, session hash (DE14), one batch
+  P->>W: new data key (DE1), recovery code (DE3), PRF output transferred, escrow ticked or not
+  W-->>P: passkey wrap and recovery wrap (DE5), the escrow (DE53) if ticked, login secret
+  P->>S: POST /api/auth/register/verify (DE19, DE5, DE53, SHA-256 of the login secret)
+  S->>D: invite used, user (DE23), passkey (DE19), wraps (DE5), DE4, escrow (DE53), session hash (DE14), one batch
   D-->>S: saved
   S-->>P: __Host-session cookie (DE14)
   P-->>U: the recovery code, shown once, confirmed saved
@@ -634,9 +653,22 @@ sequenceDiagram
 #### UC7. Setting a recovery email, and operator recovery
 
 The email never leaves the device: only its salted PBKDF2 hash (DE22) is
-stored. If every passkey and the code are lost, the operator (C19) can find
-the account by that hash and give a new code. It signs in, but the journal
-stays locked, since no wrap (DE5) exists for that code.
+stored. If every passkey and the code are lost, the operator (C19) finds
+the account by that hash and proves that the address is the user's. Then
+the operator runs `recovery-code.mjs`.
+
+- **Operator recovery on** (an escrow, DE53): on the offline computer,
+  the script opens the escrow with C22 and its passphrase. It wraps the
+  data key (DE1) for a new code, and writes the code's hash (DE4) and wrap
+  (DE5). The new code opens the journal. The app replaces it with a new
+  code as soon as it is used (UC4), so the operator's code stops working.
+- **Operator recovery off:** the script writes the new code's hash only.
+  It signs in, but the journal stays locked, since no wrap exists for it.
+  Only a key reset (losing the data) is possible.
+
+Either way, the script adds a row to the recovery log (DE54) and a notice
+(DE26) with a push, so the account hears of a recovery that it did not ask
+for.
 
 ```mermaid
 sequenceDiagram
@@ -646,6 +678,7 @@ sequenceDiagram
   participant D as D1 (C10)
   participant CP as Control plane (C20)
   participant O as Operator (C19)
+  participant K as Escrow private key (C22)
   U->>P: email address
   P->>P: PBKDF2-SHA256 600k with a random salt
   P->>S: PUT /api/account/recovery-email (DE22), fresh session
@@ -653,20 +686,27 @@ sequenceDiagram
   D-->>S: stored
   S-->>P: saved
   P-->>U: saved
-  Note over U,O: Later: every passkey and the code are lost
+  Note over U,K: Later: every passkey and the code are lost
   U->>O: asks for a new code, by email
   O->>CP: recovery-code.mjs --email: find the account by DE22
   CP->>D: query
   D-->>CP: the account
   CP-->>O: the account
-  O->>U: proves the address is theirs
-  U-->>O: proof
-  O->>CP: replace DE4 with the new code's
-  CP->>D: update
-  D-->>CP: updated
+  O->>U: a one-time code to the address
+  U-->>O: the code back: the address is theirs
+  O->>CP: read the account's escrow (DE53)
+  CP->>D: query
+  D-->>CP: DE53, or none
+  CP-->>O: DE53, or none
+  O->>K: the seed, with its passphrase (offline)
+  K-->>O: the seed
+  O->>O: open DE53 (DE1), a new code (DE3), its wrap (DE5) and hash (DE4), DE1 zeroed
+  O->>CP: DE4, DE5, a log row (DE54), a notice with a push (DE26)
+  CP->>D: write them
+  D-->>CP: written
   CP-->>O: done
   O-->>U: the new code (DE3)
-  Note over U,D: The new code signs in, but there's no wrap for it, so only a key reset (losing the data) is possible
+  Note over U,D: With DE53 the code opens the journal (UC4) and is replaced at once. Without it, the code only signs in
 ```
 
 #### UC8. Linking a new device
@@ -870,7 +910,7 @@ sequenceDiagram
   participant R as R2 photos (C11)
   U->>P: Delete account (confirms, passkey again)
   P->>S: DELETE /api/account (DE14 under 10 minutes)
-  S->>D: the owner's object keys, then one cascading delete of the user: every row of the account (DE4, DE5, DE19, DE22–DE28, DE30–DE47, DE49)
+  S->>D: the owner's object keys, then one cascading delete of the user: every row of the account (DE4, DE5, DE19, DE22–DE28, DE30–DE47, DE49, DE53, DE54)
   D-->>S: deleted, the object keys
   S->>R: delete the owner's objects (DE32, DE39–DE41)
   R-->>S: deleted (the daily sweep catches any left)
@@ -882,6 +922,44 @@ sequenceDiagram
   P->>W: lock, the Worker ended
   P-->>U: signed out
   Note over D,R: Copies stay in the backups (DE50) for up to 30 days
+```
+
+#### UC41. Turning operator recovery on or off
+
+Account's Operator recovery card shows on a site with an escrow key. It
+shows whether recovery is on, and the recovery log (DE54). Turning it on
+asks first, then for the passkey again (proof). The crypto Worker unwraps
+the data key with that proof, and seals it to the site's escrow key. It
+takes no key from the page, so an injected script cannot choose the key.
+Turning it off asks first, then deletes the escrow. Both need a fresh
+session. When the escrow key changes, the card offers Update, the same as
+turning it on.
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant P as Page (C1)
+  participant A as Authenticator (C7)
+  participant W as Crypto Worker (C2)
+  participant S as API Worker (C9)
+  participant D as D1 (C10)
+  U->>P: Turn on (confirmed)
+  P->>A: sign in again (proof, freshens the session)
+  A-->>P: PRF output (DE2)
+  P->>W: escrow, with a wrap (DE5) and its secret
+  W->>W: unwrap DE1 with the proof, seal it to this site's escrow key
+  W-->>P: the escrow (DE53)
+  P->>S: PUT /api/keys/escrow (DE53), session under 10 minutes (DE14)
+  S->>D: store DE53, replacing any
+  D-->>S: stored
+  S-->>P: saved
+  P-->>U: On
+  U->>P: Turn off (confirmed)
+  P->>S: DELETE /api/keys/escrow, session under 10 minutes
+  S->>D: delete DE53
+  D-->>S: deleted
+  S-->>P: deleted
+  P-->>U: Off (the backups keep DE53 for up to 30 days)
 ```
 
 ### The journal

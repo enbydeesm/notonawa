@@ -109,4 +109,14 @@ export function fakeWrap(kind) {
   return { id: crypto.randomUUID(), kind, salt: chars(22), iv: chars(16), wrapped: chars(64), version: 1 };
 }
 
+/**
+ * An escrow as the browser sends it: the right shape, though not one that
+ * opens (the server cannot tell).
+ */
+export function fakeEscrow() {
+  const chars = (/** @type {number} */ n) => [...crypto.getRandomValues(new Uint8Array(n))]
+    .map((b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b % 64]).join("");
+  return `x1.${chars(43)}.${chars(1558)}`;
+}
+
 export { sealed } from "./sealed.js";

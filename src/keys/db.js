@@ -6,13 +6,15 @@
 
 /**
  * The wraps the browser needs to unlock: the recovery wrap (and whether it
- * matches the current recovery code), and the wrap for one passkey.
+ * matches the current recovery code), and the wrap for one passkey. Also
+ * the key id of the escrow, if there is one, so a device can seal it again
+ * after the escrow key changes.
  * @param {D1Database} db
  * @param {string} userId
  * @param {string | null} passkeyId the passkey this session signed in with
  */
 export async function getWraps(db, userId, passkeyId) {
-  const [recovery, passkey] = /** @type {D1Result<Record<string, any>>[]} */ (await db.batch([
+  const [recovery, passkey, escrow] = /** @type {D1Result<Record<string, any>>[]} */ (await db.batch([
     db.prepare(
       `SELECT w.id, w.kind, w.salt, w.iv, w.wrapped, w.version,
               w.recovery_secret_hash IS u.recovery_secret_hash AS current
@@ -23,11 +25,13 @@ export async function getWraps(db, userId, passkeyId) {
       `SELECT id, kind, salt, iv, wrapped, version FROM key_wraps
        WHERE user_id = ? AND kind = 'passkey' AND passkey_id = ?`
     ).bind(userId, passkeyId),
+    db.prepare("SELECT key_id FROM key_escrows WHERE user_id = ?").bind(userId),
   ]));
   const recoveryWrap = recovery.results[0];
   return {
     recovery: recoveryWrap ? { ...recoveryWrap, current: !!recoveryWrap.current } : null,
     passkey: passkey.results[0] ?? null,
+    escrow_key_id: escrow.results[0]?.key_id ?? null,
   };
 }
 
@@ -92,4 +96,26 @@ export function insertWrapStatement(db, userId, wrap, { kind, passkeyId, recover
     `INSERT INTO key_wraps (id, user_id, kind, passkey_id, recovery_secret_hash, salt, iv, wrapped, version)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(wrap.id, userId, kind, passkeyId, recoveryHash, wrap.salt, wrap.iv, wrap.wrapped, wrap.version);
+}
+
+/**
+ * Sets the account's escrow (operator recovery), replacing any it had.
+ * @param {D1Database} db
+ * @param {string} userId
+ * @param {{ keyId: string, sealed: string }} escrow
+ */
+export function escrowStatement(db, userId, { keyId, sealed }) {
+  return db.prepare(
+    `INSERT INTO key_escrows (user_id, key_id, sealed) VALUES (?, ?, ?)
+     ON CONFLICT (user_id) DO UPDATE SET key_id = excluded.key_id, sealed = excluded.sealed, created_at = excluded.created_at`
+  ).bind(userId, keyId, sealed);
+}
+
+/**
+ * Deletes the account's escrow (operator recovery off, or a new key).
+ * @param {D1Database} db
+ * @param {string} userId
+ */
+export function deleteEscrowStatement(db, userId) {
+  return db.prepare("DELETE FROM key_escrows WHERE user_id = ?").bind(userId);
 }

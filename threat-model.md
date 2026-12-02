@@ -30,6 +30,12 @@ Refreshed 2026-11-30 for the upstream changes:
   State and Country, default people, and the name settings
 - the links that open other sites (C21, UC40), and `npm run dev:local`
 
+Updated 2026-12-02 for operator recovery (key escrow, migration 0038):
+the data key sealed to an offline operator key, so the operator can
+restore a journal whose owner lost every secret (T40). It is on by
+default and the user can turn it off. It changes security goal 1, and
+adds C22, DE53, DE54, UC41, S17, T47–T54 and P27–P29.
+
 ## 1. What are we working on?
 
 A private, end-to-end encrypted rope journal. [Architecture.md](architecture.md) has the
@@ -39,13 +45,17 @@ element. The security goals, most important first:
 1. **Confidentiality of the journal from the server.** Nobody who controls
    Cloudflare, the Worker or the database (TB3), including the operator
    (TB6), can read journal content. Format 2 also hides its structure, which
-   format 1 leaves in plain text.
+   format 1 leaves in plain text. **The exception:** an account with
+   operator recovery on (the default, UC41). The operator, holding the
+   offline escrow private key (C22), can open its journal. The server
+   alone still cannot.
 2. **Integrity of the journal.** The server cannot change, swap, roll back or
    bring back content without the device noticing.
 3. **Authenticity between accounts.** A connection is with the person it
    claims to be, and the server cannot get in between.
 4. **Account security.** Only the owner signs in, and losing a device
-   does not mean losing the journal.
+   does not mean losing the journal. With operator recovery on, losing
+   every passkey and the recovery code does not mean losing it either.
 5. **Minimal metadata and retention.** No request logs or trackers, and
    the service keeps only what it needs, for as long as it needs it.
 
@@ -76,7 +86,7 @@ SHA-256, HKDF, X-Wing or ECDSA, and the user being forced to unlock.
 |---|---|---|---|
 | A1 | **Outside attacker** | The internet. No account, or an account of their own | Into an account. To read or disrupt the journal. To abuse the service |
 | A2 | **Malicious or compromised server** (Cloudflare, the Worker, the database, or anyone who gets into them) | Everything in TB3: stored data, responses, the code served, timing | To read the journal. To change it quietly. To get in between connected accounts |
-| A3 | **Operator acting outside policy** (curious, mistaken or coerced) | TB6: scripts, deploys, the backup private key, recovery codes on request | The same as A2, plus handing out recovery codes |
+| A3 | **Operator acting outside policy** (curious, mistaken or coerced) | TB6: scripts, deploys, the backup private key, the escrow private key (C22), recovery codes on request | The same as A2, plus handing out recovery codes, and opening an escrowed journal |
 | A4 | **Malicious connected account** | Their own device and keys. What they send to my mailbox and in shares | To read more than was shared. To mislead. To flood. To pose as someone else |
 | A5 | **Link holder** (a share or invite link forwarded, posted or seen) | One share link (id and key) | To read the share. To connect as someone else |
 | A6 | **Someone with the device** (a thief, a partner, someone at a party) | The browser, locked or left unlocked | To read the journal. To take over the account |
@@ -105,6 +115,7 @@ SHA-256, HKDF, X-Wing or ECDSA, and the user being forced to unlock.
 | S14 | **Exports** saved on the device | A6 |
 | S15 | **The privacy policy and the consent given at sign-up** ([PRIVACY.md](PRIVACY.md), `privacy.html`) | Everyone it is written for: what it promises is what the privacy threats are checked against |
 | S16 | **Links the user opens** (C21): album, event and maps links, Open link on saved aliases, a shared item's link, the Discord invite | A4 (aliases and links in a shared profile or item), A9, A10 |
+| S17 | **Operator recovery**: the escrows in D1 (DE53), the offline escrow private key (C22), the escrow public keys in the app's code, and the operator's recovery requests | A1 and A9 (through the operator), A2, A3, A7 |
 
 ### Sequence diagrams of the sensitive use cases
 
@@ -129,10 +140,10 @@ sequenceDiagram
   S-->>P: options (RP notonawa.app, UV required)
   P->>A: create passkey with PRF
   A-->>P: attestation and PRF output
-  P->>W: new data key, wrap for PRF and a new recovery code (transferred)
-  W-->>P: passkey wrap and recovery wrap (sealed)
-  P->>S: verify (attestation, prf true, wraps, SHA-256 of login secret)
-  S->>D: use invite once, user, passkey, wraps, session hash
+  P->>W: new data key, wrap for PRF and a new recovery code (transferred), escrow ticked or not
+  W-->>P: passkey wrap and recovery wrap (sealed), escrow sealed to this site's C22 key (if ticked)
+  P->>S: verify (attestation, prf true, wraps, escrow, SHA-256 of login secret)
+  S->>D: use invite once, user, passkey, wraps, escrow, session hash
   D-->>S: saved
   S-->>P: __Host-session cookie
   P-->>U: recovery code shown once
@@ -230,6 +241,7 @@ sequenceDiagram
   participant D as D1 (C10)
   participant CP as Control plane (C20)
   participant O as Operator (C19)
+  participant K as Escrow private key (C22)
   U->>P: email address
   P->>P: PBKDF2-SHA256 600k with a random salt
   P->>S: PUT /api/account/recovery-email (hash and salt only)
@@ -237,20 +249,27 @@ sequenceDiagram
   D-->>S: stored
   S-->>P: saved
   P-->>U: saved
-  Note over U,O: Later, the user has lost every passkey and the code
+  Note over U,K: Later, the user has lost every passkey and the code
   U->>O: asks by email for a new code
   O->>CP: recovery-code.mjs --email finds the account by hash
   CP->>D: query
   D-->>CP: the account
   CP-->>O: the account
-  O->>U: proves the address
-  U-->>O: proof
-  O->>CP: replace the recovery hash
-  CP->>D: update
-  D-->>CP: updated
+  O->>U: a one-time code to the address
+  U-->>O: the code back (proof)
+  O->>CP: read the escrow
+  CP->>D: query
+  D-->>CP: the escrow, or none
+  CP-->>O: the escrow, or none
+  O->>K: seed and passphrase, on the offline computer
+  K-->>O: the seed
+  O->>O: open the escrow, a new code, its wrap and hash, the key zeroed
+  O->>CP: hash, wrap, log row, notice with a push
+  CP->>D: write them
+  D-->>CP: written
   CP-->>O: done
   O-->>U: a new recovery code
-  Note over U,S: The new code signs in, but its wrap doesn't exist, so the journal stays locked (only a key reset, losing the data, is possible)
+  Note over U,S: With an escrow the code opens the journal, and the app replaces it at once. Without one it only signs in (a key reset loses the data)
 ```
 
 #### 6. Linking a device
@@ -880,6 +899,45 @@ account").
 - **Status:** Accepted: an outside site's content is out of the app's
   control.
 
+**T49. A phisher gets the journal through the operator.**
+- **Actor:** A9 (posing as the user), A1.
+- **Data:** DE1, and through it the whole journal.
+- **Surface:** S17 (the operator's recovery requests), S13.
+- **Components:** C19, C22.
+- **Threat:** someone writes to the operator as the user, from the
+  recovery email or one like it, and asks for a new code. Before operator
+  recovery, a code from the operator only signed in to a locked journal.
+  Now it opens the journal.
+- **Impact:** the whole journal of an account with operator recovery on.
+- **Mitigation:**
+  - The operator helps only an account with a recovery email (the script
+    refuses an escrowed account without one). The operator sends a
+    one-time code to the address and asks for it back. A message that
+    only says it is "from" the address proves nothing.
+  - The script posts a notice, with a push, to the account, and a row in
+    its recovery log (DE54), which Account shows. The real user hears of
+    a recovery that they did not ask for.
+  - The app replaces the operator's code at its first use.
+- **Status:** Accepted. A waiting period before the code works, which the
+  user could cancel from a signed-in device, would narrow it. We chose not
+  to build one yet ([considerations.md](considerations.md), "Operator
+  recovery as built").
+
+**T54. A recovered data key lets someone pose as the user to contacts.**
+- **Actor:** A3, or whoever has C22 (T47).
+- **Data:** DE1, DE9, DE10, DE45.
+- **Surface:** S17.
+- **Components:** C2, C18, C22.
+- **Threat:** the data key opens the identity seed (DE9) and the pair keys
+  (DE10) in contact records. With them, someone can send messages,
+  profile updates and shares as the user, and read what contacts send.
+- **Impact:** security goal 3 fails for that account's connections. The
+  proof of possession (T7) and safety numbers do not help: the key is
+  the real one.
+- **Mitigation:** the same custody as T47 and T48. The account hears of
+  an operator recovery (T49).
+- **Status:** Accepted.
+
 #### Tampering
 
 **T12. The server rolls a format 2 record back.**
@@ -1035,6 +1093,39 @@ field).
 - **Impact:** a phishing page opened from a trusted notification.
 - **Mitigation:** the service worker opens only a path on this site.
 - **Status:** Fixed (2026-11-20).
+
+**T50. The data key is sealed to someone else's escrow key.**
+- **Actor:** A7, A2.
+- **Data:** DE1, DE53.
+- **Surface:** S6, S3.
+- **Components:** C2, C8.
+- **Threat:** a script in the page asks the crypto Worker to seal the
+  data key to a key that it chose, or to the localhost test key, whose
+  seed is in the repo. Or the server sends a different escrow public key.
+- **Impact:** the data key, and so the journal, to whoever has that key.
+- **Mitigation:**
+  - The escrow public keys are in the app's code
+    (`public/js/crypto/escrow-key.js`), never fetched from the API.
+  - The crypto Worker picks its key by its own hostname when it starts.
+    Its `escrow` operation takes no key, so a message cannot choose one.
+  - The operation needs proof (a wrap and its secret, given just now), as
+    every other wrap does.
+  - A2 serving other code is T18.
+- **Status:** Mitigated for A7. Accepted for A2 (T18).
+
+**T51. The server swaps or drops an escrow.**
+- **Actor:** A2.
+- **Data:** DE53.
+- **Surface:** S2, S17.
+- **Components:** C9, C10.
+- **Threat:** the server gives the operator another account's escrow, or
+  changes the key id in one, or deletes it.
+- **Impact:** a swap: the operator opens the wrong account's key for the
+  wrong person. A drop: the recovery fails.
+- **Mitigation:** an escrow is bound to the user id and the key id
+  (HPKE AAD), so a swapped or changed one does not open. A dropped one
+  leaves the user where they were without operator recovery.
+- **Status:** Mitigated (swap). Accepted (drop).
 
 #### Repudiation
 
@@ -1227,6 +1318,60 @@ field).
 - **Mitigation:** the user's choice, and the app shows the recovery code once.
 - **Status:** Accepted.
 
+**T47. The escrow private key is stolen.**
+- **Actor:** A1, A2, A3.
+- **Data:** DE1 of every account with operator recovery on, and so their
+  journals.
+- **Surface:** S11, S12, S17.
+- **Components:** C19, C22.
+- **Threat:** someone gets the seed file and its passphrase: from the
+  operator's offline media, the operator's computer while it is in use,
+  or the operator. With a copy of D1 (or a backup, with DE21), they open
+  every escrow of that site.
+- **Impact:** every escrowed journal at once, and the contacts of each
+  (T54).
+- **Mitigation:**
+  - The seed stays offline, encrypted with a passphrase (PBKDF2-600k),
+    apart from the passphrase. It is never on Cloudflare, in wrangler or
+    in the repo (`escrow-keys.mjs` refuses a path in the repo).
+  - Escrows are useless without D1 or a backup, which A1 does not have.
+  - X-Wing, so a future quantum computer does not open escrows that are
+    in old backups.
+  - A new key pair: the app seals with the new key, and Account offers
+    each escrowed account Update (UC41). Escrows still sealed to the old
+    key stay openable with the old seed.
+- **Status:** Accepted. Split custody (two people, each with a share of
+  the seed) would stop one person alone. We chose not to build it yet.
+
+**T48. The operator opens a journal without being asked.**
+- **Actor:** A3 (curious, mistaken or coerced).
+- **Data:** DE1, and the journal of any account with operator recovery on.
+- **Surface:** S11, S17.
+- **Components:** C19, C22.
+- **Threat:** the operator opens an escrow without a request from its
+  owner, with or without the script.
+- **Impact:** the journal of an account that did not ask, read in plain
+  text.
+- **Mitigation:**
+  - The user can turn operator recovery off (UC41). Sign-up says what it
+    means under its tickbox. The policy says it too.
+  - The script logs each recovery (DE54) and tells the account (DE26), but
+    an operator acting outside policy can skip the script.
+- **Status:** Accepted. Nothing in the design can stop the holder of C22.
+
+**T53. Escrows stay in the backups.**
+- **Actor:** A3, A2 with DE21.
+- **Data:** DE53 in DE50.
+- **Surface:** S12.
+- **Components:** C12, C19.
+- **Threat:** after the user turns operator recovery off, or deletes the
+  account, the daily backups still hold the escrow for up to 30 days.
+- **Impact:** the operator, with both private keys, can still open the
+  journal as it was, for 30 days.
+- **Mitigation:** each escrow is sealed twice (to C22, and in the backup
+  to DE21). The Account dialog and the policy say so.
+- **Status:** Accepted.
+
 #### Denial of service
 
 **T36. Flooding the public routes.**
@@ -1288,24 +1433,36 @@ field).
   only for whoever opens it first.
 - **Status:** Fixed (2026-11-25).
 
-**T40. A key reset strands format 2 data.**
-- **Actor:** the user, after losing every secret.
-- **Data:** DE9, DE37, DE39.
-- **Surface:** S2 (`/api/keys/setup` with `replace`).
-- **Components:** C2, C9, C10.
-- **Threat:** a reset empties format 1's encrypted fields, but format 2's
-  records and identity key stay sealed under the old key.
-- **Impact:** records that cannot be opened, and an identity key that cannot
-  be replaced.
-- **Mitigation:** the reset's batch also deletes format 2's records
-  (`resetStatements` in `src/records/db.js`). It marks each one deleted
-  with the next seq, so other devices' caches drop it at their next sync.
-  The batch also deletes the files' rows (their objects already go), the
-  identity key, and the mailboxes with their messages. The journal then starts
-  again: a new "Me", settings record and identity key at the next unlock.
-  Contacts sending to the old mailboxes get a 404, as from someone who
-  removed them.
-- **Status:** Fixed (2026-11-25).
+**T40. Losing every secret loses the journal, and a key reset strands
+format 2 data.**
+- **Actor:** the user, after losing every passkey and the recovery code.
+- **Data:** DE1, DE9, DE37, DE39.
+- **Surface:** S2 (`/api/keys/setup` with `replace`), S17.
+- **Components:** C2, C9, C10, C19, C22.
+- **Threat:** with no secret left, nothing can open the data key. The
+  only way on is a key reset. That empties format 1's encrypted fields,
+  and it left format 2's records and identity key sealed under the old
+  key.
+- **Impact:** the whole journal lost. Records that cannot be opened, and
+  an identity key that cannot be replaced.
+- **Mitigation:**
+  - **Operator recovery** (2026-12-02, on by default). At sign-up, or
+    later from Account with proof, the crypto Worker seals the data key to
+    the site's offline escrow key (C22). The operator can then give a new
+    code that opens the journal (UC7). This brings new threats: T47–T54
+    and P27–P29.
+  - **The reset** (2026-11-25): its batch also deletes format 2's records
+    (`resetStatements` in `src/records/db.js`). It marks each one deleted
+    with the next seq, so other devices' caches drop it at their next
+    sync. The batch also deletes the files' rows (their objects already
+    go), the identity key, the mailboxes with their messages, and the
+    escrow of the old key (T52). The journal then starts again: a new
+    "Me", settings record and identity key at the next unlock. Contacts
+    sending to the old mailboxes get a 404, as from someone who removed
+    them.
+- **Status:** Mitigated for accounts with operator recovery on. Accepted
+  for accounts that turn it off: their journal is theirs alone, and so is
+  the risk of losing it.
 
 **T41. Two devices make an identity key at once.**
 - **Actor:** ordinary use, or A2.
@@ -1318,6 +1475,19 @@ field).
 - **Mitigation:** the server sets the key once (409 after that). The device that
   lost opens the stored key.
 - **Status:** Fixed (2026-11-20).
+
+**T52. A key reset leaves an escrow of the old key.**
+- **Actor:** the user (a key reset).
+- **Data:** DE53.
+- **Surface:** S2 (`/api/keys/setup` with `replace`).
+- **Components:** C2, C9, C10.
+- **Threat:** after a reset, the escrow still holds the old data key.
+- **Impact:** an operator recovery gives a key that opens nothing, and the
+  old key stays escrowed for nothing.
+- **Mitigation:** the reset's batch always deletes the escrow. When
+  operator recovery is on, the device sends a new escrow of the new key
+  in the same batch.
+- **Status:** Mitigated.
 
 #### Elevation of privilege
 
@@ -1673,6 +1843,24 @@ and exports. One more:
     comfortable with.
 - **Status:** Accepted.
 
+**P28. The operator can be made to open a journal.**
+- **Category:** Data disclosure.
+- **Actor:** A3 (coerced), and whoever compels them: a court order, or
+  someone with power over the operator.
+- **Data subject:** DS1, DS2, DS3.
+- **Data:** DE1, and the journal of an account with operator recovery on.
+- **Surface:** S17.
+- **Components:** C19, C22.
+- **Threat:** before operator recovery, the operator could truthfully say
+  that they cannot open any journal. With an escrow, they can, so they
+  can be ordered to.
+- **Impact:** a journal about people's sex lives disclosed, without its
+  owner's knowledge if the order forbids telling them.
+- **Mitigation:** the policy says that we can open an escrowed journal,
+  and when. Turning operator recovery off removes the escrow (and, after
+  30 days, the backups' copies).
+- **Status:** Accepted.
+
 #### Unawareness and unintervenability
 
 **P15. People written about do not know, and cannot act.**
@@ -1756,6 +1944,26 @@ and exports. One more:
 - **Mitigation:** the policy says so. The Worker seals backups, and deletes
   them after 30 days.
 - **Status:** Accepted.
+
+**P27. Users may not know that the operator can open their journal.**
+- **Category:** Unawareness and unintervenability.
+- **Actor:** none: a default.
+- **Data subject:** DS1, and through their journal DS2 and DS3.
+- **Data:** DE53.
+- **Surface:** S15, S17.
+- **Components:** C1, C8.
+- **Threat:** operator recovery is on unless the user unticks it at
+  sign-up. Someone who signs up quickly may not notice it.
+- **Impact:** a user who thinks only they can open the journal, while the
+  operator can.
+- **Mitigation:**
+  - The tickbox says what it does, and the text under it says "we can
+    open your journal". Account shows it, and turning it off is one
+    click.
+  - Existing accounts start with it off. A notice tells them that it
+    exists.
+  - The policy says it, and everyone agrees to the policy again.
+- **Status:** Mitigated.
 
 #### Non-compliance
 
@@ -1867,6 +2075,25 @@ or maybe do not agree.
   their settings then move into the sealed record.
 - **Status:** Open: name both settings in the policy's settings record.
 
+**P29. The policy promised that we can never read a journal.**
+- **Category:** Non-compliance.
+- **Actor:** none: a change of design.
+- **Data subject:** DS1, DS3.
+- **Data:** DE1, DE53.
+- **Surface:** S15.
+- **Components:** C8.
+- **Threat:** the policy said "we can't read your journal under any
+  circumstances", and that we cannot restore a lost journal. Operator
+  recovery makes both untrue for escrowed accounts. It also lets the
+  controller open special-category data (sex lives).
+- **Impact:** a policy that is no longer true, and consent given to a
+  different promise.
+- **Mitigation:** the policy rewritten for operator recovery, and a new
+  version that everyone must agree to again before they can change their
+  journal. A user who has not agreed can turn operator recovery off, but
+  not on.
+- **Status:** Mitigated once the new policy is released.
+
 ## 3. What are we going to do about it?
 
 Each threat above has its mitigation and status. In summary, for the
@@ -1878,10 +2105,17 @@ security threats:
 - **Fixed since:** T7 (proof of possession), T39 (only one-person
   invites connect), T20's size check and T40 (a reset clears format 2),
   2026-11-25.
+- **Changed by operator recovery (2026-12-02):** T40 is Mitigated for
+  accounts with it on. It adds T47–T54: T50 and T52 Mitigated (T50 for
+  A7), the rest Accepted. The holder of the escrow private key can open
+  every escrowed journal (goal 1's exception).
 - **Open:** none.
+- **Worth doing next for operator recovery:** a waiting period that a
+  signed-in device can cancel (T49), and split custody of the escrow
+  private key (T47, T48).
 - **Accepted:**
-  - T11, T14, T15, T18, T19, T22–T25, T29, T31–T35, T38 and T46, for the
-    reasons given.
+  - T11, T14, T15, T18, T19, T22–T25, T29, T31–T35, T38, T46, T47–T49,
+    T51 (a drop), T53 and T54, for the reasons given.
   - Mostly because they are inherent to a web app, needed to run the
     service, or temporary until format 1 accounts convert.
 
@@ -1899,8 +2133,10 @@ And for the privacy threats:
   - P20, P22, P23, P24 and P26 change [PRIVACY.md](PRIVACY.md), so a new policy
     version (`scripts/privacy-html.mjs`), with consent asked again where
     the change needs it.
-- **Mitigated:** P12, P16, and P21 (by configuration, until format 1's
-  connection routes go).
+- **Mitigated:** P12, P16, P21 (by configuration, until format 1's
+  connection routes go), P27, and P29 once the new policy is released.
+- **Accepted:** P28: an escrowed journal can be ordered open. The user
+  can turn operator recovery off.
 - **Accepted:** P1–P4, P6–P11, P13–P15, P17, P19 and P25: inherent to sharing or
   to a private journal about other people, needed to run the service,
   disclosed in the policy, or until format 1 accounts convert.
@@ -1924,6 +2160,12 @@ And for the privacy threats:
     in format 1 (as DE30). The two name settings are on the account row in
     format 1, and the policy does not name them (P26). The new outside
     flow is the links the user opens (T46, P25).
+  - Operator recovery (2026-12-02): every new element (C22, DE53, DE54,
+    UC41, S17) checked against STRIDE and LINDDUN. The claims checked
+    against the code: `public/js/crypto/escrow.js`, `vault-core.js`'s
+    `escrow`, `src/keys/routes.js`, `src/consent/parse.js` and
+    `scripts/recovery-code.mjs`. A walkthrough runs a whole operator
+    recovery with the localhost key.
 - **Coverage:** we checked every element in [architecture.md](architecture.md)'s
   diagram against all six STRIDE categories, and against the LINDDUN
   categories for its kind of element. We also checked the privacy threats against
