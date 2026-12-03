@@ -34,13 +34,13 @@ describe("sealed fields", () => {
     await expect(openText(await newDataKey(), where, sealed)).rejects.toThrow(CantOpen);
   });
 
-  it("pass plain text from before encryption through as it is", async () => {
+  it("T16: pass plain text from before encryption through as it is", async () => {
     const key = await newDataKey();
     expect(await openText(key, where, "old plain notes")).toBe("old plain notes");
     expect(await openRecord(key, USER, "tie", { id: "t", notes: "old plain notes" })).toEqual({ id: "t", notes: "old plain notes" });
   });
 
-  it("don't take plain text in a share's label or link key: the server can't pass off its own share link", async () => {
+  it("T16: don't take plain text in a share's label or link key: the server can't pass off its own share link", async () => {
     const key = await newDataKey();
     await expect(openText(key, { ...where, neverPlain: true }, "plain")).rejects.toThrow(CantOpen);
     const share = await openRecord(key, USER, "share", { id: "s", label: "Munch", link_key: "K".repeat(43) });

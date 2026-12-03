@@ -6,13 +6,13 @@ import { BadInput } from "../../src/http.js";
 const KEYS = { p256dh: "B" + "A".repeat(86), auth: "A".repeat(22) };
 
 describe("parseEndpoint", () => {
-  it("takes the push services' addresses", () => {
+  it("T33: takes the push services' addresses", () => {
     for (const url of ["https://fcm.googleapis.com/fcm/send/abc:def", "https://web.push.apple.com/QGx", "https://api.push.apple.com/x",
       "https://updates.push.services.mozilla.com/wpush/v2/gAAA", "https://wns2-par02p.notify.windows.com/w/?token=x"]) {
       expect(parseEndpoint(url)).toBe(url);
     }
   });
-  it("refuses any other address, so the Worker never posts anywhere else", () => {
+  it("T33: refuses any other address, so the Worker never posts anywhere else", () => {
     for (const url of ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.example/x", "https://evil.example/push.apple.com",
       "https://notpush.apple.com.evil/x", "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x",
       "https://localhost/x", "not a url", 42, "https://fcm.googleapis.com/" + "x".repeat(2100)]) {
@@ -35,7 +35,7 @@ describe("parseSubscription", () => {
 });
 
 describe("messages", () => {
-  it("says only what the server can know of a connection's message", () => {
+  it("T33, P11: says only what the server can know of a connection's message", () => {
     expect(connectionMessage()).toEqual({ title: "nōtonawa", body: "You have something new from a connection. Open nōtonawa to see it.",
       tag: "connections", url: "/" });
   });

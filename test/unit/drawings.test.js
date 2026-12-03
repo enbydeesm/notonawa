@@ -12,7 +12,7 @@ import { takeDrawings } from "../../public/js/import-drawings.js";
 const stroke = (p, c = "red", w = 2) => ({ c, w, p });
 
 describe("the page and the server", () => {
-  it("agree on the format", () => {
+  it("T20: agree on the format", () => {
     expect(page.FORMAT_VERSION).toBe(server.FORMAT_VERSION);
     expect([page.WIDTH, page.HEIGHT]).toEqual([server.WIDTH, server.HEIGHT]);
     expect(page.COLORS).toEqual(server.COLORS);
@@ -45,7 +45,7 @@ describe("parseDrawing", () => {
     expect(server.parseDrawing({ ...ok, x: 1, strokes: [{ ...ok.strokes[0], y: 2 }] })).toEqual({ v: 1, strokes: [ok.strokes[0]] });
   });
 
-  it("refuses anything else, saying why", () => {
+  it("T20: refuses anything else, saying why", () => {
     const bad = (/** @type {unknown} */ value, /** @type {RegExp} */ why) => expect(() => server.parseDrawing(value)).toThrow(why);
     bad(null, /missing/);
     bad({ v: 2, strokes: ok.strokes }, /newer version/);

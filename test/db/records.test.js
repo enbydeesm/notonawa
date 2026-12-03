@@ -32,7 +32,7 @@ describe("records", () => {
     await expect(sql("UPDATE records SET version = 2 WHERE id = ?", id).run()).rejects.toThrow(/stale/);
   });
 
-  it("keep their owner and kind", async () => {
+  it("T42: keep their owner and kind", async () => {
     const id = newId();
     await insert(id, me);
     await expect(sql("UPDATE records SET owner_id = ?, version = 2 WHERE id = ?", them, id).run()).rejects.toThrow(/ownership mismatch/);
@@ -40,7 +40,7 @@ describe("records", () => {
     await expect(sql("UPDATE records SET kind = 'ties' WHERE id = ?", id).run()).rejects.toThrow();
   });
 
-  it("can't come back once deleted, and a deletion can't be marked while the record lives", async () => {
+  it("P8: can't come back once deleted, and a deletion can't be marked while the record lives", async () => {
     const id = newId();
     await insert(id, me);
     await expect(sql("INSERT INTO record_deletions (id, owner_id, kind, seq) VALUES (?, ?, 'tie', 99)", id, me).run()).rejects.toThrow(/stale/);

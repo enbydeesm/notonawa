@@ -32,7 +32,7 @@ async function testKey() {
 }
 
 describe("escrow", () => {
-  it("seals a data key that only the escrow seed opens, for the same user", async () => {
+  it("T47, T51: seals a data key that only the escrow seed opens, for the same user", async () => {
     const { seed, key } = await testKey();
     const raw = crypto.getRandomValues(new Uint8Array(32));
     const sealed = await sealEscrow(raw, USER, key);
@@ -44,7 +44,7 @@ describe("escrow", () => {
     await expect(openEscrow(sealed, USER, other.seed)).rejects.toThrow(CantOpen);
   });
 
-  it("does not open when the server changes the key id in it", async () => {
+  it("T51: does not open when the server changes the key id in it", async () => {
     const { seed, key } = await testKey();
     const sealed = await sealEscrow(crypto.getRandomValues(new Uint8Array(32)), USER, key);
     const [, , body] = sealed.split(".");
@@ -56,13 +56,13 @@ describe("escrow", () => {
     await expect(sealEscrow(new Uint8Array(32), USER, { ...key, id: "B".repeat(43) })).rejects.toThrow();
   });
 
-  it("finds a site's key by hostname, and none for a site without one", () => {
+  it("T50: finds a site's key by hostname, and none for a site without one", () => {
     expect(escrowKeyFor("example.com")).toBeNull();
     expect(escrowKeyFor("toString")).toBeNull();
     expect(escrowKeyFor("localhost")?.id).toBe(ESCROW_KEYS.localhost?.id);
   });
 
-  it("keeps the generated key file as the script writes it, each key with its own id", async () => {
+  it("T50: keeps the generated key file as the script writes it, each key with its own id", async () => {
     const file = new TextDecoder().decode(await readFile("public/js/crypto/escrow-key.js"));
     expect(file).toBe(escrowKeysModule(ESCROW_KEYS));
     for (const entry of Object.values(ESCROW_KEYS)) {
@@ -70,7 +70,7 @@ describe("escrow", () => {
     }
   });
 
-  it("keeps the localhost seed file in step with the localhost public key", async () => {
+  it("T47: keeps the localhost seed file in step with the localhost public key", async () => {
     const seed = await openSeedFile(await readFile("scripts/escrow/localhost.enc"), LOCALHOST_PASSPHRASE);
     const key = escrowKeyFor("localhost");
     if (!key) throw new Error("No localhost key.");
@@ -89,7 +89,7 @@ describe("escrow", () => {
 });
 
 describe("VaultCore's escrow", () => {
-  it("seals the new key at setup only when asked, and only where the site has an escrow key", async () => {
+  it("T40: seals the new key at setup only when asked, and only where the site has an escrow key", async () => {
     const { seed, key } = await testKey();
     const code = newCode();
     const vault = new VaultCore(undefined, undefined, undefined, undefined, undefined, key);
@@ -103,7 +103,7 @@ describe("VaultCore's escrow", () => {
     expect((await new VaultCore().setup({ userId: USER, code: newCode(), escrow: true })).escrow).toBeNull();
   });
 
-  it("seals the key later only with proof", async () => {
+  it("T40, T50: seals the key later only with proof", async () => {
     const { seed, key } = await testKey();
     const code = newCode();
     const vault = new VaultCore(undefined, undefined, undefined, undefined, undefined, key);
@@ -117,7 +117,7 @@ describe("VaultCore's escrow", () => {
 });
 
 describe("recoverFromEscrow", () => {
-  it("makes a new code whose wrap opens the same data key, and whose hash signs in", async () => {
+  it("T40, T51: makes a new code whose wrap opens the same data key, and whose hash signs in", async () => {
     const { seed, key } = await testKey();
     const vault = new VaultCore(undefined, undefined, undefined, undefined, undefined, key);
     const wraps = await vault.setup({ userId: USER, code: newCode(), escrow: true });
@@ -128,5 +128,20 @@ describe("recoverFromEscrow", () => {
     await again.unlock({ userId: USER, wrap, secret: { code: canonical } });
     expect(again.unlocked).toBe(true);
     await expect(recoverFromEscrow(wraps.escrow ?? "", "user-2", seed)).rejects.toThrow(CantOpen);
+  });
+});
+
+describe("scripts/escrow-keys.mjs", () => {
+  it("T47: refuses to write a site's private key inside this repo", async () => {
+    const childProcess = "node:child_process";
+    const { spawnSync } = /** @type {any} */ (await import(childProcess));
+    const before = new TextDecoder().decode(await readFile("public/js/crypto/escrow-key.js"));
+    for (const out of ["escrow-prod.enc", "backups/escrow-prod.enc", "."]) {
+      const run = spawnSync("node", ["scripts/escrow-keys.mjs", "notonawa.app", "--out", out], {
+        encoding: "utf8", env: { .../** @type {any} */ (globalThis).process.env, ESCROW_PASSPHRASE: "a passphrase long enough to pass" },
+      });
+      expect([run.status, run.stderr.trim()], out).toEqual([1, "Keep the private key out of this repo."]);
+    }
+    expect(new TextDecoder().decode(await readFile("public/js/crypto/escrow-key.js"))).toBe(before);
   });
 });

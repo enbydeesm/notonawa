@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { conversionWanted, progressText } from "../../public/js/convert/offer.js";
 
 describe("conversionWanted", () => {
-  it("is where the server says, or once a conversion has started, and never for format 2", () => {
+  it("T15, T24, P3: is where the server says, or once a conversion has started, and never for format 2", () => {
     expect(conversionWanted({ format: 1, converting: false, convert: true })).toBe(true);
     expect(conversionWanted({ format: 1, converting: false, convert: false })).toBe(false);
     // Started (here, or on another device) before the switch went off: it carries on.

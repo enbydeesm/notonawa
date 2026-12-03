@@ -79,7 +79,7 @@ export default async function () {
   "The name shared for the 'Me' rows on this tie.", 0,
   false, "7d", "one", [],
   [["Send to connection", "Share with link"], true, true, false, "true"]]);
-  check("it needs a name for me while people are shared", await run(`
+  check("T27: it needs a name for me while people are shared", await run(`
     set("#share-item-label", "For Sam"); $("#share-item-make").click(); await calm(500);
     return $("#share-item-status").textContent;`), "Couldn't share it: Type the name to show for you.");
   const tieLink = await run(`${MAKE({ "#share-item-my-name": "Jude", "#share-item-album_url": false, "#share-item-uses": "any" })}

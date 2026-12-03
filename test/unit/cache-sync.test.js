@@ -90,7 +90,7 @@ describe("syncCache", () => {
     expect(await b.vault.readCache()).toEqual([]);
   });
 
-  it("refuses an older copy than one it has seen", async () => {
+  it("T14: refuses an older copy than one it has seen", async () => {
     const cache = memoryCache();
     await cache.apply({ puts: [], removes: [], seen: [{ id: "t1", version: 4, deleted: false }] });
     const page = { changes: [{ id: "t1", kind: "tie", seq: 1, deleted: false, version: 2, key: "k", body: "b" }], next: 1, done: true };
@@ -115,7 +115,7 @@ describe("syncCache", () => {
 });
 
 describe("saveRecords", () => {
-  it("seals, saves at the next version under the same item key, and keeps the sealed rows in the cache", async () => {
+  it("T28: seals, saves at the next version under the same item key, and keeps the sealed rows in the cache", async () => {
     const server = fakeServer();
     const { vault, cache } = await device(server);
     expect(await vault.saveRecords({ writes: [{ kind: "tie", id: "t1", base_version: 0, body: TIE }] }))
@@ -128,7 +128,7 @@ describe("saveRecords", () => {
     expect((await vault.readCache({ ids: ["t1"] }))[0].body?.title).toBe("Ebi");
   });
 
-  it("gives back the stale ids, saving nothing, when another device saved first", async () => {
+  it("T13: gives back the stale ids, saving nothing, when another device saved first", async () => {
     const server = fakeServer();
     const a = await device(server);
     await a.vault.saveRecords({ writes: [{ kind: "tie", id: "t1", base_version: 0, body: TIE }] });

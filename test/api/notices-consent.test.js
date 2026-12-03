@@ -60,7 +60,7 @@ describe("notices", () => {
 });
 
 describe("agreeing to a changed privacy policy", () => {
-  it("blocks saving anything until I agree, but lets me read, export and manage my account", async () => {
+  it("P29: blocks saving anything until I agree, but lets me read, export and manage my account", async () => {
     const id = await createOtherUser({ termsVersion: "2000-01-01T00:00:00Z" });
     const cookie = await sessionCookieFor(id);
 

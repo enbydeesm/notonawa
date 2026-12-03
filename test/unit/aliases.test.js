@@ -67,7 +67,7 @@ describe("aliases", () => {
     expect(aliasLink({ platform: "other", alias: "sam.k" })).toBeNull();
   });
 
-  it("gives no link for a scene name, Discord or Other's plain text, nor for what can't be one", () => {
+  it("T20, T46: gives no link for a scene name, Discord or Other's plain text, nor for what can't be one", () => {
     for (const platform of /** @type {const} */ (["scene", "discord", "other"])) expect(aliasLink({ platform, alias: "jude" })).toBeNull();
     expect(aliasLink({ platform: "website", alias: "not a link" })).toBeNull();
     expect(aliasLink({ platform: "website", alias: "javascript:alert(1)" })).toBeNull();

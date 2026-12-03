@@ -48,7 +48,7 @@ describe("VaultCore", () => {
     expect(vault.unlocked).toBe(false);
   });
 
-  it("wraps the key for a new secret only with proof, and the new wrap unlocks", async () => {
+  it("T29: wraps the key for a new secret only with proof, and the new wrap unlocks", async () => {
     const { vault, prf, code, wraps } = await setUp();
     const laptop = newPrf();
     const wrap = await vault.addWrap({
@@ -77,7 +77,7 @@ describe("VaultCore", () => {
     expect(vault.unlocked).toBe(true);
   });
 
-  it("zeroes PRF output once it's used", async () => {
+  it("T30: zeroes PRF output once it's used", async () => {
     const prf = newPrf();
     const buffer = give(prf);
     await new VaultCore().setup({ userId: USER, code: newCode(), prf: buffer });

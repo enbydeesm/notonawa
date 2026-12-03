@@ -34,7 +34,7 @@ export default async function () {
   // The install banner first, as it comes before this offer (this Chrome offers installing).
   await run(`sessionStorage.setItem("ui-push-banner", "1"); localStorage.removeItem("push-asked"); localStorage.setItem("install-dismissed", "1");`);
   await go("/");
-  check("after unlocking, a one-time banner offers notifications", await run(BANNER), [false,
+  check("P11: after unlocking, a one-time banner offers notifications", await run(BANNER), [false,
     "nōtonawa can now send you push notifications when a connection sends you something or announcements are made. "
     + "Would you like to allow notifications?", ["Allow", "Not now"]]);
   check("…Not now hides it, and it doesn't come back", await run(`

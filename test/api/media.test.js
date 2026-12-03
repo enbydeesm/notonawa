@@ -150,7 +150,7 @@ describe("uploading a photo", () => {
     expect((await upload({ tie_id: tie }, { thumb: 10, full: 0 })).status).toBe(400);
   });
 
-  it("stops at 30 photos a tie", async () => {
+  it("T22, T37: stops at 30 photos a tie", async () => {
     const tie = await newTie();
     const me = await signedInUser();
     for (let i = 0; i < 30; i++) {
@@ -162,7 +162,7 @@ describe("uploading a photo", () => {
     expect(await stored(me.id, res.id)).toBeNull();
   });
 
-  it("stops at 1 GB an account", async () => {
+  it("T22, T37: stops at 1 GB an account", async () => {
     const id = await createOtherUser();
     const cookie = await sessionCookieFor(id);
     const tie = (await call("/api/ties", { method: "POST", cookie, body: { tie_type: "floor", tie_date: "2026-10-01" } })).body.id;
@@ -187,7 +187,7 @@ describe("uploading a photo", () => {
     expect((await upload({ tie_id: tie })).status).toBe(201);
   });
 
-  it("checks the video limit again as it saves the row", async () => {
+  it("T37: checks the video limit again as it saves the row", async () => {
     // As if four uploads had passed the first check at once, and two
     // finished first: the row's own check stops the rest.
     const tie = await newTie();
@@ -205,7 +205,7 @@ describe("uploading a photo", () => {
     expect(await insertMedia(env.DB, me.id, { ...upload, kind: "photo", mime: "image/jpeg" })).toBe(5);
   });
 
-  it("is refused from another site, and in a recovery session", async () => {
+  it("T43: is refused from another site, and in a recovery session", async () => {
     const tie = await newTie();
     expect((await upload({ tie_id: tie }, { origin: "https://evil.example" })).status).toBe(403);
     const me = await signedInUser();
@@ -234,7 +234,7 @@ describe("a photo's caption, order and deletion", () => {
     expect((await call(`/api/media/${id}`, { method: "DELETE" })).status).toBe(404);
   });
 
-  it("keeps another user away from my photos", async () => {
+  it("T42: keeps another user away from my photos", async () => {
     const me = await signedInUser();
     const tie = await newTie();
     const { id } = await upload({ tie_id: tie });

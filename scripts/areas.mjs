@@ -80,7 +80,7 @@ export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scr
 
 /** Files no check covers (notes for people, editor settings). */
 export const IGNORED = [
-  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", "architecture.md", "threat-model.md", ".gitignore", ".claude/",
+  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", "architecture.md", "threat-model.md", "security-testing.md", ".gitignore", ".claude/",
   "personal.code-workspace", "public/img/", "public/manifest.webmanifest",
 ];
 

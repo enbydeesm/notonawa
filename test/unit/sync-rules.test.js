@@ -16,7 +16,7 @@ describe("planPage", () => {
     expect([plan.removes, plan.refused]).toEqual([[], []]);
   });
 
-  it("refuses an older version than one seen, keeping what's cached", () => {
+  it("T12: refuses an older version than one seen, keeping what's cached", () => {
     const plan = planPage([write("a", 2, 5)], new Map([["a", { id: "a", version: 3, deleted: false }]]));
     expect([plan.puts, plan.seen, plan.refused]).toEqual([[], [], ["a"]]);
   });
@@ -25,7 +25,7 @@ describe("planPage", () => {
     expect(planPage([write("a", 3, 5)], new Map([["a", { id: "a", version: 3, deleted: false }]])).puts).toHaveLength(1);
   });
 
-  it("refuses a version that isn't a whole number from 1, so it can't open the way to an older copy", () => {
+  it("T12: refuses a version that isn't a whole number from 1, so it can't open the way to an older copy", () => {
     const known = new Map([["a", { id: "a", version: 5, deleted: false }]]);
     // "x" < 5 and 3 < "x" are both false: without the check, v3 would follow it in.
     const plan = planPage([{ ...write("a", 6, 1), version: /** @type {any} */ ("x") }, write("a", 3, 2)], known);
@@ -35,7 +35,7 @@ describe("planPage", () => {
     }
   });
 
-  it("refuses a version it holds already, sent again with another key or body", () => {
+  it("T13: refuses a version it holds already, sent again with another key or body", () => {
     const known = new Map([["a", { id: "a", version: 6, deleted: false }]]);
     const held = new Map([["a", { id: "a", kind: "tie", version: 6, seq: 4, key: "k6", body: "b6" }]]);
     expect(planPage([write("a", 6, 7)], known, held).puts).toHaveLength(1);
@@ -45,7 +45,7 @@ describe("planPage", () => {
     expect(planPage([write("c", 1, 1), { ...write("c", 1, 2), body: "other" }], new Map()).refused).toEqual(["c"]);
   });
 
-  it("removes a deleted record and remembers it for good: it can't come back", () => {
+  it("T12: removes a deleted record and remembers it for good: it can't come back", () => {
     const plan = planPage([write("a", 1, 1), gone("a", 2), write("a", 2, 3)], new Map());
     expect([plan.puts, plan.removes, plan.refused]).toEqual([[], ["a"], ["a"]]);
     expect(plan.seen).toEqual([{ id: "a", version: 1, deleted: true }]);

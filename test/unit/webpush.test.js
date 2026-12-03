@@ -15,7 +15,7 @@ const RFC = {
 };
 
 describe("encryptPayload", () => {
-  it("gives RFC 8291's example body from its keys and salt", async () => {
+  it("T33, P11: gives RFC 8291's example body from its keys and salt", async () => {
     const body = await encryptPayload(fromBase64url(RFC.plaintext), { p256dh: RFC.uaPublic, auth: RFC.auth }, {
       salt: fromBase64url(RFC.salt), serverPublic: fromBase64url(RFC.serverPublic), serverPrivate: fromBase64url(RFC.serverPrivate),
     });
@@ -24,7 +24,7 @@ describe("encryptPayload", () => {
 });
 
 describe("encryptPayload, unfixed", () => {
-  it("uses a new salt and key pair each time, with the record size and key id in its header", async () => {
+  it("T33: uses a new salt and key pair each time, with the record size and key id in its header", async () => {
     const device = { p256dh: RFC.uaPublic, auth: RFC.auth };
     const a = await encryptPayload(new TextEncoder().encode("hi"), device);
     const b = await encryptPayload(new TextEncoder().encode("hi"), device);

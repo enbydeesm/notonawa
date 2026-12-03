@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { encryptBackup, decryptBackup, backupName, expiredBackups } from "../../scripts/backup-lib.mjs";
+import { encryptBackup, decryptBackup, backupName, expiredBackups, ITERATIONS } from "../../scripts/backup-lib.mjs";
 
 // The Workers runtime caps PBKDF2 at 100,000 iterations; the real backups use
 // more, and the count is read back from each file.
@@ -7,7 +7,7 @@ const FAST = 1000;
 const text = (/** @type {string} */ s) => new TextEncoder().encode(s);
 
 describe("encrypted backups", () => {
-  it("round-trips with the right passphrase", async () => {
+  it("T31: round-trips with the right passphrase", async () => {
     const file = await encryptBackup(text("INSERT INTO ties ..."), "correct horse battery", FAST);
     expect(new TextDecoder().decode(await decryptBackup(file, "correct horse battery"))).toBe("INSERT INTO ties ...");
   });
@@ -54,7 +54,7 @@ describe("backup names and retention", () => {
     expect(backupName("dev", now)).toBe("notonawa-dev-20261013T120000Z.sql.enc");
   });
 
-  it("picks out backups older than 30 days, and nothing else", () => {
+  it("T31: picks out backups older than 30 days, and nothing else", () => {
     expect(expiredBackups([
       "notonawa-remote-20260913T115959Z.sql.enc", // 30 days and a second: expired
       "notonawa-remote-20260913T120000Z.sql.enc", // exactly 30 days: kept
@@ -71,5 +71,11 @@ describe("backup names and retention", () => {
       "notonawa-dev-20260901T000000Z.sql.enc",
       "rope-journal-remote-20260905T000000Z.sql.enc",
     ]);
+  });
+});
+
+describe("the backup private key's passphrase", () => {
+  it("T31: is stretched with 600,000 PBKDF2 rounds by default", () => {
+    expect(ITERATIONS).toBe(600_000);
   });
 });

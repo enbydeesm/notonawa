@@ -31,7 +31,7 @@ const PROFILE = { v: 1, name: "Jude", pronouns: "she/her" };
 describe("messages", () => {
   const acceptance = { public_key: KEY_A, user_id: "user-a", mailbox: MAILBOX, pair_key: chars(43, "p"), profile: PROFILE };
 
-  it("read an acceptance back as it was sent, and nothing that isn't one", () => {
+  it("T20: read an acceptance back as it was sent, and nothing that isn't one", () => {
     expect(readAcceptance(JSON.parse(JSON.stringify(acceptanceBody(acceptance))))).toEqual(acceptance);
     expect(readAcceptance(acceptanceBody({ ...acceptance, profile: null }))).toEqual({ ...acceptance, profile: null });
     for (const bad of [{ ...acceptance, public_key: "short" }, { ...acceptance, mailbox: { id: "x", token: MAILBOX.token } },
@@ -42,7 +42,7 @@ describe("messages", () => {
     expect(readAcceptance({ ...acceptanceBody(acceptance), profile: { v: 1 } })).toBeNull();
   });
 
-  it("read each kind of message, and nothing else", () => {
+  it("T20: read each kind of message, and nothing else", () => {
     const accepted = { type: /** @type {const} */ ("accepted"), public_key: KEY_B, user_id: "user-b", mailbox: MAILBOX };
     expect(readMessage(messageBody(accepted))).toEqual(accepted);
     expect(readMessage(messageBody({ type: "profile", public_key: KEY_B, profile: PROFILE }))).toEqual({ type: "profile", public_key: KEY_B, profile: PROFILE });
@@ -94,7 +94,7 @@ describe("the contact record", () => {
     expect(applyMessage(connected, { type: "removed", clear_about: true }, LATER)).toMatchObject({ body: { state: "removed" }, clearAbout: true });
   });
 
-  it("a key that changes clears the verified mark and says so, until verified again", () => {
+  it("T8: a key that changes clears the verified mark and says so, until verified again", () => {
     const checked = verified(mine, LATER);
     expect(withTheirKey(checked, KEY_B)).toMatchObject({ verified: true, key_changed: false });
     const changed = applyMessage(checked, { type: "profile", public_key: KEY_A, profile: PROFILE }, LATER).body;
@@ -102,7 +102,7 @@ describe("the contact record", () => {
     expect(verified(changed, LATER)).toMatchObject({ verified: true, key_changed: false });
   });
 
-  it("an account id that changes clears the verified mark too, as it's in the safety number", () => {
+  it("T8, T10: an account id that changes clears the verified mark too, as it's in the safety number", () => {
     const checked = verified({ ...mine, their_user: "user-b" }, LATER);
     const same = applyMessage(checked, { type: "accepted", public_key: KEY_B, user_id: "user-b", mailbox: MAILBOX }, LATER).body;
     expect(same).toMatchObject({ verified: true });
@@ -110,7 +110,7 @@ describe("the contact record", () => {
     expect(moved).toMatchObject({ their_user: "user-x", verified: false, key_changed: true });
   });
 
-  it("is proven only by a proof of one of my challenges, and a changed key needs proving again", () => {
+  it("T7: is proven only by a proof of one of my challenges, and a changed key needs proving again", () => {
     expect(isProven(mine)).toBe(false);
     expect(needsChallenge(mine)).toBe(true);
     const asked = withChallenge(mine, chars(43, "a"));
@@ -148,7 +148,7 @@ describe("the contact record", () => {
     expect(isProven({ ...mine, proven: true, state: "removed" })).toBe(false);
   });
 
-  it("applies each mailbox's messages in counter order, whatever order they came in", () => {
+  it("T17: applies each mailbox's messages in counter order, whatever order they came in", () => {
     const got = [
       { mailbox: "b", counter: 2 }, { mailbox: "a", counter: 7 }, { mailbox: "b", counter: 1 }, { mailbox: "a", counter: 5 },
     ];
@@ -158,14 +158,14 @@ describe("the contact record", () => {
     expect(got[0]).toEqual({ mailbox: "b", counter: 2 }); // not changed in place
   });
 
-  it("reserves each counter before sending, and takes only new ones from them", () => {
+  it("T17: reserves each counter before sending, and takes only new ones from them", () => {
     const first = reserveCounter(mine);
     const second = reserveCounter(first.body);
     expect([first.counter, second.counter, second.body.sent]).toEqual([1, 2, 2]);
     expect([isNewCounter({ received: 3 }, 4), isNewCounter({ received: 3 }, 3), isNewCounter({}, 1)]).toEqual([true, false, true]);
   });
 
-  it("keeps ties, plans and workshops sent to me until opened, for 30 days, one entry each", () => {
+  it("P16: keeps ties, plans and workshops sent to me until opened, for 30 days, one entry each", () => {
     const share = { type: /** @type {const} */ ("share"), kind: /** @type {const} */ ("plan"), share_id: chars(22, "s"), link_key: chars(43, "k") };
     const once = applyMessage(mine, share, NOW).body;
     const twice = applyMessage(once, share, NOW).body;

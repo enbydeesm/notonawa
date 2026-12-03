@@ -36,11 +36,13 @@ async function approve(/** @type {string} */ id, /** @type {string} */ cookie) {
 }
 
 describe("signing in on a new device", () => {
-  it("waits until approved, then gives the sealed key and a session that can only add a passkey, once", async () => {
+  it("T3, T43: waits until approved, then gives the sealed key and a session that can only add a passkey, once", async () => {
     const userId = await createOtherUser();
     const cookie = await sessionCookieFor(userId);
     const link = await newLink();
+    // T36: it ends after 5 minutes.
     expect(link.expires_at > isoAt(Date.now() + 4 * 60 * 1000)).toBe(true);
+    expect(link.expires_at <= isoAt(Date.now() + 5 * 60 * 1000 + 1000)).toBe(true);
     expect(await sql("SELECT poll_hash FROM link_requests WHERE id = ?", link.id).first())
       .not.toEqual({ poll_hash: link.poll }); // only its hash is kept
 
@@ -72,7 +74,7 @@ describe("signing in on a new device", () => {
     expect(res.setCookie).toBeNull();
   });
 
-  it("ends after 5 minutes: not approvable, not picked up, and cleared by the daily job", async () => {
+  it("T36: ends after 5 minutes: not approvable, not picked up, and cleared by the daily job", async () => {
     const cookie = await sessionCookieFor(await createOtherUser());
     const waiting = await newLink();
     const approved = await newLink();
@@ -88,7 +90,7 @@ describe("signing in on a new device", () => {
     expect(await sql("SELECT count(*) AS n FROM link_requests WHERE id IN (?, ?)", waiting.id, approved.id).first()).toEqual({ n: 0 });
   });
 
-  it("needs a recent sign-in to approve, and a full session", async () => {
+  it("T2, T6: needs a recent sign-in to approve, and a full session", async () => {
     const userId = await createOtherUser();
     const link = await newLink();
     const stale = await sessionCookieFor(userId, { createdAt: isoAt(Date.now() - 30 * 60 * 1000) });
@@ -129,7 +131,7 @@ describe("signing in on a new device", () => {
     expect((await call("/api/keys", { cookie: leftover })).status).toBe(401);
   });
 
-  it("is refused from another site", async () => {
+  it("T2: is refused from another site", async () => {
     expect((await call("/api/link", { method: "POST", body: { public_key: PUBLIC_KEY }, cookie: null, origin: "https://evil.example" })).status).toBe(403);
   });
 

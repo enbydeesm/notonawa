@@ -39,7 +39,7 @@ describe("fixed vectors", () => {
     expect(body).toBe(BODY);
   });
 
-  it("open back to the body, padded to 256 bytes with spaces", async () => {
+  it("T25, P10: open back to the body, padded to 256 bytes with spaces", async () => {
     const itemKey = await openItemKey(await fixedDataKey(), TIE, SEALED_KEY);
     expect(await openBody(itemKey, { ...TIE, version: 1 }, BODY)).toEqual({ v: 2, title: "Futomomo", tie_date: "2026-11-13" });
     // IV, then 256 bytes of padded JSON, then the 16-byte tag.
@@ -70,7 +70,7 @@ describe("item keys", () => {
     await expect(openItemKey(await newDataKey(), TIE, sealed)).rejects.toThrow(CantOpen);
   });
 
-  it("are new each time, and never leave as anything but sealed", async () => {
+  it("T24: are new each time, and never leave as anything but sealed", async () => {
     const dataKey = await newDataKey();
     const a = await newItemKey(dataKey, TIE);
     const b = await newItemKey(dataKey, TIE);
@@ -99,7 +99,7 @@ describe("bodies", () => {
   /** @returns {Promise<CryptoKey>} */
   const itemKey = async () => (await newItemKey(await newDataKey(), TIE)).key;
 
-  it("open only as this record at this version", async () => {
+  it("T15: open only as this record at this version", async () => {
     const key = await itemKey();
     const sealed = await sealBody(key, { ...TIE, version: 2 }, { title: "Ebi" });
     expect((await openBody(key, { ...TIE, version: 2 }, sealed)).title).toBe("Ebi");
@@ -112,7 +112,7 @@ describe("bodies", () => {
     await expect(openBody(await itemKey(), { ...TIE, version: 2 }, sealed)).rejects.toThrow(CantOpen);
   });
 
-  it("are padded to a multiple of 256 bytes, so sizes say less", async () => {
+  it("T25, P10: are padded to a multiple of 256 bytes, so sizes say less", async () => {
     const key = await itemKey();
     for (const [length, padded] of [[0, 256], [200, 256], [300, 512], [1000, 1024]]) {
       const sealed = await sealBody(key, { ...TIE, version: 1 }, { notes: "x".repeat(length) });

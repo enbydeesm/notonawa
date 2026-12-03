@@ -62,7 +62,7 @@ export default async function () {
     const smaller = parseFloat(getComputedStyle($(".alias-platform")).fontSize) < parseFloat(getComputedStyle($("#person-pronouns")).fontSize);
     $("[data-cancel-edit]").click(); await calm(200);
     return [caps, smaller];`), [["none", "none", "sentences"], true]);
-  check("tapping a name opens their details, with where they're based, educator and social names", await run(`
+  check("P15: tapping a name opens their details, with where they're based, educator and social names", await run(`
     await openPerson("Sam");
     const state = [$("#person-form-heading").textContent, $("#person-name").value, $("#person-dialog button[type=submit]").textContent,
       $("label[for=person-city]").textContent, $("label[for=person-state_province]").textContent, $("label[for=person-country]").textContent,
@@ -135,7 +135,7 @@ export default async function () {
     return [tobyCard[4], fields, [toby.based_in ?? null, toby.city, toby.state_province, toby.country]];`),
     [["based in Toronto, ON, CA"], ["Toronto", "ON", "CA"], [null, "Toronto", "ON", "CA"]]);
   await go("/people");
-  check("a saved profile, website or Other's link has Open link after its box; Discord doesn't, and editing hides it; the card leaves the website off", await run(`
+  check("T46: a saved profile, website or Other's link has Open link after its box; Discord doesn't, and editing hides it; the card leaves the website off", await run(`
     await openPerson("Sam");
     for (let i = 0; i < 3; i++) $("#person-add-alias").click();
     const rows = [...document.querySelectorAll(".alias-row")];
@@ -163,6 +163,13 @@ export default async function () {
       ["https://fetlife.com/knotsam", "https://www.instagram.com/sam/", "https://sam.example/rope", null, "https://bsky.app/profile/sam.bsky.social"],
       ["_blank", "noopener noreferrer", "Open FetLife link"], true, true, [true, 3],
       "Sammy · FetLife: knotsam · Instagram: @sam · Discord: sam#1 · Bluesky: @sam"]);
+  check("T46, P25: Open link never shows the address it goes to, and a card's other names link nowhere", await run(`
+    await openPerson("Sam");
+    const opens = [...document.querySelectorAll(".alias-open")];
+    const hidden = opens.length > 0 && opens.every((a) => !a.textContent.includes(a.getAttribute("href")) && !/https?:|\\.com/.test(a.textContent));
+    $("[data-cancel-edit]").click(); await calm(200);
+    const line = [...document.querySelectorAll(".name-button")].find((b) => b.textContent === "Sam").closest(".item").querySelector(".aka-line");
+    return [hidden, line.querySelector("a") === null];`), [true, true]);
   check("on my own profile only, a ? by Name says it's the name sharing suggests", await run(`
     await openPerson("Sam"); const onSam = $("#person-name-label .info-button").hidden; $("[data-cancel-edit]").click(); await calm(200);
     await openPerson("Me"); const button = $("#person-name-label .info-button");

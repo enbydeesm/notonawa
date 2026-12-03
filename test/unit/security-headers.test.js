@@ -72,13 +72,13 @@ describe("public/_headers WebAssembly", () => {
   const all = headersForAllFiles(staticHeaders)["content-security-policy"];
   const worker = blocks(staticHeaders)["/js/vendor/aac-encoder-worker.js"];
 
-  it("lets nothing compile WebAssembly but the AAC encoder's Worker", () => {
+  it("T19: lets nothing compile WebAssembly but the AAC encoder's Worker", () => {
     expect(all).not.toContain("wasm");
     const blocksWithWasm = Object.entries(blocks(staticHeaders)).filter(([, lines]) => lines.some((l) => l.includes("wasm")));
     expect(blocksWithWasm.map(([path]) => path)).toEqual(["/js/vendor/aac-encoder-worker.js"]);
   });
 
-  it("gives that Worker the page's CSP with only 'wasm-unsafe-eval' added", () => {
+  it("T19: gives that Worker the page's CSP with only 'wasm-unsafe-eval' added", () => {
     // "!" first, or the two policies would both apply (joined by a comma).
     expect(worker).toEqual([
       "! Content-Security-Policy",
@@ -87,7 +87,7 @@ describe("public/_headers WebAssembly", () => {
     expect(worker[1]).toContain("script-src 'self' 'wasm-unsafe-eval';");
   });
 
-  it("lets the encoder's Trusted Types policy start it", () => {
+  it("T19: lets the encoder's Trusted Types policy start it", () => {
     expect(all).toMatch(/trusted-types [^;]*\baac-encoder\b/);
   });
 });
@@ -111,5 +111,25 @@ describe("withSecurityHeaders", () => {
   it("works on responses whose headers can't be changed", () => {
     const locked = Response.redirect("https://example.com/", 302);
     expect(withSecurityHeaders(locked).headers.get("x-frame-options")).toBe("DENY");
+  });
+});
+
+describe("public/_headers CSP", () => {
+  const csp = headersForAllFiles(staticHeaders)["content-security-policy"];
+  const directives = Object.fromEntries(csp.split(";").map((d) => {
+    const [name, ...values] = d.trim().split(/\s+/);
+    return [name, values.join(" ")];
+  }));
+
+  it("T18, T29, P25: loads and fetches nothing from another site", () => {
+    expect(directives["default-src"]).toBe("'none'");
+    expect(directives["connect-src"]).toBe("'self'");
+    expect(directives["img-src"]).toBe("'self' blob:");
+    expect(csp).not.toMatch(/https?:|\*|data:/);
+  });
+
+  it("T27, P25: sends no referrer, from the pages and the Worker", () => {
+    expect(headersForAllFiles(staticHeaders)["referrer-policy"]).toBe("no-referrer");
+    expect(SECURITY_HEADERS["referrer-policy"]).toBe("no-referrer");
   });
 });

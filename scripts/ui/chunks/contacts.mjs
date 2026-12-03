@@ -58,14 +58,15 @@ export default async function () {
   await run(`await openPerson("Me"); set("#person-pronouns", "she/her"); set("#person-city", "York"); await submit();`);
   await loadPage("/signin");
   await go(link);
-  check("Jude opens the invite, ticks Connect our accounts, adds Alex, and is asked to share back, with the same choices", await run(`
+  check("P16: Jude opens the invite, ticks Connect our accounts, adds Alex, and is asked to share back, with the same choices, told later changes go too", await run(`
     for (let i = 0; i < 50 && !$("#open-connect"); i++) await wait(100);
     set("#open-connect", true); $("#open-add-new").click();
     for (let i = 0; i < 100 && !$("#share-back-name"); i++) await wait(100);
     return [$("#share-back-heading").textContent, [...document.querySelectorAll(".share-back .share-field")].map((l) => l.innerText),
-      $("#share-back-share").textContent, $("#share-back-skip").textContent, leakyFields()];`),
+      $("#share-back-share").textContent, $("#share-back-skip").textContent, leakyFields(),
+      $(".share-back form .hint").textContent.endsWith("When you change your profile later, they get the same fields again.")];`),
   ["Share your profile back with Alex?", ["Pronouns: she/her", "Based in: York", "Educator: No"], "Share and connect",
-    "Connect without sharing", []]);
+    "Connect without sharing", [], true]);
   check("…sharing their name and pronouns (not where they're based) connects, and says it's on its way", await run(`
     set("#share-back-name", "Jude"); set("#share-back-based_in", false); $("#share-back-share").click();
     for (let i = 0; i < 100 && !$("#open-done"); i++) await wait(100);
@@ -130,7 +131,7 @@ export default async function () {
   // From /verify, a new # alone wouldn't load the page again.
   await loadPage("/signin");
   await go(`/verify#${alexSees[2]}`);
-  check("opening Alex's /verify link asks first; Cancel leaves Alex unverified", await run(`
+  check("T9: opening Alex's /verify link asks first; Cancel leaves Alex unverified", await run(`
     for (let i = 0; i < 100 && !$("dialog[open]"); i++) await wait(100);
     const dialog = $("dialog[open]"); const title = dialog?.querySelector("h2")?.textContent;
     [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(); await calm(300);
@@ -158,7 +159,7 @@ export default async function () {
     $("#verify-mark").click(); for (let i = 0; i < 50 && $(".contact-verify"); i++) await wait(100); await calm(500);
     await openPerson("Jude"); const flag = (await linkedDialog()).verified ? "Verified" : "Safety Number"; $("[data-cancel-edit]").click(); await calm(200);
     return flag;`), "Verified");
-  check("Linked opens a dialog saying whether I've shared my profile with them, with Safety Number and Unlink side by side", await run(`
+  check("T8: Linked opens a dialog saying whether I've shared my profile with them, with Safety Number and Unlink side by side", await run(`
     await openPerson("Jude");
     const linked = await linkedDialog();
     $("#person-linked").click(); await calm(300);
@@ -188,7 +189,7 @@ export default async function () {
     await (await import("/js/store/v2/contacts.js")).sendProfileUpdates();`);
   await useTab("jude");
   await go("/people");
-  check("Jude's card of Alex says there's updated info, and reviewing it takes the new pronouns", await run(`
+  check("T46: Jude's card of Alex says there's updated info, and reviewing it takes the new pronouns", await run(`
     ${CHECK_MAIL}
     const before = (() => { ${CARDS} })();
     await openPerson("Alex"); $("#person-update-badge").click(); await calm(400);
@@ -209,7 +210,7 @@ export default async function () {
   // Alex removes the connection, clearing their About from Jude's card.
   await useTab("main");
   await go("/people");
-  check("Alex gets it as an update: reviewing it adds where Jude's based", await run(`
+  check("T46: Alex gets it as an update: reviewing it adds where Jude's based", await run(`
     ${CHECK_MAIL}
     await openPerson("Jude"); const badge = $("#person-update-badge").hidden; $("#person-update-badge").click(); await calm(400);
     const asked = [...document.querySelectorAll(".profile-update .merge-field legend")].map((l) => l.textContent);
@@ -233,7 +234,7 @@ export default async function () {
     searchIn(box, "ju"); list.querySelector(".combo-option").click(); await wait(50);
     return [before, listed, none, $("#share-item-send").textContent, leakyFields()];`),
   [[true, "Search"], [false, ["Jude"], false], ["No matches.", false], "Send to Jude", []]);
-  check("…Send says so in a small dialog; its OK closes it and the Share dialog, back to the tie", await run(`
+  check("P15: …Send says so in a small dialog; its OK closes it and the Share dialog, back to the tie", await run(`
     $("#share-item-send").click();
     for (let i = 0; i < 100 && !$("#share-item-sent") && !$("#share-item-status").classList.contains("error"); i++) await wait(100);
     const said = [$("#share-item-sent h2")?.textContent ?? $("#share-item-status").textContent,

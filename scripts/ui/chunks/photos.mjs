@@ -50,7 +50,7 @@ export default async function () {
     const after = at();
     $("#tie-photo-close").click(); await calm(300);
     return [first, before[0] > 50, Math.abs(before[0] - after[0]) < 3, Math.abs(before[1] - after[1]) < 3];`), [[true, true], true, true, true]);
-  check("opened on the device: shrunk, with no metadata left", await run(`
+  check("P6: opened on the device: shrunk, with no metadata left", await run(`
     $("#tie-visuals .photo-thumb").click(); await calm(1500);
     const img = $("dialog[open] .photo-full");
     // The bytes shown, read through the app (the CSP's connect-src keeps
@@ -91,7 +91,7 @@ export default async function () {
       [true, true, true]);
   }
   await send("Emulation.clearDeviceMetricsOverride", {});
-  check("a caption is saved encrypted and shown under the thumbnail", await run(`
+  check("P15: a caption is saved encrypted and shown under the thumbnail", await run(`
     set("#tie-photo-caption", "  Front view  "); $("#tie-photo-save-caption").click(); await calm(1000);
     const shown = $("#tie-visuals figcaption")?.textContent;
     [...document.querySelectorAll("dialog[open]")].pop().querySelector(".dialog-cancel, [aria-label=Close]").click(); await calm(300);
@@ -166,7 +166,7 @@ export default async function () {
     await drag("mouse", 0), [true, ["Front view", ""], [false, true], 0]);
   check("…with a finger after holding it still, too", await drag("touch", 500), [true, ["", "Front view"], [true, false], 0]);
   check("…but a finger moving straight away scrolls instead", await drag("touch", 0), [false, ["", "Front view"], [true, false], 0]);
-  check("locking revokes the photos shown", await run(`
+  check("T28: locking revokes the photos shown", await run(`
     const src = $("#tie-visuals .photo-thumb img").src;
     const loads = (url) => new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(true); i.onerror = () => resolve(false); i.src = url; });
     const before = await loads(src);
@@ -269,7 +269,7 @@ export default async function () {
   check("the server only has it encrypted, as an MP4 video", await run(`${listedVideo}
     const sealed = new TextDecoder("latin1").decode(await (await rawPart(video.id, "full")).arrayBuffer());
     return [video.kind, video.mime, sealed.includes("ftyp"), sealed.includes("SECRET")];`), ["video", "video/mp4", false, false]);
-  check("opened on the device: 480p with its sound, and none of the clip's metadata", await run(`${listedVideo}
+  check("P6: opened on the device: 480p with its sound, and none of the clip's metadata", await run(`${listedVideo}
     const bytes = await store.openMediaPart(video, "full");
     const text = new TextDecoder("latin1").decode(bytes);
     const mb = await import("/js/vendor/mediabunny.js");

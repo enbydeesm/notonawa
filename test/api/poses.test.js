@@ -79,7 +79,7 @@ describe("adding a pose", () => {
     expect((await call("/api/poses", { method: "POST", body: { tie_id: tie, data: more } })).status).toBe(201);
   });
 
-  it("refuses poses that aren't in the format, and a caption that isn't encrypted", async () => {
+  it("T37: refuses poses that aren't in the format, and a caption that isn't encrypted", async () => {
     const tie = await newTie();
     const bad = [
       { ...pose(), v: 3 },

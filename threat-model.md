@@ -712,6 +712,7 @@ it gives what we do about it (question 3) and its status:
   with user verification on, so they cannot be used on another
   origin. The user enters the recovery code only into the app.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `unit/release-config.test.js`.
 
 **T2. Stealing a session token.**
 - **Actor:** A1, A7, A8.
@@ -730,6 +731,10 @@ it gives what we do about it (question 3) and its status:
   - Sessions last 30 days at most and 7 days idle.
   - Sensitive changes need a session under 10 minutes old.
 - **Status:** Mitigated.
+- **Tests:** `walkthrough basics.mjs`, `api/auth.test.js`,
+  `api/escrow.test.js`, `api/identity-mailboxes.test.js`,
+  `api/link.test.js`, `unit/auth.test.js`. Manual: CF4 in
+  [security-testing.md](security-testing.md).
 
 **T3. Guessing an invite, a recovery code or a token.**
 - **Actor:** A1.
@@ -745,6 +750,10 @@ it gives what we do about it (question 3) and its status:
   - Per-IP rate limits on the auth, link and mailbox routes.
   - A wrong mailbox token and an unknown mailbox give the same 404.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `api/identity-mailboxes.test.js`,
+  `api/link.test.js`, `api/rate-limits.test.js`, `unit/auth.test.js`,
+  `unit/release-config.test.js`. Manual: CF1 in
+  [security-testing.md](security-testing.md).
 
 **T4. The server plants its own data key when a device is linked.**
 - **Actor:** A2.
@@ -760,6 +769,7 @@ it gives what we do about it (question 3) and its status:
   device trusts the key only once the typed code matches. Three wrong
   tries forget it.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/crypto-link.test.js`, `unit/vault-core-link.test.js`.
 
 **T5. Another account approves someone's link request.**
 - **Actor:** A1, A4.
@@ -774,6 +784,7 @@ it gives what we do about it (question 3) and its status:
   (T4). The victim never sees the attacker's code, so the link cannot
   finish.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `walkthrough link.mjs`, `unit/vault-core-link.test.js`.
 
 **T6. Phishing with a linking QR code** ("scan this to verify your
 account").
@@ -793,6 +804,8 @@ account").
 - **Residual:** a phisher who tells the victim the number and then asks
   for the code can still succeed.
 - **Status:** Mitigated. Social engineering accepted.
+- **Tests:** `walkthrough link.mjs`, `api/link.test.js`,
+  `unit/crypto-link.test.js`, `unit/vault-core-link.test.js`.
 
 **T7. Posing as someone else when accepting an invite** (audit finding 6).
 - **Actor:** A5.
@@ -816,6 +829,8 @@ account").
   cannot open the challenge, so it never gets further than the invite it
   already had.
 - **Status:** Fixed (2026-11-25).
+- **Tests:** `unit/contacts.test.js`, `unit/crypto-contacts.test.js`,
+  `unit/store-contacts.test.js`.
 
 **T8. The server swaps an identity key between connecting accounts.**
 - **Actor:** A2.
@@ -832,6 +847,9 @@ account").
   - Safety numbers come from both keys and both account ids.
   - A key or account id change clears "verified" and warns.
 - **Status:** Mitigated, apart from T7.
+- **Tests:** `walkthrough contacts.mjs`, `api/identity-mailboxes.test.js`,
+  `unit/contacts.test.js`, `unit/crypto-contacts.test.js`,
+  `unit/store-contacts.test.js`.
 
 **T9. A `/verify` link marks a swapped key verified.**
 - **Actor:** A2, A9.
@@ -846,6 +864,7 @@ account").
   …?" before marking it. Comparing on the card in person stays the main
   way.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `walkthrough contacts.mjs`, `unit/store-contacts.test.js`.
 
 **T10. A contact's account id changes without a warning.**
 - **Actor:** A4.
@@ -859,6 +878,7 @@ account").
 - **Mitigation:** a changed account id clears "verified" and sets "Key
   changed", as a key change does.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/contacts.test.js`.
 
 **T11. Talking the operator into issuing a recovery code.**
 - **Actor:** A1, A3.
@@ -870,8 +890,12 @@ account").
   is not wrapped for the new code. The attacker could reset the key,
   destroying the data.
 - **Mitigation:** done only on the owner's request, with a recovery email
-  set and proven to be theirs. The script documents this.
+  set and proven to be theirs. The script documents this, and refuses an
+  account with no recovery email (fixed 2026-12-02: before, it refused
+  only an account with operator recovery on).
 - **Status:** Accepted.
+- **Tests:** `walkthrough lock.mjs`. Manual: M4 in
+  [security-testing.md](security-testing.md).
 
 **T46. A link from another account opens a look-alike site.**
 - **Actor:** A4, A9.
@@ -898,6 +922,9 @@ account").
     (`contact-merge.js`).
 - **Status:** Accepted: an outside site's content is out of the app's
   control.
+- **Tests:** `walkthrough contacts.mjs`, `walkthrough people.mjs`,
+  `walkthrough plans.mjs`, `walkthrough ties.mjs`, `unit/aliases.test.js`,
+  `unit/contact-merge.test.js`, `unit/links.test.js`.
 
 **T49. A phisher gets the journal through the operator.**
 - **Actor:** A9 (posing as the user), A1.
@@ -922,6 +949,9 @@ account").
   user could cancel from a signed-in device, would narrow it. We chose not
   to build one yet ([considerations.md](considerations.md), "Operator
   recovery as built").
+- **Tests:** `walkthrough account.mjs`, `walkthrough lock.mjs`,
+  `api/escrow.test.js`. Manual: M4 in
+  [security-testing.md](security-testing.md).
 
 **T54. A recovered data key lets someone pose as the user to contacts.**
 - **Actor:** A3, or whoever has C22 (T47).
@@ -937,6 +967,8 @@ account").
 - **Mitigation:** the same custody as T47 and T48. The account hears of
   an operator recovery (T49).
 - **Status:** Accepted.
+- **Tests:** `walkthrough account.mjs`, `walkthrough lock.mjs`. Manual: M3
+  in [security-testing.md](security-testing.md).
 
 #### Tampering
 
@@ -953,6 +985,7 @@ account").
 - **Mitigation:** `planPage` refuses any version that is not a whole number
   from 1, any older version, and any deleted id.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/sync-rules.test.js`.
 
 **T13. The server serves a version the device already holds, with
 another body.**
@@ -967,6 +1000,7 @@ another body.**
   refused. A device caches its own write only once the server took
   it.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/cache-sync.test.js`, `unit/sync-rules.test.js`.
 
 **T14. Rolling back a device with no cache.**
 - **Actor:** A2.
@@ -986,6 +1020,7 @@ another body.**
 - **Status:** Accepted (2026-11-25). Revisit if passkeys' large-blob
   storage is widely supported: it could hold a high-water mark the server
   cannot roll back.
+- **Tests:** `unit/cache-sync.test.js`.
 
 **T15. Swapping format 1 sealed fields between rows.**
 - **Actor:** A2.
@@ -999,6 +1034,9 @@ another body.**
   binds each record's id and version, and format 1 accounts convert at
   their next unlock.
 - **Status:** Accepted.
+- **Tests:** `api/convert.test.js`, `unit/convert-offer.test.js`,
+  `unit/crypto-records.test.js`, `unit/release-config.test.js`,
+  `unit/vault-core-records.test.js`.
 
 **T16. The server forges a share link** (plain text in an encrypted
 field).
@@ -1016,6 +1054,7 @@ field).
   with format 1's plain columns anyway.
 - **Status:** Fixed (2026-11-20) for shares. Accepted for other format 1
   fields.
+- **Tests:** `unit/crypto-fields.test.js`.
 
 **T17. Contact messages lost or reordered.**
 - **Actor:** A2, and ordinary use.
@@ -1033,6 +1072,8 @@ field).
   - Holding messages back is a denial of service the server can always
     commit (T38).
 - **Status:** Fixed (2026-11-20). Withholding accepted.
+- **Tests:** `api/identity-mailboxes.test.js`, `unit/contacts.test.js`,
+  `unit/crypto-contacts.test.js`, `unit/store-contacts.test.js`.
 
 **T18. Tampered app code is served.**
 - **Actor:** A2, A3.
@@ -1050,6 +1091,8 @@ field).
   - This is inherent to end-to-end encryption on the web. Nothing like
     pinned releases exists.
 - **Status:** Accepted.
+- **Tests:** `walkthrough basics.mjs`, `unit/security-headers.test.js`.
+  Manual: CF4, M1 in [security-testing.md](security-testing.md).
 
 **T19. A malicious dependency or vendored library.**
 - **Actor:** A7.
@@ -1066,6 +1109,9 @@ field).
     only there.
   - A person must review an update.
 - **Status:** Accepted.
+- **Tests:** `unit/dependency-pins.test.js`,
+  `unit/security-headers.test.js`. Manual: M2 in
+  [security-testing.md](security-testing.md).
 
 **T20. Hostile content in a share or message.**
 - **Actor:** A4, A5.
@@ -1082,7 +1128,14 @@ field).
     server lets one be (`share-item.js`: the server's limits on lines,
     points and their totals, kept in step by unit tests). The save checks
     its shape again.
-- **Status:** Mitigated. The size check fixed (2026-11-25).
+- **Status:** Mitigated. The size check fixed (2026-11-25). The share
+  snapshot's reader made strict about UTF-8 (2026-12-02): it accepted bad
+  text before.
+- **Tests:** `walkthrough shares.mjs`, `unit/aliases.test.js`,
+  `unit/contacts.test.js`, `unit/crypto-contacts.test.js`,
+  `unit/crypto-share.test.js`, `unit/drawings.test.js`,
+  `unit/links.test.js`, `unit/poses.test.js`, `unit/profile-share.test.js`,
+  `unit/share-item.test.js`.
 
 **T21. A push notification opens another site.**
 - **Actor:** A2.
@@ -1093,6 +1146,7 @@ field).
 - **Impact:** a phishing page opened from a trusted notification.
 - **Mitigation:** the service worker opens only a path on this site.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/service-worker.test.js`.
 
 **T50. The data key is sealed to someone else's escrow key.**
 - **Actor:** A7, A2.
@@ -1112,6 +1166,7 @@ field).
     every other wrap does.
   - A2 serving other code is T18.
 - **Status:** Mitigated for A7. Accepted for A2 (T18).
+- **Tests:** `unit/crypto-worker.test.js`, `unit/escrow.test.js`.
 
 **T51. The server swaps or drops an escrow.**
 - **Actor:** A2.
@@ -1126,6 +1181,7 @@ field).
   (HPKE AAD), so a swapped or changed one does not open. A dropped one
   leaves the user where they were without operator recovery.
 - **Status:** Mitigated (swap). Accepted (drop).
+- **Tests:** `unit/escrow.test.js`.
 
 #### Repudiation
 
@@ -1140,6 +1196,10 @@ field).
 - **Mitigation:** live `wrangler tail` during the abuse, rate limits,
   and per-account limits. No stored logs, by choice (privacy).
 - **Status:** Accepted.
+- **Tests:** `api/auth.test.js`, `api/feedback.test.js`,
+  `api/media.test.js`, `api/rate-limits.test.js`, `api/shares.test.js`,
+  `unit/release-config.test.js`. Manual: CF1, CF2, M6 in
+  [security-testing.md](security-testing.md).
 
 **T23. A contact denies having sent a message.**
 - **Actor:** A4.
@@ -1152,6 +1212,7 @@ field).
 - **Mitigation:** none, and none wanted: deniability suits a private
   journal.
 - **Status:** Accepted.
+- **Tests:** none: there is no mitigation (deniability is the design).
 
 #### Information disclosure
 
@@ -1167,6 +1228,8 @@ field).
   at their next unlock (`CONVERT_ON_UNLOCK`). Unconverted accounts stay
   exposed until they unlock.
 - **Status:** Accepted, until conversion.
+- **Tests:** `api/records.test.js`, `unit/convert-offer.test.js`,
+  `unit/crypto-records.test.js`, `unit/release-config.test.js`.
 
 **T25. The server learns format 2's metadata.**
 - **Actor:** A2, A3.
@@ -1179,6 +1242,7 @@ field).
 - **Mitigation:** padding, and no request logs. Kinds and sizes are
   needed for quotas and sync.
 - **Status:** Accepted.
+- **Tests:** `unit/crypto-records.test.js`.
 
 **T26. Who is connected to whom.**
 - **Actor:** A2.
@@ -1194,6 +1258,10 @@ field).
   - Sends use `credentials: "omit"`, and the sender is not recorded.
   - IP addresses are not logged, though Cloudflare's edge sees them.
 - **Status:** Mitigated. IP-level metadata accepted.
+- **Tests:** `api/identity-mailboxes.test.js`,
+  `api/release-cleanup.test.js`, `unit/release-config.test.js`,
+  `unit/store-contacts.test.js`. Manual: CF2 in
+  [security-testing.md](security-testing.md).
 
 **T27. A share link leaks.**
 - **Actor:** A5, A8.
@@ -1211,6 +1279,11 @@ field).
   - Revoking deletes the share at once.
 - **Residual:** the browser's saved history from the first visit.
 - **Status:** Mitigated. History accepted.
+- **Tests:** `walkthrough share-items.mjs`, `walkthrough shares.mjs`,
+  `api/shares.test.js`, `unit/crypto-share.test.js`,
+  `unit/privacy-text.test.js`, `unit/security-headers.test.js`,
+  `unit/shares-parse.test.js`. Manual: CF4 in
+  [security-testing.md](security-testing.md).
 
 **T28. Someone with the device reads the journal.**
 - **Actor:** A6.
@@ -1226,6 +1299,9 @@ field).
   - Unlocking needs user verification.
 - **Residual:** an unlocked device in someone else's hands.
 - **Status:** Mitigated.
+- **Tests:** `walkthrough lock.mjs`, `walkthrough photos.mjs`,
+  `api/auth.test.js`, `unit/cache-sync.test.js`, `unit/crypto-keys.test.js`,
+  `unit/lock-rules.test.js`, `unit/lock.test.js`.
 
 **T29. A malicious script in the page.**
 - **Actor:** A7.
@@ -1241,6 +1317,9 @@ field).
   - Wrapping needs fresh proof.
   - PRF output needs a user-verified passkey prompt.
 - **Status:** Accepted. It relies on T19's controls.
+- **Tests:** `walkthrough basics.mjs`, `unit/crypto-keys.test.js`,
+  `unit/crypto-worker.test.js`, `unit/prf-handling.test.js`,
+  `unit/security-headers.test.js`, `unit/vault-core.test.js`.
 
 **T30. PRF output left in page memory.**
 - **Actor:** A7.
@@ -1254,6 +1333,7 @@ field).
   replaced, given up on, on lock, after reauthentication, and when
   `proveIt` falls back to the code.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/prf-handling.test.js`, `unit/vault-core.test.js`.
 
 **T31. Backups expose data.**
 - **Actor:** A2, A3.
@@ -1270,6 +1350,9 @@ field).
   - Journal content inside stays sealed.
   - Kept 30 days, which is documented in [PRIVACY.md](PRIVACY.md).
 - **Status:** Accepted.
+- **Tests:** `api/backup.test.js`, `unit/backup-cloud.test.js`,
+  `unit/backup-lib.test.js`, `unit/privacy-text.test.js`. Manual: CF3, CF5,
+  M3 in [security-testing.md](security-testing.md).
 
 **T32. Journal details in feedback.**
 - **Actor:** A3.
@@ -1281,6 +1364,7 @@ field).
 - **Mitigation:** the form warns, and the email carries only the kind,
   version and time.
 - **Status:** Accepted.
+- **Tests:** `walkthrough settings.mjs`, `unit/feedback-mail.test.js`.
 
 **T33. Push and outside services learn metadata.**
 - **Actor:** A10, A8.
@@ -1295,6 +1379,9 @@ field).
   - Endpoints are limited to four hosts.
   - The Worker follows only short maps links. The device reads full ones.
 - **Status:** Accepted.
+- **Tests:** `api/push.test.js`, `unit/maps.test.js`,
+  `unit/push-parse.test.js`, `unit/store-resources.test.js`,
+  `unit/webpush.test.js`.
 
 **T34. Guessing a recovery email.**
 - **Actor:** A3, A2.
@@ -1306,6 +1393,7 @@ field).
 - **Mitigation:** PBKDF2-SHA256 at 600,000 iterations with a per-account
   salt, so a single guess is affordable but bulk guessing is not.
 - **Status:** Accepted.
+- **Tests:** `unit/recovery-email.test.js`.
 
 **T35. Exports and the recovery code left on the device.**
 - **Actor:** A6.
@@ -1317,6 +1405,7 @@ field).
 - **Impact:** journal disclosure, or account takeover.
 - **Mitigation:** the user's choice, and the app shows the recovery code once.
 - **Status:** Accepted.
+- **Tests:** `walkthrough account.mjs`.
 
 **T47. The escrow private key is stolen.**
 - **Actor:** A1, A2, A3.
@@ -1342,6 +1431,9 @@ field).
     key stay openable with the old seed.
 - **Status:** Accepted. Split custody (two people, each with a share of
   the seed) would stop one person alone. We chose not to build it yet.
+- **Tests:** `walkthrough account.mjs`, `unit/escrow.test.js`,
+  `unit/hpke.test.js`. Manual: CF3, M3 in
+  [security-testing.md](security-testing.md).
 
 **T48. The operator opens a journal without being asked.**
 - **Actor:** A3 (curious, mistaken or coerced).
@@ -1358,6 +1450,8 @@ field).
   - The script logs each recovery (DE54) and tells the account (DE26), but
     an operator acting outside policy can skip the script.
 - **Status:** Accepted. Nothing in the design can stop the holder of C22.
+- **Tests:** `walkthrough account.mjs`, `walkthrough basics.mjs`,
+  `api/escrow.test.js`, `unit/privacy-text.test.js`.
 
 **T53. Escrows stay in the backups.**
 - **Actor:** A3, A2 with DE21.
@@ -1371,6 +1465,8 @@ field).
 - **Mitigation:** each escrow is sealed twice (to C22, and in the backup
   to DE21). The Account dialog and the policy say so.
 - **Status:** Accepted.
+- **Tests:** `walkthrough account.mjs`, `api/backup.test.js`,
+  `unit/privacy-text.test.js`.
 
 #### Denial of service
 
@@ -1388,6 +1484,10 @@ field).
     days unfetched.
   - Link requests end after 5 minutes.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `api/identity-mailboxes.test.js`,
+  `api/link.test.js`, `api/rate-limits.test.js`,
+  `unit/release-config.test.js`. Manual: CF1 in
+  [security-testing.md](security-testing.md).
 
 **T37. Exhausting storage.**
 - **Actor:** A1 (own account), A4.
@@ -1398,9 +1498,16 @@ field).
 - **Impact:** cost, or other users affected.
 - **Mitigation:**
   - A 1 GB quota checked inside each insert.
-  - 50 live shares, 30 files on an item, 20 drawings or poses on an item.
+  - 50 live shares.
+  - Format 1: 30 files on an item, 20 drawings or poses on an item. In
+    format 2 the server cannot see which item a file or record is on, so
+    only the page keeps to these limits. There, the 1 GB quota and the
+    size of each record limit storage.
   - Feedback limited to 10 a day.
 - **Status:** Mitigated.
+- **Tests:** `api/drawings.test.js`, `api/feedback.test.js`,
+  `api/files.test.js`, `api/media.test.js`, `api/poses.test.js`,
+  `api/records.test.js`, `api/shares.test.js`.
 
 **T38. The server withholds or deletes data.**
 - **Actor:** A2.
@@ -1414,6 +1521,8 @@ field).
   - Daily backups, which the same operator controls.
   - The format 2 cache on each device.
 - **Status:** Accepted.
+- **Tests:** `api/backup.test.js`, `api/data-export.test.js`. Manual: CF5 in
+  [security-testing.md](security-testing.md).
 
 **T39. Spam from an open invite.**
 - **Actor:** A5.
@@ -1432,6 +1541,8 @@ field).
   makes one contact at most. This narrows T7 too: a forwarded invite works
   only for whoever opens it first.
 - **Status:** Fixed (2026-11-25).
+- **Tests:** `walkthrough shares.mjs`, `api/connections.test.js`,
+  `unit/store-contacts.test.js`.
 
 **T40. Losing every secret loses the journal, and a key reset strands
 format 2 data.**
@@ -1463,6 +1574,9 @@ format 2 data.**
 - **Status:** Mitigated for accounts with operator recovery on. Accepted
   for accounts that turn it off: their journal is theirs alone, and so is
   the risk of losing it.
+- **Tests:** `walkthrough account.mjs`, `api/auth.test.js`,
+  `api/escrow.test.js`, `api/identity-mailboxes.test.js`,
+  `unit/escrow.test.js`.
 
 **T41. Two devices make an identity key at once.**
 - **Actor:** ordinary use, or A2.
@@ -1475,6 +1589,8 @@ format 2 data.**
 - **Mitigation:** the server sets the key once (409 after that). The device that
   lost opens the stored key.
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `api/identity-mailboxes.test.js`,
+  `unit/store-identity.test.js`.
 
 **T52. A key reset leaves an escrow of the old key.**
 - **Actor:** the user (a key reset).
@@ -1488,6 +1604,7 @@ format 2 data.**
   operator recovery is on, the device sends a new escrow of the new key
   in the same batch.
 - **Status:** Mitigated.
+- **Tests:** `walkthrough account.mjs`, `api/escrow.test.js`.
 
 #### Elevation of privilege
 
@@ -1503,7 +1620,13 @@ format 2 data.**
   - Database triggers refuse links between different owners, and
     `owner_id` cannot change.
   - API tests for cross-account access.
+  - No test scans the SQL for the scope: many statements are built from
+    parts, and a scan missed half of them (2026-12-02). The triggers and
+    the API tests are the check.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `api/data-export.test.js`,
+  `api/escrow.test.js`, `api/media.test.js`, `db/connections.test.js`,
+  `db/records.test.js`, `db/schema.test.js`.
 
 **T43. A recovery session reaches further than it should.**
 - **Actor:** A1.
@@ -1516,6 +1639,8 @@ format 2 data.**
   the auth routes and three reads (`guard.js`). It becomes a full session
   only by registering a passkey.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `api/link.test.js`, `api/media.test.js`,
+  `api/push.test.js`, `unit/auth.test.js`.
 
 **T44. The crypto Worker runs an inherited operation.**
 - **Actor:** A7.
@@ -1528,6 +1653,7 @@ format 2 data.**
 - **Mitigation:** the Worker looks up only its own operations
   (`Object.hasOwn`).
 - **Status:** Fixed (2026-11-20).
+- **Tests:** `unit/crypto-worker.test.js`.
 
 **T45. Following a short link is abused** (making the Worker fetch for an
 attacker).
@@ -1540,6 +1666,7 @@ attacker).
 - **Mitigation:** the Worker accepts only Google Maps' own link hosts
   (`locations/maps.js`), and reads back only coordinates.
 - **Status:** Mitigated.
+- **Tests:** `api/resources.test.js`, `unit/maps.test.js`.
 
 ### Privacy threats (LINDDUN per element)
 
@@ -1596,6 +1723,9 @@ also linking threats. This section does not repeat them.
   whom.
 - **Status:** Accepted. Revisit if opening without an account (view only)
   is ever wanted.
+- **Tests:** `api/shares.test.js`, `unit/privacy-text.test.js`,
+  `unit/release-config.test.js`. Manual: CF2 in
+  [security-testing.md](security-testing.md).
 
 **P2. Mailbox deliveries linked to their sender by IP and timing.**
 - **Category:** Linking.
@@ -1612,6 +1742,10 @@ also linking threats. This section does not repeat them.
 - **Mitigation:** no request logs, `credentials: "omit"`, and nothing
   about the sender stored with the message.
 - **Status:** Accepted (as T26).
+- **Tests:** `api/identity-mailboxes.test.js`, `db/schema.test.js`,
+  `unit/privacy-text.test.js`, `unit/release-config.test.js`,
+  `unit/store-contacts.test.js`. Manual: CF2 in
+  [security-testing.md](security-testing.md).
 
 **P3. A person written about in two journals is linked by name.**
 - **Category:** Linking.
@@ -1628,6 +1762,8 @@ also linking threats. This section does not repeat them.
   people's journals.
 - **Mitigation:** format 2. Format 1 accounts convert at their next unlock.
 - **Status:** Accepted, until conversion (as T24).
+- **Tests:** `api/convert-switch.test.js`, `api/records.test.js`,
+  `unit/convert-offer.test.js`, `unit/release-config.test.js`.
 
 **P4. A person's devices are linked to each other.**
 - **Category:** Linking.
@@ -1643,6 +1779,7 @@ also linking threats. This section does not repeat them.
 - **Mitigation:** sessions store no IP address or device description.
   Each push service sees only its own endpoint.
 - **Status:** Accepted (needed to run the service).
+- **Tests:** `api/push.test.js`, `db/schema.test.js`.
 
 #### Identifying
 
@@ -1663,6 +1800,7 @@ T34 (guessing a recovery email) are also identifying threats.
   phone". Nothing else asks for a name.
 - **Status:** Open: seal the names, or ask in the hint not to use a real
   name.
+- **Tests:** `walkthrough basics.mjs`, `unit/auth.test.js`.
 
 **P6. Photos and videos identify the people in them.**
 - **Category:** Identifying.
@@ -1679,6 +1817,8 @@ T34 (guessing a recovery email) are also identifying threats.
   - Photos and videos have their own tickbox when sharing.
   - The policy asks for only photos of people who agreed.
 - **Status:** Accepted.
+- **Tests:** `walkthrough photos.mjs`, `unit/privacy-text.test.js`,
+  `unit/share-item.test.js`.
 
 **P7. IP addresses identify users to Cloudflare.**
 - **Category:** Identifying.
@@ -1693,6 +1833,8 @@ T34 (guessing a recovery email) are also identifying threats.
 - **Mitigation:** not stored: no request logs, and the rate limiters count
   IPs in memory for a minute.
 - **Status:** Accepted (inherent to serving the app).
+- **Tests:** `unit/privacy-text.test.js`, `unit/release-config.test.js`.
+  Manual: CF1, CF2 in [security-testing.md](security-testing.md).
 
 #### Non-repudiation
 
@@ -1713,6 +1855,9 @@ T35 (plain exports on the device) is also a non-repudiation threat.
 - **Mitigation:** markers say nothing of the content. What is in a backup
   stays sealed as it was. The policy says all of this.
 - **Status:** Accepted.
+- **Tests:** `api/backup.test.js`, `api/records.test.js`,
+  `db/records.test.js`, `db/schema.test.js`, `unit/privacy-text.test.js`.
+  Manual: CF6 in [security-testing.md](security-testing.md).
 
 **P9. The server can show an account shared something.**
 - **Category:** Non-repudiation.
@@ -1728,6 +1873,8 @@ T35 (plain exports on the device) is also a non-repudiation threat.
 - **Mitigation:** what was shared stays sealed. The server deletes a
   share's row when it ends. Mailboxes record no senders.
 - **Status:** Accepted.
+- **Tests:** `api/identity-mailboxes.test.js`, `api/shares.test.js`,
+  `db/schema.test.js`, `unit/privacy-text.test.js`.
 
 Contact messages are deniable by design. They are sealed under a key that
 both contacts hold (DE10), so either can make one. Neither can prove to
@@ -1753,6 +1900,8 @@ detecting threat.
 - **Mitigation:** the crypto Worker pads format 2's records to 256 bytes. Format 1
   accounts convert.
 - **Status:** Accepted (a known limit from the audit).
+- **Tests:** `api/convert-switch.test.js`, `unit/crypto-records.test.js`,
+  `unit/release-config.test.js`.
 
 **P11. Notifications show when something happens.**
 - **Category:** Detecting.
@@ -1767,6 +1916,9 @@ detecting threat.
 - **Mitigation:** off unless turned on, per device and kind. Fixed text
   with no sender, encrypted to the device.
 - **Status:** Accepted.
+- **Tests:** `walkthrough push.mjs`, `api/push.test.js`,
+  `unit/push-parse.test.js`, `unit/push-rules.test.js`,
+  `unit/webpush.test.js`.
 
 **P12. Telling whether a share, mailbox or account exists.**
 - **Category:** Detecting.
@@ -1782,6 +1934,8 @@ detecting threat.
   - A wrong mailbox token and an unknown mailbox give the same 404.
   - A recovery code that does not work gives one message for all reasons.
 - **Status:** Mitigated.
+- **Tests:** `api/auth.test.js`, `api/identity-mailboxes.test.js`,
+  `api/shares.test.js`, `unit/privacy-text.test.js`.
 
 **P13. Usage statistics show who is active.**
 - **Category:** Detecting.
@@ -1798,6 +1952,7 @@ detecting threat.
   combined with anything outside the app.
 - **Status:** Accepted (it rests on the operator keeping to the policy, as
   A3 is assumed to).
+- **Tests:** `unit/privacy-text.test.js`.
 
 **P25. Opening a link tells the site.**
 - **Category:** Detecting.
@@ -1817,6 +1972,8 @@ detecting threat.
   no referrer, so the site does not learn that the visit came from
   nōtonawa. The app fetches nothing for a preview. Cards show the platform's logo, not a link.
 - **Status:** Accepted: it is what opening a link does.
+- **Tests:** `walkthrough people.mjs`, `unit/security-headers.test.js`.
+  Manual: CF4 in [security-testing.md](security-testing.md).
 
 #### Data disclosure
 
@@ -1842,6 +1999,8 @@ and exports. One more:
   - The policy asks people to share only what the others would be
     comfortable with.
 - **Status:** Accepted.
+- **Tests:** `unit/privacy-text.test.js`, `unit/profile-share.test.js`,
+  `unit/share-item.test.js`.
 
 **P28. The operator can be made to open a journal.**
 - **Category:** Data disclosure.
@@ -1860,6 +2019,8 @@ and exports. One more:
   and when. Turning operator recovery off removes the escrow (and, after
   30 days, the backups' copies).
 - **Status:** Accepted.
+- **Tests:** `walkthrough account.mjs`, `api/backup.test.js`,
+  `api/escrow.test.js`, `unit/privacy-text.test.js`.
 
 #### Unawareness and unintervenability
 
@@ -1879,6 +2040,9 @@ and exports. One more:
   it or use it. The policy asks users to record only what the others
   would be comfortable with, and to remove it if asked.
 - **Status:** Accepted (inherent to a private journal).
+- **Tests:** `walkthrough contacts.mjs`, `walkthrough people.mjs`,
+  `walkthrough photos.mjs`, `api/encryption.test.js`,
+  `unit/privacy-text.test.js`.
 
 **P16. Profile updates keep reaching connections.**
 - **Category:** Unawareness and unintervenability.
@@ -1896,6 +2060,8 @@ and exports. One more:
   policy. The user chooses the fields for each connection, and removing a
   connection stops it.
 - **Status:** Mitigated.
+- **Tests:** `walkthrough contacts.mjs`, `unit/contacts.test.js`,
+  `unit/privacy-text.test.js`, `unit/store-contacts.test.js`.
 
 **P17. Revoking or removing does not take back copies.**
 - **Category:** Unawareness and unintervenability.
@@ -1911,6 +2077,8 @@ and exports. One more:
 - **Mitigation:** the policy says so. Removing a connection can clear the
   About I shared from their card.
 - **Status:** Accepted (anything shown to someone can be kept).
+- **Tests:** `api/connections.test.js`, `unit/privacy-text.test.js`,
+  `unit/store-contacts.test.js`.
 
 **P18. Not everything held about an account can be seen.**
 - **Category:** Unawareness and unintervenability.
@@ -1929,6 +2097,8 @@ and exports. One more:
   metadata the server needs to run the account.
 - **Status:** Open: add sessions and push subscriptions to the export's
   account part.
+- **Tests:** none yet: open. The fix comes with a test in
+  `test/api/data-export.test.js`.
 
 **P19. A converted account's older copy lingers.**
 - **Category:** Unawareness and unintervenability.
@@ -1944,6 +2114,8 @@ and exports. One more:
 - **Mitigation:** the policy says so. The Worker seals backups, and deletes
   them after 30 days.
 - **Status:** Accepted.
+- **Tests:** `api/backup.test.js`, `unit/privacy-text.test.js`. Manual: CF5,
+  CF6 in [security-testing.md](security-testing.md).
 
 **P27. Users may not know that the operator can open their journal.**
 - **Category:** Unawareness and unintervenability.
@@ -1964,6 +2136,9 @@ and exports. One more:
     exists.
   - The policy says it, and everyone agrees to the policy again.
 - **Status:** Mitigated.
+- **Tests:** `walkthrough account.mjs`, `walkthrough basics.mjs`,
+  `api/auth.test.js`, `api/escrow.test.js`, `unit/consent.test.js`. Manual:
+  M5 in [security-testing.md](security-testing.md).
 
 #### Non-compliance
 
@@ -1985,6 +2160,7 @@ or maybe do not agree.
 - **Mitigation:** none yet.
 - **Status:** Open: say where the database is (D1's location hint), and
   rebuild `privacy.html`.
+- **Tests:** `unit/privacy-text.test.js`.
 
 **P21. Format 1 can record who is connected to whom.**
 - **Category:** Non-compliance.
@@ -2003,6 +2179,8 @@ or maybe do not agree.
   the Convert view after unlocking, so it cannot make one.
 - **Status:** Mitigated by configuration. Removing format 1's connection
   routes would make it hold by construction.
+- **Tests:** `api/convert-switch.test.js`, `api/release-cleanup.test.js`,
+  `unit/release-config.test.js`.
 
 **P22. Explicit consent is part of agreeing to the policy.**
 - **Category:** Non-compliance.
@@ -2020,6 +2198,8 @@ or maybe do not agree.
 - **Mitigation:** the policy states the basis and how to withdraw.
 - **Status:** Open: a separate tick for the sensitive data, for the
   operator to decide.
+- **Tests:** none yet: open. The fix comes with tests of `parseSignUp` and
+  of sign-up.
 
 **P23. People written about have nowhere to go.**
 - **Category:** Non-compliance.
@@ -2038,6 +2218,7 @@ or maybe do not agree.
   holds nothing readable about them.
 - **Status:** Open: say in the policy that such requests go to the
   journal's owner, and why.
+- **Tests:** none yet: open, and only policy text.
 
 **P24. The policy does not say the service is for adults.**
 - **Category:** Non-compliance.
@@ -2052,6 +2233,8 @@ or maybe do not agree.
 - **Impact:** the policy is silent on who it collects data from.
 - **Mitigation:** the sign-up check itself.
 - **Status:** Open: one sentence in the policy.
+- **Tests:** `walkthrough basics.mjs`, `api/auth.test.js`,
+  `unit/auth.test.js`.
 
 **P26. The policy does not name the name settings.**
 - **Category:** Non-compliance.
@@ -2074,6 +2257,7 @@ or maybe do not agree.
 - **Mitigation:** format 1 accounts convert at their next unlock, and
   their settings then move into the sealed record.
 - **Status:** Open: name both settings in the policy's settings record.
+- **Tests:** `unit/convert-plan.test.js`.
 
 **P29. The policy promised that we can never read a journal.**
 - **Category:** Non-compliance.
@@ -2093,6 +2277,9 @@ or maybe do not agree.
   journal. A user who has not agreed can turn operator recovery off, but
   not on.
 - **Status:** Mitigated once the new policy is released.
+- **Tests:** `walkthrough account.mjs`, `api/escrow.test.js`,
+  `api/notices-consent.test.js`, `unit/consent.test.js`. Manual: M5 in
+  [security-testing.md](security-testing.md).
 
 ## 3. What are we going to do about it?
 
@@ -2105,6 +2292,10 @@ security threats:
 - **Fixed since:** T7 (proof of possession), T39 (only one-person
   invites connect), T20's size check and T40 (a reset clears format 2),
   2026-11-25.
+- **Fixed while we added a test for each mitigation (2026-12-02):** T20
+  (the share snapshot's reader accepted text that is not UTF-8) and T11
+  (the recovery script refused an account with no recovery email only
+  when operator recovery was on).
 - **Changed by operator recovery (2026-12-02):** T40 is Mitigated for
   accounts with it on. It adds T47–T54: T50 and T52 Mitigated (T50 for
   A7), the rest Accepted. The holder of the escrow private key can open
@@ -2143,6 +2334,13 @@ And for the privacy threats:
 
 ## 4. Did we do a good job?
 
+- **Tests:** each threat has a **Tests** line. It names the automated
+  tests whose titles start with the threat's id (`it("T20: …")` and
+  walkthrough checks), and the manual checks in
+  [security-testing.md](security-testing.md). Local tests come first. A
+  check needs Cloudflare or a person only when no local test can do it.
+  `test/unit/privacy-text.test.js` checks that [PRIVACY.md](PRIVACY.md)
+  still makes the promises that the privacy threats rely on.
 - **How we checked this:**
   - A read-only audit of every crypto flow in three passes: keys and
     sign-in, encryption at rest, and flows between accounts and devices.

@@ -22,7 +22,7 @@ export default async function () {
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });` });
   await go("/plans", { unlock: false });
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-  check("loading a page locks the journal: Unlock shows instead, at the same address, without the nav, not even while it loads", await run(`
+  check("T28: loading a page locks the journal: Unlock shows instead, at the same address, without the nav, not even while it loads", await run(`
     return [location.pathname, ...(() => { ${shown} })(), window.navShownWhileLoading];`),
     ["/plans", "Unlock · nōtonawa", "nōtonawa", true, "unlock-choose", false, false]);
   check("Unlock shows the logo", await run(`return logo("#view h1 .logo");`), [true, "nōtonawa", ["/img/logo-mark-v5.svg", "/img/logo-word-v4.svg"], "rgb(238, 238, 238)"]);
@@ -54,6 +54,14 @@ export default async function () {
     await run(`return [Object.keys(localStorage).filter((k) => k !== "theme" && k !== "push-asked"), sessionStorage.length,
       (await indexedDB.databases()).map((d) => d.name.replace(/notonawa-.*/, "notonawa-<user>"))];`),
     [[], 0, FORMAT === 2 ? ["notonawa-<user>"] : []]);
+  check("T28: locking ends the crypto Worker: what was waiting fails, and a new one holds no key", await run(`
+    const vault = await import("/js/vault.js");
+    const waiting = vault.seal("tie", Array.from({ length: 200 }, (_, i) => ({ id: "t" + i, title: "x", notes: "y".repeat(5000) })));
+    vault.lock();
+    const failed = await waiting.then(() => "sealed", (err) => err.message);
+    const after = await vault.seal("tie", [{ id: "t1", title: "x", notes: "y" }]).then(() => "sealed", (err) => err.message);
+    return [failed, after];`), ["Locked.", "Your journal is locked."]);
+  await go("/");
 
   // An account from before encryption: no key yet.
   const userId = await run(`return (await (await fetch("/api/keys")).json()).user_id;`);
@@ -63,7 +71,7 @@ export default async function () {
   // throughout.)
   if (FORMAT === 1) {
   sql(`UPDATE users SET converting_since = '2026-11-14T00:00:00Z' WHERE id = '${userId}'`);
-  check("format 2: the Worker saves records sealed into its own IndexedDB cache, reads and syncs them; locking and wiping delete it",
+  check("T28: format 2: the Worker saves records sealed into its own IndexedDB cache, reads and syncs them; locking and wiping delete it",
     await run(`
     const vault = await import("/js/vault.js");
     const { wipeCaches } = await import("/js/cache/db.js");
@@ -103,8 +111,20 @@ export default async function () {
   // with operator recovery off: the code only signs in. (The account chunk
   // runs a recovery with it on.)
   sql(`DELETE FROM key_escrows WHERE user_id = '${userId}'`);
+  const logged = () => sql(`SELECT (SELECT COUNT(*) FROM notices WHERE user_id = '${userId}') AS n,
+    (SELECT COUNT(*) FROM operator_recoveries WHERE user_id = '${userId}') AS r, recovery_secret_hash AS h
+    FROM users WHERE id = '${userId}'`)[0];
+  const before = logged();
+  let refused = "";
+  try { script("recovery-code.mjs", userId, "--quiet"); } catch (err) { refused = String(err); }
+  check("T11: the operator's script refuses an account with no recovery email, changing nothing",
+    [refused.includes("no recovery email"), JSON.stringify(logged())], [true, JSON.stringify(before)]);
+  // The hash's value doesn't matter here: the operator checks the address by email.
+  sql(`UPDATE users SET recovery_email_hash = 'x', recovery_email_salt = 'x' WHERE id = '${userId}'`);
   const operatorCode = script("recovery-code.mjs", userId, "--quiet");
-  check("after the operator's reset, the recovery wrap no longer matches the code", await keysNow(), [true, true, false]);
+  check("T49: the script's notice comes with a push", sql(`SELECT push FROM notices WHERE user_id = '${userId}'
+    ORDER BY rowid DESC LIMIT 1`)[0]?.push, 1);
+  check("T49: after the operator's reset, the recovery wrap no longer matches the code", await keysNow(), [true, true, false]);
   await go("/", { unlock: false });
   const afterReset = await run(`
     $("#unlock-passkey").click(); await calm(3000);

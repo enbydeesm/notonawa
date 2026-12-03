@@ -13,7 +13,7 @@ import {
 } from "../../public/js/crypto/pair.js";
 import { safetyNumber, fingerprintHalf, safetyBlocks, ITERATIONS } from "../../public/js/crypto/safety-number.js";
 import { CantOpen } from "../../public/js/crypto/fields.js";
-import { newDataKey } from "../../public/js/crypto/keys.js";
+import { newDataKey, toBase64url, fromBase64url } from "../../public/js/crypto/keys.js";
 import { newShareKey, newShareId } from "../../public/js/crypto/share.js";
 
 /**
@@ -91,13 +91,13 @@ describe("the acceptance", () => {
     expect(await openAcceptance({ seed: inviter.seed, shareId, linkKey, sealed })).toEqual(payload);
   });
 
-  it("is refused from someone without the link (the server has the public key, not the link's key)", async () => {
+  it("T8: is refused from someone without the link (the server has the public key, not the link's key)", async () => {
     const { inviter, shareId, linkKey } = await invite();
     const forged = await sealAcceptance({ inviterPublicKey: inviter.publicKey, shareId, linkKey: newShareKey(), payload: { x: 1 } });
     await expect(openAcceptance({ seed: inviter.seed, shareId, linkKey, sealed: forged })).rejects.toThrow(CantOpen);
   });
 
-  it("is refused for another share, or by anyone but the inviter", async () => {
+  it("T8: is refused for another share, or by anyone but the inviter", async () => {
     const { inviter, shareId, linkKey } = await invite();
     const sealed = await sealAcceptance({ inviterPublicKey: inviter.publicKey, shareId, linkKey, payload: { x: 1 } });
     await expect(openAcceptance({ seed: inviter.seed, shareId: newShareId(), linkKey, sealed })).rejects.toThrow(CantOpen);
@@ -107,7 +107,7 @@ describe("the acceptance", () => {
 });
 
 describe("challenges (proving a claimed key)", () => {
-  it("open only for the key they're sealed to, from them to me, giving back the nonce", async () => {
+  it("T7: open only for the key they're sealed to, from them to me, giving back the nonce", async () => {
     const them = await newIdentity();
     const { sealed, nonce } = await sealChallenge({ theirKey: them.publicKey, fromUser: "alice", toUser: "bob" });
     expect(sealed.length).toBe(ENC_BYTES + CHALLENGE_BYTES + 16);
@@ -127,7 +127,7 @@ describe("challenges (proving a claimed key)", () => {
     expect(one.nonce).not.toBe(two.nonce);
   });
 
-  it("can't be used to open an acceptance, or anything else sealed to my key", async () => {
+  it("T7: can't be used to open an acceptance, or anything else sealed to my key", async () => {
     const me = await newIdentity();
     const shareId = newShareId();
     const acceptance = await sealAcceptance({ inviterPublicKey: me.publicKey, shareId, linkKey: newShareKey(), payload: { x: 1 } });
@@ -157,7 +157,7 @@ describe("pair-key messages", () => {
     }
   });
 
-  it("aren't taken again: a counter must be above the last one taken", () => {
+  it("T17: aren't taken again: a counter must be above the last one taken", () => {
     expect(acceptCounter(0, 1)).toBe(true);
     expect(acceptCounter(4, 5)).toBe(true);
     expect(acceptCounter(4, 9)).toBe(true);
@@ -177,7 +177,7 @@ describe("safety numbers", () => {
   const ALICE = { publicKey: fromHex("0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868"), id: "+14152222222" };
   const BOB = { publicKey: fromHex("05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b"), id: "+14153333333" };
 
-  it("match Signal's published vector, from either side", async () => {
+  it("T8: match Signal's published vector, from either side", async () => {
     expect(ITERATIONS).toBe(5200);
     expect(await safetyNumber(ALICE, BOB)).toBe("300354477692869396892869876765458257569162576843440918079131");
     expect(await safetyNumber(BOB, ALICE)).toBe("300354477692869396892869876765458257569162576843440918079131");
@@ -189,7 +189,7 @@ describe("safety numbers", () => {
     expect(await safetyNumber(a, b)).toBe("058666774415112403697846364605403871876429481387837480351432");
   });
 
-  it("change with either key or id", async () => {
+  it("T8: change with either key or id", async () => {
     const base = await safetyNumber(ALICE, BOB);
     const otherKey = ALICE.publicKey.slice();
     otherKey[5] ^= 1;
@@ -202,5 +202,17 @@ describe("safety numbers", () => {
       "30035", "44776", "92869", "39689", "28698", "76765", "45825", "75691", "62576", "84344", "09180", "79131",
     ]);
     expect((await fingerprintHalf(ALICE.publicKey, ALICE.id)).length).toBe(30);
+  });
+});
+
+describe("openMessage's text", () => {
+  it("T20: refuses a message that isn't valid UTF-8", async () => {
+    const pair = newPairKey();
+    const aes = await crypto.subtle.importKey("raw", fromBase64url(pair), "AES-GCM", false, ["encrypt"]);
+    const iv = new Uint8Array(12);
+    const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(messageData("box", 1)) },
+      aes, new Uint8Array([0x22, 0xff, 0x22]));
+    const sealed = `m1.1.${toBase64url(iv)}.${toBase64url(new Uint8Array(body))}`;
+    await expect(openMessage(pair, "box", sealed)).rejects.toThrow(CantOpen);
   });
 });

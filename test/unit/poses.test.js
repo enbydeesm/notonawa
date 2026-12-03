@@ -63,7 +63,7 @@ describe("the page and the server", () => {
     for (const drive of Object.values(DRIVES)) for (const [bone] of drive) expect(BODY_BONES).toContain(bone);
   });
 
-  it("agree on the format", () => {
+  it("T20: agree on the format", () => {
     expect(page.FORMAT_VERSION).toBe(server.FORMAT_VERSION);
     expect(page.COLORS).toEqual(server.COLORS);
     expect(page.WIDTHS).toEqual(server.WIDTHS);
@@ -150,7 +150,7 @@ describe("parsePose", () => {
     expect(parsed.joints.r_shoulder).toEqual([0, 0, 0]);
   });
 
-  it("refuses anything else, saying why", () => {
+  it("T20: refuses anything else, saying why", () => {
     const bad = (/** @type {unknown} */ value, /** @type {RegExp} */ why) => expect(() => server.parsePose(value)).toThrow(why);
     bad(null, /missing/);
     bad({ ...ok, v: 3 }, /newer version/);

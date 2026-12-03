@@ -85,7 +85,7 @@ describe("finishing", () => {
     expect((await account(id))?.format).toBe(1);
   });
 
-  it("makes the account format 2 and deletes its format 1 journal and files, nothing else", async () => {
+  it("T15: makes the account format 2 and deletes its format 1 journal and files, nothing else", async () => {
     const user = await userWithEverything();
     // A format 1 photo's file, and someone else's journal.
     const [{ id: photo }] = /** @type {{ id: string }[]} */ ((await sql("SELECT id FROM media WHERE owner_id = ?", user.id).all()).results);

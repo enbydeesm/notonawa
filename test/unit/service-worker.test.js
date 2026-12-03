@@ -23,7 +23,7 @@ async function opens(url) {
 }
 
 describe("service worker", () => {
-  it("opens only a path on this site when a notification is tapped", async () => {
+  it("T21: opens only a path on this site when a notification is tapped", async () => {
     expect(await opens("/people?x=1")).toBe("/people?x=1");
     for (const elsewhere of ["//evil.example/x", "/\\evil.example", "https://evil.example/", 42, undefined]) {
       expect(await opens(elsewhere)).toBe("/");

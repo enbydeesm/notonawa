@@ -42,11 +42,11 @@ export default async function () {
 
   await useTab("main");
   await go(pathOf(first[0]));
-  check("the signed-in device warns, and asks for the number the new device shows", await run(`
+  check("T6: the signed-in device warns, and asks for the number the new device shows", await run(`
     return [location.pathname, location.hash, $("#link-body .warning-note").textContent.startsWith("A new device is asking"),
       $("#link-ask").textContent, !!$("#link-number-typed"), leakyFields()];`),
   ["/link", "", true, "Which number does the new device show?", true, []]);
-  check("…the wrong number cancels it", await run(`
+  check("T6: …the wrong number cancels it", await run(`
     set("#link-number-typed", ${JSON.stringify(String((Number(first[1]) % 89) + 10))}); $("#link-approve").click();
     for (let i = 0; i < 50 && !$("#link-said"); i++) await wait(100);
     return $("#link-said").textContent.startsWith("That isn't the number");`), true);
@@ -63,7 +63,7 @@ export default async function () {
     set("#link-number-typed", ${JSON.stringify(second[1])}); $("#link-approve").click();
     for (let i = 0; i < 100 && !$("#link-code-show"); i++) await wait(100);
     return [$("#link-body p").textContent, $("#link-code-show")?.textContent];`);
-  check("the right number and the passkey approve it, and it shows a 6-digit code for the new device",
+  check("T5, T6: the right number and the passkey approve it, and it shows a 6-digit code for the new device",
     [approved[0], /^\d{3} \d{3}$/.test(approved[1] ?? "")],
     ["Approved. Type this code on the new device to finish signing in there:", true]);
   const code = (approved[1] ?? "").replace(" ", "");

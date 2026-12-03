@@ -8,7 +8,8 @@ describes the components, trust boundaries, every data element and every
 use case, and
 [threat-model.md](threat-model.md) the threats to them (Shostack's four
 questions: security threats with STRIDE per element, privacy threats with
-LINDDUN per element).
+LINDDUN per element). [security-testing.md](security-testing.md) lists the
+checks of mitigations that need Cloudflare or a person.
 
 ## AI behavior rules
 
@@ -37,7 +38,10 @@ LINDDUN per element).
   flow, data element, route, outside service or trust boundary updates
   both (its components, data, use case and its sequence diagram, and
   security and privacy threats, Mermaid only), and a fixed threat gets
-  its status changed. A change to what's collected, stored, readable or
+  its status changed. Every mitigation has a test: its title starts with
+  the threat's id (`it("T20: …")`, a walkthrough `check("T20: …")`), and
+  the threat's **Tests** line names it. Prefer a local test, then one on
+  Cloudflare, then a manual check in [security-testing.md](security-testing.md). A change to what's collected, stored, readable or
   kept is also checked for LINDDUN's privacy threats, and against
   [PRIVACY.md](PRIVACY.md). In
   the data flow diagram a flow starts and ends at a component or actor,

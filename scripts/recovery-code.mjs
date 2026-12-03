@@ -1,13 +1,13 @@
-// Gives an account a new recovery code, replacing its old one. Use it to move
-// an account that has no passkey yet (like the one from before passkeys) or
-// to help someone locked out who asks you to. Prints the code; only a hash of
+// Gives an account a new recovery code, replacing its old one. Use it to
+// help someone locked out who asks you to. Prints the code; only a hash of
 // the login secret derived from it is stored, as when the app makes one.
 //
 // Only help someone who set a recovery email, and only once they've shown the
 // address is theirs: find their account with --email, then email a one-time
 // code to that address from your own mailbox and ask them to send it back. A
 // message that merely comes "from" the address proves nothing; those can be
-// faked. Without a recovery email there's no way to tell the account is theirs.
+// faked. Without a recovery email there's no way to tell the account is
+// theirs, so the script refuses an account that has none (threat T11).
 //
 // If the account has operator recovery off, this restores signing in only.
 // The journal's encryption key is not wrapped for the new code (we cannot:
@@ -101,13 +101,13 @@ if (!account) {
 
 /** @type {{ code: string, hash: string, wrap: import("../public/js/crypto/keys.js").Wrap | null }} */
 let made;
+if (!account.has_email) {
+  console.error("This account has no recovery email, so there is no way to check that it is theirs. Stopped.");
+  process.exit(1);
+}
 if (account.sealed) {
   // Operator recovery is on: open the escrow with the offline private key,
   // and wrap the data key for the new code, so the code opens the journal.
-  if (!account.has_email) {
-    console.error("This account has no recovery email, so there is no way to check that it is theirs. Stopped.");
-    process.exit(1);
-  }
   const keyAt = args.indexOf("--key");
   if (keyAt === -1) {
     console.error("This account has operator recovery on. Give --key <the escrow private key file>.");

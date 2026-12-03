@@ -160,7 +160,7 @@ describe("maps.js", () => {
 });
 
 describe("mapLinkCoords", () => {
-  it("reads a full link on the device, sending it nowhere", async () => {
+  it("T33: reads a full link on the device, sending it nowhere", async () => {
     apiCalls.length = 0;
     expect(await mapLinkCoords("https://www.google.com/maps/place/Studio/@51.5,-0.12,17z")).toEqual({ latitude: 51.5, longitude: -0.12 });
     expect(await mapLinkCoords("https://maps.google.com/?q=Studio")).toEqual({ latitude: null, longitude: null });

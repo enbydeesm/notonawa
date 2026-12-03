@@ -90,7 +90,7 @@ const EMAIL = { email_hash: "h".repeat(43), salt: "s".repeat(22) };
 const tagsStatus = async (cookie) => (await call("/api/tags", { cookie })).status;
 
 describe("signing up", () => {
-  it("creates the account, its passkey and a session, with a strict cookie", async () => {
+  it("T1, T2, T28: creates the account, its passkey and a session, with a strict cookie", async () => {
     const invite = await makeInvite();
     const passkey = await newFakePasskey();
     const code = newRecoveryCode();
@@ -129,7 +129,7 @@ describe("signing up", () => {
       .toEqual({ used_by: user?.id });
   });
 
-  it("stores the escrow when operator recovery is ticked, and none when it is not", async () => {
+  it("T40, P27: stores the escrow when operator recovery is ticked, and none when it is not", async () => {
     const escrow = fakeEscrow();
     const on = await signUp({ escrow });
     expect(await sql("SELECT key_id, sealed FROM key_escrows WHERE user_id = ?", on.userId).first())
@@ -149,7 +149,7 @@ describe("signing up", () => {
     expect(await sql("SELECT 1 FROM passkeys WHERE id = ?", passkey.id).first()).toBeNull();
   });
 
-  it("needs 18+, consent and a working invite", async () => {
+  it("P24: needs 18+, consent and a working invite", async () => {
     const invite = await makeInvite();
     expect((await post("/api/auth/register/options", { invite, consent: true })).body.error).toMatch(/18 or older/);
     expect((await post("/api/auth/register/options", { invite, adult: true })).body.error).toMatch(/privacy policy/);
@@ -180,7 +180,7 @@ describe("signing up", () => {
     expect((await post("/api/auth/register/options", { invite, adult: true, consent: true })).status).toBe(400);
   });
 
-  it("refuses a replayed, expired or wrong-site answer", async () => {
+  it("T1: refuses a replayed, expired or wrong-site answer", async () => {
     const invite = await makeInvite();
     const passkey = await newFakePasskey();
     const secret = await secretFor(newRecoveryCode());
@@ -241,7 +241,30 @@ describe("signing in", () => {
     expect(await tagsStatus(cookie)).toBe(401);
   });
 
-  it("limits attempts from one address", async () => {
+  it("T1, T28: refuses an answer without user verification, for another site or from another origin", async () => {
+    const { passkey } = await signUp();
+    const options = await post("/api/auth/login/options", {});
+    expect(options.body.userVerification).toBe("required");
+    for (const overrides of [{ uv: false }, { rpId: "evil.example" }, { origin: "https://evil.example" }]) {
+      const fresh = await post("/api/auth/login/options", {});
+      const res = await post("/api/auth/login/verify", { response: await passkey.authenticate(fresh.body, overrides) });
+      expect(res.status, JSON.stringify(overrides)).toBe(400);
+      expect(res.cookie, JSON.stringify(overrides)).toBeNull();
+    }
+    expect((await signIn(passkey)).status).toBe(200);
+  });
+
+  it("T1, T28: won't register a passkey that didn't verify the user", async () => {
+    const passkey = await newFakePasskey();
+    const options = await post("/api/auth/register/options", { invite: await makeInvite(), adult: true, consent: true });
+    const res = await post("/api/auth/register/verify", {
+      response: await passkey.register(options.body, { uv: false }), recovery_secret: await secretFor(newRecoveryCode()), recovery_wrap: fakeWrap("recovery"),
+    });
+    expect(res.body.error).toMatch(/Couldn't verify/);
+    expect(await sql("SELECT 1 FROM passkeys WHERE id = ?", passkey.id).first()).toBeNull();
+  });
+
+  it("T3, T22, T36: limits attempts from one address", async () => {
     const statuses = [];
     for (let i = 0; i < 22; i++) statuses.push((await post("/api/auth/login/options", {}, { ip: "192.0.2.1" })).status);
     expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
@@ -252,7 +275,7 @@ describe("signing in", () => {
 describe("sessions", () => {
   const DAY = 24 * 60 * 60 * 1000;
 
-  it("are refused when missing, made up, expired or idle for a week", async () => {
+  it("T2: are refused when missing, made up, expired or idle for a week", async () => {
     const userId = await createOtherUser();
     expect(await tagsStatus(null)).toBe(401);
     expect(await tagsStatus("__Host-session=made-up")).toBe(401);
@@ -285,7 +308,7 @@ describe("sessions", () => {
 });
 
 describe("recovery codes", () => {
-  it("sign in for a short session that can only add a passkey, then become a full one", async () => {
+  it("T43: sign in for a short session that can only add a passkey, then become a full one", async () => {
     const { recoveryCode, userId } = await signUp();
     const recovered = await post("/api/auth/recover", { recovery_secret: await secretFor(recoveryCode) });
     expect(recovered.setCookie).toMatch(/Max-Age=900$/);
@@ -301,7 +324,7 @@ describe("recovery codes", () => {
     expect(await sql("SELECT user_id FROM passkeys WHERE id = ?", passkey.id).first()).toEqual({ user_id: userId });
   });
 
-  it("keep working until a new one is made, which replaces it", async () => {
+  it("P12: keep working until a new one is made, which replaces it", async () => {
     const { recoveryCode, cookie } = await signUp();
     expect((await post("/api/auth/recover", { recovery_secret: await secretFor(recoveryCode) })).status).toBe(200);
 
@@ -311,14 +334,14 @@ describe("recovery codes", () => {
     expect((await post("/api/auth/recover", { recovery_secret: await secretFor(newCodeText) })).status).toBe(200);
   });
 
-  it("refuse a wrong or malformed code", async () => {
+  it("P12: refuse a wrong or malformed code", async () => {
     expect((await post("/api/auth/recover", { recovery_secret: await secretFor(newRecoveryCode()) })).body.error).toBe("That recovery code didn't work.");
     expect((await post("/api/auth/recover", { recovery_secret: "the code itself" })).status).toBe(400);
   });
 });
 
 describe("the account", () => {
-  it("lists my passkeys and sessions, marking this one, and nobody else's", async () => {
+  it("T42: lists my passkeys and sessions, marking this one, and nobody else's", async () => {
     const { cookie, passkey } = await signUp();
     await signUp();
     const { done } = await addPasskey(cookie);
@@ -350,7 +373,7 @@ describe("the account", () => {
     expect(await tagsStatus(cookie)).toBe(200);
   });
 
-  it("asks to confirm it's you before sensitive changes on an older session", async () => {
+  it("T2: asks to confirm it's you before sensitive changes on an older session", async () => {
     const { userId, passkey } = await signUp();
     const older = await sessionCookieFor(userId, { createdAt: isoAt(Date.now() - 20 * 60 * 1000) });
     const reauth = { error: "Please confirm it's you, then try again.", reauth: true };
@@ -363,7 +386,7 @@ describe("the account", () => {
     expect((await call(`/api/account/passkeys/${passkey.id}`, { method: "PATCH", body: { name: "x" }, cookie: older })).status).toBe(204);
   });
 
-  it("ends one session, or all the others, but not someone else's", async () => {
+  it("T42: ends one session, or all the others, but not someone else's", async () => {
     const { cookie, passkey, userId } = await signUp();
     const second = await signIn(passkey);
     const third = await signIn(passkey);

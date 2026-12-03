@@ -22,7 +22,7 @@ describe("link codes", () => {
     expect(linkNumber(hash)).toBe(linkNumber(hash));
   });
 
-  it("numbers are 10 to 99", () => {
+  it("T6: numbers are 10 to 99", () => {
     expect(linkNumber(HASH)).toBe(10); // all zero bytes
     expect(linkNumber("__" + "A".repeat(41))).toBeLessThanOrEqual(99);
     for (let i = 0; i < 200; i++) {
@@ -31,13 +31,13 @@ describe("link codes", () => {
     }
   });
 
-  it("reads a typed number, 10 to 99, and nothing else", () => {
+  it("T6: reads a typed number, 10 to 99, and nothing else", () => {
     expect(readNumber("47")).toBe(47);
     expect(readNumber(" 4 7 ")).toBe(47);
     for (const bad of ["", "7", "07", "100", "4a", "-4"]) expect(readNumber(bad)).toBe(null);
   });
 
-  it("makes a 6-digit code from the data key, bound to the account and the request", async () => {
+  it("T4: makes a 6-digit code from the data key, bound to the account and the request", async () => {
     const key = new Uint8Array(32);
     const code = await linkCode(key, "user-1", ID);
     expect(code).toMatch(/^\d{6}$/);

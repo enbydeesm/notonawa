@@ -64,7 +64,7 @@ describe("uploading a file", () => {
     expect((await upload(cookie, { thumb: 10, full: 10 * 1024 * 1024 })).status).toBe(400);
   });
 
-  it("refuses one past the account's 1 GB, records and files counted", async () => {
+  it("T37: refuses one past the account's 1 GB, records and files counted", async () => {
     const { id: owner, cookie } = await v2User();
     await sql("INSERT INTO files (id, owner_id, kind, thumb_bytes, bytes) VALUES (?, ?, 'photo', 0, ?)", crypto.randomUUID(), owner, MAX_ACCOUNT_BYTES - 30)
       .run();

@@ -208,6 +208,12 @@ const targets = await (await waitFor(`http://127.0.0.1:${DEBUG_PORT}/json`, "Chr
  */
 
 export const consoleErrors = [];
+/**
+ * Requests the page sent while Network is enabled (send("Network.enable")):
+ * each one's address and body, for checks that something never leaves.
+ * @type {{ url: string, body: string }[]}
+ */
+export const sentRequests = [];
 
 /**
  * Connects to a DevTools target.
@@ -238,6 +244,9 @@ async function connect(url, name) {
     // Network ones are left out: some steps get a 400 on purpose.
     if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error" && msg.params.entry.source !== "network") {
       note(msg.params.entry.text);
+    }
+    if (msg.method === "Network.requestWillBeSent") {
+      sentRequests.push({ url: msg.params.request.url, body: msg.params.request.postData ?? "" });
     }
     // An alert() blocks the page (and so the step waiting on it): note it as
     // an error and dismiss it.

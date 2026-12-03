@@ -22,7 +22,7 @@ const EXTRAS = { selfId: "me", myName: " Jude ", location: LOCATION, visuals: VI
 const ALL = (/** @type {"tie" | "plan" | "workshop"} */ kind) => FIELDS[kind].map((f) => f.key);
 
 describe("itemSource and buildItemShare", () => {
-  it("shares a tie's ticked fields, with me under the name I typed and deleted links left out", () => {
+  it("P14: shares a tie's ticked fields, with me under the name I typed and deleted links left out", () => {
     const source = itemSource("tie", TIE, EXTRAS);
     expect(buildItemShare("tie", source, ALL("tie"))).toEqual({
       v: 1, tie_date: "2026-10-12", tie_type: "floor", title: "Hip harness", duration_minutes: 45,
@@ -36,7 +36,7 @@ describe("itemSource and buildItemShare", () => {
     expect(text).not.toContain("p2");
   });
 
-  it("always shares a tie's date and type, and leaves out what wasn't ticked or is empty", () => {
+  it("P14: always shares a tie's date and type, and leaves out what wasn't ticked or is empty", () => {
     const source = itemSource("tie", { ...TIE, title: null, notes: "" }, { ...EXTRAS, location: null, visuals: [] });
     expect(buildItemShare("tie", source, ["title", "notes", "people", "bogus"])).toEqual({
       v: 1, tie_date: "2026-10-12", tie_type: "floor",
@@ -53,7 +53,7 @@ describe("itemSource and buildItemShare", () => {
     expect(() => buildItemShare("plan", itemSource("plan", { id: "x" }, EXTRAS), [])).toThrow("Add a title");
   });
 
-  it("shares a workshop's educators and participants with their kinds, and its dates", () => {
+  it("P14: shares a workshop's educators and participants with their kinds, and its dates", () => {
     const workshop = {
       id: "w1", title: "Suspension intensive", start_date: "2026-10-01", end_date: "2026-10-03", rating: 5, attendee_count: 12,
       educators: [{ person_id: "p2", person_name: "Alex", role: "top" }],
@@ -66,7 +66,7 @@ describe("itemSource and buildItemShare", () => {
     });
   });
 
-  it("shares a workshop's cost and event link only when ticked, and reads them back checked", () => {
+  it("T20, P14: shares a workshop's cost and event link only when ticked, and reads them back checked", () => {
     const workshop = {
       id: "w1", title: "Intensive", start_date: "2026-10-01", end_date: null, cost: "EUR 180.00", event_url: "https://example.com/e",
       educators: [], participants: [], tags: [], location_id: null,
@@ -98,7 +98,7 @@ describe("readItemShare", () => {
       .toMatchObject({ title: "TK", plan_type: "harness", tie_type: "floor", est_difficulty: 3, description: "Box", tags: ["a"] });
   });
 
-  it("isn't fooled by what another account could send", () => {
+  it("T20: isn't fooled by what another account could send", () => {
     for (const bad of [null, "tie", [], { v: 2, tie_date: "2026-01-01", tie_type: "floor" }, { v: 1, tie_type: "floor" },
       { v: 1, tie_date: "2026-02-30", tie_type: "floor" }, { v: 1, tie_date: "2026-01-01", tie_type: "bogus" }]) {
       expect(readItemShare("tie", bad)).toBeNull();
@@ -124,7 +124,7 @@ describe("readItemShare", () => {
     expect(read?.people[0]).not.toHaveProperty("sender");
   });
 
-  it("keeps lists to what an item can hold, and a workshop's end only after its start", () => {
+  it("T20: keeps lists to what an item can hold, and a workshop's end only after its start", () => {
     const many = Array.from({ length: 50 }, (_, i) => ({ name: `P${i}`, role: "top" }));
     const drawings = Array.from({ length: 25 }, () => ({ kind: "drawing", data: { v: 1, strokes: [] }, caption: null }));
     const read = readItemShare("workshop", {
@@ -134,7 +134,7 @@ describe("readItemShare", () => {
     expect(read?.people[0].kind).toBe("participant");
   });
 
-  it("drops a drawing or pose bigger than one could be saved, before it can hang the page", () => {
+  it("T20: drops a drawing or pose bigger than one could be saved, before it can hang the page", () => {
     const line = (/** @type {number} */ n) => ({ c: "black", w: 1, p: Array(n).fill(1) });
     const rope = (/** @type {number} */ n) => ({ c: "red", w: 1, p: Array(n).fill(["chest", 0, 0, 0]) });
     const visuals = [
@@ -187,14 +187,14 @@ describe("photos and videos", () => {
   ];
   const source = () => itemSource("plan", { id: "p", title: "TK" }, { ...EXTRAS, visuals: MIXED });
 
-  it("are their own tickbox, apart from drawings and poses", () => {
+  it("P6: are their own tickbox, apart from drawings and poses", () => {
     expect(FIELDS.tie.map((f) => f.key)).toContain("media");
     expect([hasField(source(), "media"), hasField(source(), "visuals")]).toEqual([true, true]);
     const drawingsOnly = itemSource("plan", { id: "p", title: "TK" }, { ...EXTRAS, visuals: [MIXED[1]] });
     expect([hasField(drawingsOnly, "media"), hasField(drawingsOnly, "visuals")]).toEqual([false, true]);
   });
 
-  it("go in the visuals' one order, each group only when ticked, never with their ids or sizes in my journal", () => {
+  it("P6: go in the visuals' one order, each group only when ticked, never with their ids or sizes in my journal", () => {
     expect(buildItemShare("plan", source(), ["visuals", "media"]).visuals).toEqual([
       { kind: "photo", file: F1, mime: "image/jpeg", caption: "Front" },
       { kind: "drawing", data: { v: 1, strokes: [] }, caption: null },

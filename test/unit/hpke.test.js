@@ -59,7 +59,7 @@ describe("a message the earlier library sealed (hpke 1.1.8, @panva/hpke-noble 1.
 describe("our suite", () => {
   const aad = text("notonawa|test|v1");
 
-  it("is MLKEM768-X25519, HKDF-SHA256, AES-256-GCM", () => {
+  it("T47: is MLKEM768-X25519, HKDF-SHA256, AES-256-GCM", () => {
     expect([suite.kem.id, suite.kdf.id, suite.aead.id]).toEqual([0x647a, 0x0001, 0x0002]);
     expect([suite.kem.privateKeySize, suite.kem.publicKeySize, suite.kem.encSize]).toEqual([32, 1216, 1120]);
   });

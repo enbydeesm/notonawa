@@ -15,7 +15,7 @@ describe("isMapsLink", () => {
     ]) expect(isMapsLink(new URL(link)), link).toBe(true);
   });
 
-  it("rejects anything else", () => {
+  it("T45: rejects anything else", () => {
     for (const link of [
       "https://example.com/maps/@51.5,-0.12", "https://www.google.com/search?q=1,2", "https://goo.gl/abc",
       "https://google.com.evil.example/maps", "https://maps.app.goo.gl.evil.example/abc", "ftp://maps.google.com/",
@@ -70,14 +70,14 @@ describe("resolveMapsLink", () => {
     return { asked, fetchFn };
   }
 
-  it("follows a short link to the coordinates", async () => {
+  it("T33: follows a short link to the coordinates", async () => {
     const google = fakeGoogle({ "https://maps.app.goo.gl/abc": PLACE });
     expect(await resolveMapsLink(new URL("https://maps.app.goo.gl/abc"), google.fetchFn))
       .toEqual({ latitude: 51.5007325, longitude: -0.1246254 });
     expect(google.asked).toEqual(["https://maps.app.goo.gl/abc"]);
   });
 
-  it("reads a full link without fetching anything", async () => {
+  it("T33: reads a full link without fetching anything", async () => {
     const google = fakeGoogle({});
     expect(await resolveMapsLink(new URL(PLACE), google.fetchFn)).not.toBeNull();
     expect(google.asked).toEqual([]);
@@ -90,13 +90,13 @@ describe("resolveMapsLink", () => {
     expect(google.asked).toEqual(["https://maps.app.goo.gl/abc"]);
   });
 
-  it("never follows a redirect away from Google Maps", async () => {
+  it("T45: never follows a redirect away from Google Maps", async () => {
     const google = fakeGoogle({ "https://maps.app.goo.gl/abc": "http://169.254.169.254/@1,2" });
     expect(await resolveMapsLink(new URL("https://maps.app.goo.gl/abc"), google.fetchFn)).toBeNull();
     expect(google.asked).toHaveLength(1);
   });
 
-  it("gives up after a few redirects", async () => {
+  it("T45: gives up after a few redirects", async () => {
     const google = fakeGoogle({ "https://maps.app.goo.gl/a": "https://maps.app.goo.gl/b", "https://maps.app.goo.gl/b": "https://maps.app.goo.gl/a" });
     expect(await resolveMapsLink(new URL("https://maps.app.goo.gl/a"), google.fetchFn)).toBeNull();
     expect(google.asked).toHaveLength(6);

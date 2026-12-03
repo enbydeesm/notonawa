@@ -81,7 +81,7 @@ describe("marking empty accounts", () => {
 });
 
 describe("deleting format 1's connections", () => {
-  it("deletes both sides and every offer, keeps the cards (unlinked), stops old invites offering, and is safe to run again", async () => {
+  it("T26, P21: deletes both sides and every offer, keeps the cards (unlinked), stops old invites offering, and is safe to run again", async () => {
     const a = await account();
     const b = await account();
     const [mine, theirs] = [crypto.randomUUID(), crypto.randomUUID()];

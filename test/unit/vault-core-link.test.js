@@ -62,7 +62,7 @@ describe("VaultCore: signing in on a new device", () => {
     expect(await sameKey(phone, laptop)).toBe(true);
   });
 
-  it("needs proof to seal the key, even when unlocked", async () => {
+  it("T6: needs proof to seal the key, even when unlocked", async () => {
     const { phone, wraps } = await setUp();
     const { publicKey, keyHash } = await new VaultCore().linkStart();
     await expect(phone.linkSeal({ userId: USER, requestId: REQUEST, publicKey, keyHash, proof: { wrap: wraps.recovery, secret: { code: newCode() } } }))
@@ -76,7 +76,7 @@ describe("VaultCore: signing in on a new device", () => {
     await expect(phone.linkSeal({ userId: USER, requestId: REQUEST, publicKey: other, keyHash, proof })).rejects.toThrow("doesn't match");
   });
 
-  it("opens only for the account and request it was sealed for, and only on the device that started it", async () => {
+  it("T5: opens only for the account and request it was sealed for, and only on the device that started it", async () => {
     const { phone, proof } = await setUp();
     const laptop = new VaultCore();
     const { publicKey, keyHash } = await laptop.linkStart();
@@ -100,7 +100,7 @@ describe("VaultCore: signing in on a new device", () => {
     await expect(laptop.linkTake({ prf: give(newPrf()) })).rejects.toThrow("ended");
   });
 
-  it("doesn't use a key sealed by anyone else (the server has the public key) until the right code is typed", async () => {
+  it("T4, T5: doesn't use a key sealed by anyone else (the server has the public key) until the right code is typed", async () => {
     const { phone, proof } = await setUp();
     const laptop = new VaultCore();
     const { publicKey, keyHash } = await laptop.linkStart();
@@ -115,7 +115,7 @@ describe("VaultCore: signing in on a new device", () => {
     expect(laptop.unlocked).toBe(false);
   });
 
-  it("forgets the key after three wrong codes", async () => {
+  it("T4: forgets the key after three wrong codes", async () => {
     const { phone, proof } = await setUp();
     const laptop = new VaultCore();
     const { publicKey, keyHash } = await laptop.linkStart();
@@ -127,5 +127,20 @@ describe("VaultCore: signing in on a new device", () => {
     expect(await laptop.linkConfirm({ code: wrong })).toEqual({ ok: false, triesLeft: 0 });
     await expect(laptop.linkConfirm({ code })).rejects.toThrow("ended");
     await expect(laptop.linkTake({})).rejects.toThrow("ended");
+  });
+
+  it("T5: an approval from another account goes nowhere without the code its device shows", async () => {
+    // The attacker learned the request id and approves it from their own account.
+    const attacker = await setUp();
+    const laptop = new VaultCore();
+    const { publicKey, keyHash } = await laptop.linkStart();
+    const { sealed, code } = await attacker.phone.linkSeal({ userId: USER, requestId: REQUEST, publicKey, keyHash, proof: attacker.proof });
+    await laptop.linkOpen({ userId: USER, requestId: REQUEST, sealed });
+    await expect(laptop.linkTake({})).rejects.toThrow("code");
+    // The victim can only guess, as the code shows on the attacker's device.
+    const guesses = ["000000", "123456", "999999"].filter((g) => g !== code);
+    for (const g of guesses.slice(0, 3)) expect((await laptop.linkConfirm({ code: g })).ok).toBe(false);
+    await expect(laptop.linkTake({})).rejects.toThrow();
+    expect(laptop.unlocked).toBe(false);
   });
 });

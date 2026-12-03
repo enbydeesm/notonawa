@@ -4,7 +4,7 @@ import { backupKey, expiredBackupKeys } from "../../src/backup/names.js";
 import { backupToSql } from "../../scripts/backup-lib.mjs";
 
 describe("sealed backups", () => {
-  it("open only with the private key", async () => {
+  it("T31: open only with the private key", async () => {
     const keys = await newBackupKeys();
     const other = await newBackupKeys();
     const { kty, n, e } = /** @type {JsonWebKey} */ (await crypto.subtle.exportKey("jwk", keys.publicKey));
@@ -18,7 +18,7 @@ describe("sealed backups", () => {
     await expect(openBackup(tampered, keys.privateKey)).rejects.toThrow("damaged");
   });
 
-  it("won't take a private key as the public one", async () => {
+  it("T31: won't take a private key as the public one", async () => {
     const keys = await newBackupKeys();
     const privateJwk = await crypto.subtle.exportKey("jwk", keys.privateKey);
     await expect(importPublicKey(JSON.stringify(privateJwk))).rejects.toThrow("public key only");
@@ -26,7 +26,7 @@ describe("sealed backups", () => {
 });
 
 describe("backup names", () => {
-  it("names each by when it was taken, and finds those over 30 days old", () => {
+  it("T31: names each by when it was taken, and finds those over 30 days old", () => {
     const now = Date.UTC(2026, 9, 17, 3, 17, 0);
     expect(backupKey(now)).toBe("notonawa-daily-20261017T031700Z.json.gz.enc");
     const keys = [
@@ -60,5 +60,12 @@ describe("backupToSql", () => {
 
   it("refuses anything else", () => {
     expect(() => backupToSql({ format: "other", schema: [], tables: {} })).toThrow();
+  });
+});
+
+describe("backup key strength", () => {
+  it("T31: makes RSA-OAEP keys of 4,096 bits", async () => {
+    const { publicKey } = await newBackupKeys();
+    expect(/** @type {any} */ (publicKey.algorithm).modulusLength).toBe(4096);
   });
 });

@@ -17,7 +17,7 @@ async function userWithKey() {
 const escrowOf = (/** @type {string} */ id) => sql("SELECT key_id, sealed FROM key_escrows WHERE user_id = ?", id).first();
 
 describe("PUT and DELETE /api/keys/escrow", () => {
-  it("turns operator recovery on, replaces the escrow, and turns it off", async () => {
+  it("T40, T48, P28: turns operator recovery on, replaces the escrow, and turns it off", async () => {
     const me = await userWithKey();
     const first = fakeEscrow();
     expect((await call("/api/keys/escrow", { method: "PUT", cookie: me.cookie, body: { escrow: first } })).status).toBe(204);
@@ -35,7 +35,7 @@ describe("PUT and DELETE /api/keys/escrow", () => {
     expect((await call("/api/account", { cookie: me.cookie })).body.escrow).toBe(false);
   });
 
-  it("needs a recent sign-in, both ways", async () => {
+  it("T2: needs a recent sign-in, both ways", async () => {
     const me = await userWithKey();
     const stale = await sessionCookieFor(me.id, { createdAt: isoAt(Date.now() - 30 * 60 * 1000) });
     expect((await call("/api/keys/escrow", { method: "PUT", cookie: stale, body: { escrow: fakeEscrow() } })).body.reauth).toBe(true);
@@ -53,7 +53,7 @@ describe("PUT and DELETE /api/keys/escrow", () => {
     expect(res.status).toBe(409);
   });
 
-  it("is only ever the signed-in account's own", async () => {
+  it("T42: is only ever the signed-in account's own", async () => {
     const me = await userWithKey();
     const other = await userWithKey();
     await call("/api/keys/escrow", { method: "PUT", cookie: other.cookie, body: { escrow: fakeEscrow() } });
@@ -61,7 +61,7 @@ describe("PUT and DELETE /api/keys/escrow", () => {
     expect(await escrowOf(other.id)).not.toBeNull();
   });
 
-  it("can be turned off, but not on, before agreeing to a changed policy", async () => {
+  it("T48, P29: can be turned off, but not on, before agreeing to a changed policy", async () => {
     const id = await createOtherUser({ termsVersion: "2000-01-01" });
     await sql(`INSERT INTO key_wraps (id, user_id, kind, recovery_secret_hash, salt, iv, wrapped, version)
                VALUES (?, ?, 'recovery', 'h', 's', 'i', 'w', 1)`, crypto.randomUUID(), id).run();
@@ -75,7 +75,7 @@ describe("PUT and DELETE /api/keys/escrow", () => {
 });
 
 describe("POST /api/keys/setup and the escrow", () => {
-  it("a new key replaces the escrow, or deletes it when none comes with it", async () => {
+  it("T40, T52: a new key replaces the escrow, or deletes it when none comes with it", async () => {
     const me = await userWithKey();
     await call("/api/keys/escrow", { method: "PUT", cookie: me.cookie, body: { escrow: fakeEscrow() } });
     const { loginSecret, newRecoveryCode, readRecoveryCode } = await import("../../public/js/recovery.js");
@@ -95,7 +95,7 @@ describe("POST /api/keys/setup and the escrow", () => {
 });
 
 describe("the recovery log", () => {
-  it("shows in Account and the export, newest first in Account, and the escrow never leaves", async () => {
+  it("T48, T49: shows in Account and the export, newest first in Account, and the escrow never leaves", async () => {
     const me = await userWithKey();
     const escrow = fakeEscrow();
     await call("/api/keys/escrow", { method: "PUT", cookie: me.cookie, body: { escrow } });
@@ -110,5 +110,14 @@ describe("the recovery log", () => {
       { at: "2026-11-01T10:00:00Z", unlocked: false }, { at: "2026-12-01T10:00:00Z", unlocked: true },
     ]);
     expect(JSON.stringify(exported.body)).not.toContain(escrow.split(".")[2]);
+  });
+});
+
+describe("an account that never turned operator recovery on", () => {
+  it("P27: has it off: no escrow, as Account and GET /api/keys say", async () => {
+    const me = await userWithKey();
+    expect(await escrowOf(me.id)).toBeNull();
+    expect((await call("/api/account", { cookie: me.cookie })).body.escrow).toBe(false);
+    expect((await call("/api/keys", { cookie: me.cookie })).body.escrow_key_id).toBeNull();
   });
 });

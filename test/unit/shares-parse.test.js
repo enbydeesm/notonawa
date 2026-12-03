@@ -31,7 +31,7 @@ describe("parseNewShare", () => {
     expect(() => parseNewShare(share({ expires: undefined }))).toThrow("how long");
   });
 
-  it("allows 1 to 100 uses, or any number", () => {
+  it("T27: allows 1 to 100 uses, or any number", () => {
     expect(parseNewShare(share({ max_uses: MAX_USES })).maxUses).toBe(MAX_USES);
     for (const bad of [0, MAX_USES + 1, 1.5, "2"]) expect(() => parseNewShare(share({ max_uses: bad }))).toThrow("between 1 and");
   });

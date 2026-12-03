@@ -31,7 +31,7 @@ describe("session rules", () => {
     expect(isActive(session({ expires_at: isoAt(NOW) }), NOW)).toBe(false);
   });
 
-  it("end after 7 days unused (not recovery sessions, which are short anyway)", () => {
+  it("T2: end after 7 days unused (not recovery sessions, which are short anyway)", () => {
     expect(isActive(session({ last_used_at: isoAt(NOW - 6 * DAY) }), NOW)).toBe(true);
     expect(isActive(session({ last_used_at: isoAt(NOW - 7 * DAY) }), NOW)).toBe(false);
     expect(isActive(session({ kind: "recovery", last_used_at: isoAt(NOW - 8 * DAY) }), NOW)).toBe(true);
@@ -42,13 +42,13 @@ describe("session rules", () => {
     expect(needsTouch(session({ last_used_at: isoAt(NOW - 60 * MIN) }), NOW)).toBe(true);
   });
 
-  it("count as fresh for 10 minutes after signing in; recovery sessions always", () => {
+  it("T2: count as fresh for 10 minutes after signing in; recovery sessions always", () => {
     expect(isFresh(session({ created_at: isoAt(NOW - 9 * MIN) }), NOW)).toBe(true);
     expect(isFresh(session({ created_at: isoAt(NOW - 10 * MIN) }), NOW)).toBe(false);
     expect(isFresh(session({ kind: "recovery", created_at: isoAt(NOW - 14 * MIN) }), NOW)).toBe(true);
   });
 
-  it("last 30 days, or 15 minutes from a recovery code", () => {
+  it("T2, T43: last 30 days, or 15 minutes from a recovery code", () => {
     expect(lifetimeMs("full")).toBe(30 * DAY);
     expect(lifetimeMs("recovery")).toBe(15 * MIN);
   });
@@ -57,7 +57,7 @@ describe("session rules", () => {
     expect(isoAt(Date.parse("2026-10-12T21:51:00.123Z"))).toBe("2026-10-12T21:51:00Z");
   });
 
-  it("use random 256-bit tokens, stored only as a hash", async () => {
+  it("T2, T3: use random 256-bit tokens, stored only as a hash", async () => {
     const [a, b] = [newToken(), newToken()];
     expect(a).toMatch(/^[\w-]{43}$/);
     expect(a).not.toBe(b);
@@ -76,7 +76,7 @@ describe("the session cookie", () => {
     expect(readSessionToken(new Request("http://localhost/"))).toBeNull();
   });
 
-  it("is locked down, and cleared by expiring it", () => {
+  it("T2: is locked down, and cleared by expiring it", () => {
     expect(sessionCookie("t", 60)).toBe("__Host-session=t; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=60");
     expect(clearSessionCookie()).toMatch(/^__Host-session=; .*Max-Age=0$/);
   });
@@ -87,7 +87,7 @@ describe("request guards", () => {
   /** @param {string} method @param {Record<string, string>} [headers] */
   const req = (method, headers = {}) => new Request(`${ORIGIN}/api/x`, { method, headers });
 
-  it("allow reads from anywhere, but writes only from the app", () => {
+  it("T2: allow reads from anywhere, but writes only from the app", () => {
     expect(isAllowedOrigin(req("GET"), ORIGIN)).toBe(true);
     expect(isAllowedOrigin(req("POST", { origin: ORIGIN }), ORIGIN)).toBe(true);
     expect(isAllowedOrigin(req("POST", { origin: "https://evil.example" }), ORIGIN)).toBe(false);
@@ -95,7 +95,7 @@ describe("request guards", () => {
     expect(isAllowedOrigin(req("PUT", { origin: "null" }), ORIGIN)).toBe(false);
   });
 
-  it("let a recovery session only see the account", () => {
+  it("T43: let a recovery session only see the account", () => {
     expect(allowedInRecovery("GET", "/api/account")).toBe(true);
     expect(allowedInRecovery("GET", "/api/account/settings")).toBe(true);
     expect(allowedInRecovery("PUT", "/api/account/settings")).toBe(false);
@@ -106,14 +106,14 @@ describe("request guards", () => {
     expect(allowedInRecovery("GET", "/api/tags")).toBe(false);
   });
 
-  it("count attempts by IP address", () => {
+  it("T3: count attempts by IP address", () => {
     expect(rateLimitKey(req("POST", { "cf-connecting-ip": "192.0.2.1" }))).toBe("192.0.2.1");
     expect(rateLimitKey(req("POST"))).toBe("unknown");
   });
 });
 
 describe("parsing sign-in requests", () => {
-  it("needs 18+ and consent, as true, and a 16-character invite", () => {
+  it("P24: needs 18+ and consent, as true, and a 16-character invite", () => {
     expect(parseSignUp({ adult: true, consent: true, invite: "abcd-efgh-jkmn-pqrs" })).toEqual({ invite: "ABCDEFGHJKMNPQRS" });
     expect(() => parseSignUp({ adult: "yes", consent: true, invite: "ABCDEFGHJKMNPQRS" })).toThrow(/18 or older/);
     expect(() => parseSignUp({ adult: true, consent: 1, invite: "ABCDEFGHJKMNPQRS" })).toThrow(/privacy policy/);
@@ -128,7 +128,7 @@ describe("parsing sign-in requests", () => {
     }
   });
 
-  it("names passkeys, with a default and a limit", () => {
+  it("P5: names passkeys, with a default and a limit", () => {
     expect(parsePasskeyName("  My phone ")).toBe("My phone");
     expect(parsePasskeyName("")).toBe("Passkey");
     expect(() => parsePasskeyName("x".repeat(61))).toThrow(/60 characters/);
@@ -148,7 +148,7 @@ describe("parsing sign-in requests", () => {
 });
 
 describe("codes", () => {
-  it("are Crockford base32 in groups of 4", () => {
+  it("T3: are Crockford base32 in groups of 4", () => {
     expect(base32(Uint8Array.of(0, 0, 0, 0, 0))).toBe("00000000");
     expect(base32(Uint8Array.of(255, 255, 255, 255, 255))).toBe("ZZZZZZZZ");
     expect(base32(new TextEncoder().encode("hello"))).toBe("D1JPRV3F");
@@ -173,7 +173,7 @@ describe("codes", () => {
     expect(() => base58(new Uint8Array(33).fill(0xff), 44)).toThrow(RangeError);
   });
 
-  it("make 256-bit recovery codes, 44 base58 characters, read only at full length", () => {
+  it("T3: make 256-bit recovery codes, 44 base58 characters, read only at full length", () => {
     const code = newRecoveryCode();
     expect(code).toMatch(/^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/);
     const plain = code.replace(/-/g, "");

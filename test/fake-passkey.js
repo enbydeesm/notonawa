@@ -1,6 +1,7 @@
 // A software passkey for API tests: makes real WebAuthn responses (ES256
 // keys from WebCrypto, CBOR-encoded), so the Worker's checks run for real.
-// Like a phone's passkey: discoverable, and it always verifies the user.
+// Like a phone's passkey: discoverable, and it verifies the user unless an
+// answer is asked for with uv: false.
 
 import { base64url } from "../src/auth/session.js";
 
@@ -26,7 +27,7 @@ export async function newFakePasskey({ origin = "http://localhost", rpId = "loca
     /**
      * Answers navigator.credentials.create() options.
      * @param {any} options from /api/auth/register/options
-     * @param {{ origin?: string, challenge?: string }} [overrides]
+     * @param {{ origin?: string, challenge?: string, uv?: boolean }} [overrides]
      */
     async register(options, overrides = {}) {
       userHandle = options.user.id;
@@ -39,7 +40,7 @@ export async function newFakePasskey({ origin = "http://localhost", rpId = "loca
       const coseKey = map([[1, 2], [3, -7], [-1, 1], [-2, publicKey.slice(1, 33)], [-3, publicKey.slice(33)]]);
       const authData = concat(
         rpIdHash,
-        Uint8Array.of(0x45), // user present, user verified, credential included
+        Uint8Array.of(overrides.uv === false ? 0x41 : 0x45), // user present, user verified, credential included
         uint32(counter),
         new Uint8Array(16), // AAGUID: unknown
         Uint8Array.of(rawId.length >> 8, rawId.length & 255),
@@ -60,14 +61,16 @@ export async function newFakePasskey({ origin = "http://localhost", rpId = "loca
     /**
      * Answers navigator.credentials.get() options.
      * @param {any} options from /api/auth/login/options
-     * @param {{ origin?: string, userHandle?: string }} [overrides]
+     * @param {{ origin?: string, userHandle?: string, uv?: boolean, rpId?: string }} [overrides]
      */
     async authenticate(options, overrides = {}) {
       counter++;
       const clientDataJSON = utf8(JSON.stringify({
         type: "webauthn.get", challenge: options.challenge, origin: overrides.origin ?? origin, crossOrigin: false,
       }));
-      const authData = concat(rpIdHash, Uint8Array.of(0x05), uint32(counter)); // present and verified
+      const flags = overrides.uv === false ? 0x01 : 0x05; // present, and verified unless uv: false
+      const site = overrides.rpId ? new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(overrides.rpId))) : rpIdHash;
+      const authData = concat(site, Uint8Array.of(flags), uint32(counter));
       const signed = concat(authData, new Uint8Array(await crypto.subtle.digest("SHA-256", clientDataJSON)));
       const signature = new Uint8Array(
         await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, signed)

@@ -175,7 +175,7 @@ function fromThem(/** @type {any} */ contact, /** @type {number} */ counter, /**
 }
 
 describe("an invite that offers to connect", () => {
-  it("has an intro mailbox lasting as the invite does, my key and its address in the snapshot, and a record to know it by", async () => {
+  it("T8: has an intro mailbox lasting as the invite does, my key and its address in the snapshot, and a record to know it by", async () => {
     const { saved, share, invite } = await makeInvite();
     const [intro] = [...server.mailboxes.values()];
     expect(intro).toMatchObject({ kind: "intro", expires: "7d" });
@@ -208,7 +208,7 @@ describe("an invite that offers to connect", () => {
     expect(connections.offerIn({ offer: null, data: { v: 1, name: "Alex", connect: { ...offer, mailbox: { id: "short" } } } })).toBeNull();
   });
 
-  it("is for one person only: an invite anyone can use can't connect (they could all connect to me)", async () => {
+  it("T39: is for one person only: an invite anyone can use can't connect (they could all connect to me)", async () => {
     await expect(makeInvite({ uses: "any" })).rejects.toThrow("for one person only");
     expect([server.mailboxes.size, contactsNow().length]).toEqual([0, 0]);
   });
@@ -223,7 +223,7 @@ describe("an invite that offers to connect", () => {
 describe("accepting someone's invite", () => {
   const offer = { public_key: THEIR_KEY, mailbox: THEIR_BOX };
 
-  it("makes my mailbox for them and leaves the acceptance in theirs, without my cookie; the contact goes on the person, off any other", async () => {
+  it("T26, P2: makes my mailbox for them and leaves the acceptance in theirs, without my cookie; the contact goes on the person, off any other", async () => {
     put("contact", "old-contact-000001", { state: "active", person_id: "person-0000000001", created_at: NOW, updated_at: NOW });
     await contacts.acceptConnection({ offer, personId: "person-0000000001", name: "Jude", shareId: "share-000000000009", linkKey: "K".repeat(43) });
     const [box] = [...server.mailboxes.values()];
@@ -257,7 +257,7 @@ describe("accepting someone's invite", () => {
 });
 
 describe("checking my mailboxes", () => {
-  it("turns an acceptance into a contact on no one, answers accepted, and ends a one-person invite", async () => {
+  it("T39: turns an acceptance into a contact on no one, answers accepted, and ends a one-person invite", async () => {
     const { invite } = await makeInvite();
     theirAcceptance(invite);
     expect(await contacts.checkMailboxes()).toBe(1);
@@ -293,7 +293,7 @@ describe("checking my mailboxes", () => {
     expect(server.sent.length).toBe(2);
   });
 
-  it("stops an invite for anyone, made before, connecting: its acceptance makes no contact, and the invite goes", async () => {
+  it("T39: stops an invite for anyone, made before, connecting: its acceptance makes no contact, and the invite goes", async () => {
     const { invite } = await makeInvite();
     put("contact", invite.id, { ...invite.body, once: false });
     theirAcceptance(journal.get(invite.id));
@@ -334,7 +334,7 @@ describe("checking my mailboxes", () => {
     return journal.get("contact-0000000001");
   }
 
-  it("applies their accepted once, in order, and drops a replay or one from someone else", async () => {
+  it("T17: applies their accepted once, in order, and drops a replay or one from someone else", async () => {
     const contact = connected();
     fromThem(contact, 1, { type: "accepted", public_key: THEIR_KEY, user_id: "user-them", mailbox: THEIR_BOX });
     fromThem(contact, 1, { type: "removed", clear_about: true }, "replay");
@@ -346,7 +346,7 @@ describe("checking my mailboxes", () => {
     expect(journal.get("person-0000000001").body.about).toBe("Hi!");
   });
 
-  it("applies messages that came out of order (the same second, or two of their devices) in counter order", async () => {
+  it("T17: applies messages that came out of order (the same second, or two of their devices) in counter order", async () => {
     const contact = connected();
     const theirs = { v: 1, name: "Jude", pronouns: "they/them" };
     fromThem(contact, 2, { type: "profile", public_key: THEIR_KEY, profile: theirs });
@@ -356,7 +356,7 @@ describe("checking my mailboxes", () => {
     expect([...server.acked].sort()).toEqual(["m1", "m2"]);
   });
 
-  it("ends the contact quietly when they remove me, taking their About off my card if they asked, and my notes stay", async () => {
+  it("P17: ends the contact quietly when they remove me, taking their About off my card if they asked, and my notes stay", async () => {
     const contact = connected();
     fromThem(contact, 1, { type: "removed", clear_about: true });
     expect(await contacts.checkMailboxes()).toBe(1);
@@ -378,7 +378,7 @@ describe("checking my mailboxes", () => {
 });
 
 describe("removing a contact", () => {
-  it("tells them with the next counter, saved first, ends it and deletes my mailbox; nothing said if they can't be reached", async () => {
+  it("T17, P16, P17: tells them with the next counter, saved first, ends it and deletes my mailbox; nothing said if they can't be reached", async () => {
     server.mailboxes.set("mymailbox0000000000000", { kind: "contact" });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_mailbox: THEIR_BOX,
       my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 4, received: 2, created_at: NOW, updated_at: NOW });
@@ -390,7 +390,7 @@ describe("removing a contact", () => {
     expect(server.mailboxes.size).toBe(0);
   });
 
-  it("takes the next counter again if another of my devices used it first", async () => {
+  it("T17: takes the next counter again if another of my devices used it first", async () => {
     put("contact", "contact-0000000001", { state: "active", their_key: THEIR_KEY, their_mailbox: THEIR_BOX, pair_key: PAIR, sent: 4,
       created_at: NOW, updated_at: NOW });
     racing = () => put("contact", "contact-0000000001", { ...journal.get("contact-0000000001").body, sent: 5 });
@@ -412,7 +412,7 @@ describe("profile updates", () => {
         aliases: [{ platform: "instagram", alias: "@alex" }] }, sent_profile: SENT });
   }
 
-  it("go to each contact, the fields shared with them, in the profile slot, only when they've changed", async () => {
+  it("T26, P2, P16: go to each contact, the fields shared with them, in the profile slot, only when they've changed", async () => {
     setUp();
     expect(await contacts.sendProfileUpdates()).toBe(0);
     put("person", "me-00000000000001", { ...journal.get("me-00000000000001").body, pronouns: "she/her", based_in: "York" });
@@ -426,7 +426,7 @@ describe("profile updates", () => {
     expect(await contacts.sendProfileUpdates()).toBe(0);
   });
 
-  it("go to no one I shared nothing with (I accepted their invite), and none without Me", async () => {
+  it("P16: go to no one I shared nothing with (I accepted their invite), and none without Me", async () => {
     setUp({ pronouns: "she/her" });
     put("contact", "contact-0000000001", { ...journal.get("contact-0000000001").body, fields: {} });
     expect(await contacts.sendProfileUpdates()).toBe(0);
@@ -462,7 +462,7 @@ describe("profile updates", () => {
 });
 
 describe("sharing my profile from their card", () => {
-  it("keeps the fields chosen and sends it now, and again when it changes", async () => {
+  it("P16: keeps the fields chosen and sends it now, and again when it changes", async () => {
     put("person", "me-00000000000001", { name: "Me", is_self: true, pronouns: "she/her", city: "York", created_at: NOW, updated_at: NOW });
     put("contact", "contact-0000000001", { state: "active", person_id: "person-0000000001", their_key: THEIR_KEY, their_mailbox: THEIR_BOX,
       my_mailbox: "mymailbox0000000000000", pair_key: PAIR, sent: 0, received: 0, fields: {}, proven: true, created_at: NOW, updated_at: NOW });
@@ -486,7 +486,7 @@ describe("sending a tie, plan or workshop to a connection", () => {
   const made = [];
   const saveShare = async (/** @type {any} */ share) => { made.push(share); return { id: "share-0000000000000042", key: "L".repeat(43) }; };
 
-  it("makes a share for one use, lasting 30 days, and sends only its id and key, with the next counter", async () => {
+  it("T26, P2: makes a share for one use, lasting 30 days, and sends only its id and key, with the next counter", async () => {
     connected();
     made.length = 0;
     await connections.sendToConnection("person-0000000001", { kind: "tie", data: { title: "Jam" }, label: "Sent to Jude", files: [], saveShare });
@@ -535,7 +535,7 @@ describe("verifying a contact", () => {
     return journal.get("contact-0000000001");
   }
 
-  it("has one safety number, over both keys and account ids, and none until their account has answered", async () => {
+  it("T8: has one safety number, over both keys and account ids, and none until their account has answered", async () => {
     const contact = connected();
     const expected = await safetyNumber({ publicKey: fromBase64url("P".repeat(1622)), id: "user-me" },
       { publicKey: fromBase64url(THEIR_KEY), id: "user-them" });
@@ -545,7 +545,7 @@ describe("verifying a contact", () => {
     expect(await contacts.contactSafetyNumber("contact-0000000002")).toBeNull();
   });
 
-  it("is found by scanning their number, never by someone else's, and marked verified only when asked to", async () => {
+  it("T9: is found by scanning their number, never by someone else's, and marked verified only when asked to", async () => {
     const contact = connected();
     expect(connections.contactStatus("person-0000000001")).toEqual({ contactId: contact.id, verified: false, keyChanged: false, shared: false, proven: true });
     expect(await connections.findScanned("1".repeat(60))).toBeNull();
@@ -556,7 +556,7 @@ describe("verifying a contact", () => {
     expect(connections.contactStatus("person-0000000001")).toMatchObject({ verified: true, keyChanged: false });
   });
 
-  it("warns once their key changes, clearing verified, until checked again", async () => {
+  it("T8: warns once their key changes, clearing verified, until checked again", async () => {
     const contact = connected();
     await connections.markVerified(contact.id);
     const newKey = "N".repeat(1622);
@@ -589,7 +589,7 @@ describe("proving a contact's key", () => {
     return journal.get("contact-0000000001");
   }
 
-  it("sends one challenge to their key, even with no mail, and not again while it waits", async () => {
+  it("T7, T26, P2: sends one challenge to their key, even with no mail, and not again while it waits", async () => {
     unproven();
     expect(await contacts.checkMailboxes()).toBe(0);
     expect(server.sent.map((m) => dec(m.body).payload.type)).toEqual(["challenge"]);
@@ -626,7 +626,7 @@ describe("proving a contact's key", () => {
     expect(server.sent).toEqual([]);
   });
 
-  it("holds back what needs a proven key: no safety number, verifying, updates or sends, and nothing of theirs shown", async () => {
+  it("T7: holds back what needs a proven key: no safety number, verifying, updates or sends, and nothing of theirs shown", async () => {
     const contact = unproven();
     expect(await contacts.contactSafetyNumber(contact.id)).toBeNull();
     expect(connections.contactStatus("person-0000000001")).toMatchObject({ proven: false });
