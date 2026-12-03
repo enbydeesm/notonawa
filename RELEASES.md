@@ -27,6 +27,8 @@ Harnesses in the poser
 - The thickness choices show each thickness again. With the eraser on, tapping the color or thickness turns it off; tap again for the choices.
 - A chosen rope's points are now small dark dots, the one you've chosen white, so you can see the rope round them. ‹ and › choose the point before or after along the rope (handy in a busy friction), and the new +‹ and +› add one.
 - While laying a rope, the point row changes the layer of the point you just placed, so you can tie frictions over and under as you go.
+- Send backward now goes below 0, to −1 and −2, pressing a point into the body: frictions sit snug under the rope they hold, instead of stacked far out.
+- Rope between its points lies on the skin, without bowing away from it or kinking at each point, and smooths out when you take a point out.
 
 ## 2026.11.29.0908
 People, Location, and icon updates

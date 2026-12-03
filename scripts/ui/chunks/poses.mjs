@@ -814,8 +814,13 @@ async function wrapping({ tap, drag, topDialog }) {
     $("#pose-point-forward").click(); await calm(200);
     const up = $("#pose-point-layer").getAttribute("aria-label");
     $("#pose-point-back").click(); await calm(200);
-    return [row, up, $("#pose-point-layer").getAttribute("aria-label"), $("#pose-laying-count").textContent];`),
-  [[true, "Point 13, the last laid", "Layer 0", [true, true, true, true]], "Layer 1", "Layer 0", "Laying rope · 13 points"]);
+    const back = $("#pose-point-layer").getAttribute("aria-label");
+    // Below 0, pressed into the body, down to −2.
+    for (let i = 0; i < 3; i++) { $("#pose-point-back").click(); await calm(200); }
+    const pressed = [$("#pose-point-layer").getAttribute("aria-label"), $("#pose-point-back").disabled];
+    for (let i = 0; i < 2; i++) { $("#pose-point-forward").click(); await calm(200); }
+    return [row, up, back, pressed, $("#pose-point-layer").getAttribute("aria-label"), $("#pose-laying-count").textContent];`),
+  [[true, "Point 13, the last laid", "Layer 0", [true, true, true, true]], "Layer 1", "Layer 0", ["Layer −2", true], "Layer 0", "Laying rope · 13 points"]);
   check("one turn is thirteen points, back to where it began, all round the chest; finished, it's a rope", await run(`
     const laid = $("#pose-laying-count").textContent;
     $("#pose-finish-rope").click(); await calm(300);
@@ -857,12 +862,12 @@ async function wrapping({ tap, drag, topDialog }) {
   await run(`await calm(400);`);
   // Its first point's dot is under the same spot: tapped, the point's chosen.
   await tap(0.5, 0.42);
-  check("a white dot tapped chooses its point: its row no longer greyed (Layer 0, nothing before the rope's first point), and a plain black › on the view, no taller than a medium rope there, where a point would go", await run(`
+  check("a dot tapped chooses its point: its row no longer greyed (Layer 0, Send backward taking it below, nothing before the rope's first point), and a plain black › on the view, no taller than a medium rope there, where a point would go", await run(`
     const mark = $("#pose-beside-after");
     return [$("#pose-point-layer")?.getAttribute("aria-label"), $("#pose-point-row").classList.contains("unchosen"), $("#pose-point-back")?.hasAttribute("aria-disabled"),
       $("#pose-point-back")?.disabled, $("#pose-point-before")?.disabled, $("#pose-point-after")?.disabled,
       !!mark, !!$("#pose-beside-before"), mark ? [...mark.children].map((c) => c.tagName) : null, mark?.getBBox().height <= 12, !!$("#pose-rope-options").children.length];`),
-  ["Layer 0", false, false, true, true, false, true, false, ["path", "path"], true, true]);
+  ["Layer 0", false, false, false, true, false, true, false, ["path", "path"], true, true]);
   check("‹ and › choose the point before and after along the rope (none before the first), the white dot saying which", await run(`
     const first = [$("#pose-point-dot").getAttribute("aria-label"), $("#pose-point-prev").disabled, $("#pose-point-next").disabled];
     $("#pose-point-next").click(); await calm(300);

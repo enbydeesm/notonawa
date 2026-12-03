@@ -38,8 +38,9 @@
 // rope see-through; `f` (true) locks its lengths; `g` names the harness it
 // came from and which time it was put on, as "boxtie.1" (a built-in's key,
 // or a saved one's id: no names, which are sealed). A point on the body can have a fifth number, its
-// layer, 1 to 4 (LAYERS): that many ropes' thickness out from the skin, so
-// it lies over ropes beneath it; without one it's on the skin.
+// layer, -2 to 4 (LAYERS): 1 to 4 that many ropes' thickness out from the
+// skin, so it lies over ropes beneath it; -1 and -2 pressed into the skin,
+// under ropes on it (a friction pulled tight); without one it's on the skin.
 // Angles are whole degrees within each joint's limits (JOINTS; the page's
 // figure-rig.js has the same, with names and directions, kept in step by
 // a unit test). The limits that depend on several of a joint's movements
@@ -145,8 +146,8 @@ export const OFFSET = 600;
 /** Ropes in one pose. */
 export const MAX_ROPES = 100;
 /** Points in one rope. */
-/** A rope point's layer on the body: 0 on the skin, up to 4 ropes out. */
-export const LAYERS = Object.freeze([0, 4]);
+/** A rope point's layer on the body: 0 on the skin, up to 4 ropes out, or 2 pressed in. */
+export const LAYERS = Object.freeze([-2, 4]);
 export const MAX_ROPE_POINTS = 300;
 /** Points in one pose, all its ropes together. */
 export const MAX_POINTS = 3000;
@@ -250,7 +251,7 @@ export function parsePose(value) {
     if (r.p.length < 2 || r.p.length > MAX_ROPE_POINTS) throw bad("a rope has too many or too few points.");
     const p = r.p.map((/** @type {any} */ point) => {
       // A point on the body can have a fifth number, its layer (LAYERS): how
-      // many ropes' thickness out from the skin it lies.
+      // many ropes' thickness out from the skin it lies, or pressed into it.
       if (!Array.isArray(point) || (point.length !== 4 && point.length !== 5)) throw bad("a rope point isn't in the right format.");
       const [bone, x, y, z, layer] = point;
       const xyz = [x, y, z];

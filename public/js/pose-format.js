@@ -25,7 +25,8 @@
 //            directions, so a rope moves with the body; or ["ring", 0, 0, 0];
 //            ["bamboo", along, 0, 0], mm along it from its middle; or
 //            (one on the body can have a fifth number, its layer, 1 to 4:
-//            that many ropes' thickness out from the skin, LAYERS), or
+//            that many ropes' thickness out from the skin, or -1 and -2:
+//            pressed into it, LAYERS), or
 //            ["hashira", x, y, z], mm from the foot of the post, in its
 //            own directions; or, on a cinch, ["rope", rope, segment, along]:
 //            a spot on another rope (its index in ropes), between its
@@ -68,8 +69,9 @@ import { FORWARD_FIRST, withNewerHips } from "./hip-order.js";
 /** @typedef {import("./drawing-format.js").Color} Color */
 /** @typedef {import("./drawing-format.js").Width} Width */
 /**
- * A rope point; one on the body can have a fifth number, its layer (1 to
- * 4, LAYERS): how many ropes' thickness out from the skin it lies.
+ * A rope point; one on the body can have a fifth number, its layer (-2 to
+ * 4, LAYERS): how many ropes' thickness out from the skin it lies, or
+ * pressed into it.
  * @typedef {[string, number, number, number] | [string, number, number, number, number]} RopePoint
  */
 /**
@@ -108,10 +110,18 @@ export const ROPE_RADIUS = /** @type {const} */ ({ 1: 0.5, 2: 0.75, 3: 1.05 });
 
 export const MAX_ROPES = 100;
 export const MAX_ROPE_POINTS = 300;
-/** A point's layer on the body: 0 on the skin, up to 4 ropes out (the server's LAYERS). */
-export const LAYERS = /** @type {const} */ ([0, 4]);
+/** A point's layer on the body: 0 on the skin, up to 4 ropes out, or 2 pressed in (the server's LAYERS). */
+export const LAYERS = /** @type {const} */ ([-2, 4]);
 /** How far out a layer is (cm): half a medium rope's thickness, so stacked ropes read as stacked without jutting out. */
 export const LAYER_CM = 0.75;
+/**
+ * How far out from the skin a layer puts a point (cm): LAYER_CM a layer
+ * out; in, a third of a medium rope's thickness a layer (−2 two thirds),
+ * so a friction pulled tight sits into the body and under rope on it,
+ * still showing.
+ * @param {number} layer
+ */
+export const layerDepth = (layer) => (layer >= 0 ? layer * LAYER_CM : layer * LAYER_CM * 2 / 3);
 export const MAX_POINTS = 3000;
 export const MAX_POSES = 20;
 /** How far a rope point can be from its bone, in mm, each way. */

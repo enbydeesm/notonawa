@@ -63,7 +63,8 @@ function iconButton(id, icon, title, { disabled = false, onclick, className = ""
   }, TOOL_ICONS[icon]());
 }
 
-/** The highest layer (the format's LAYERS), here so this stays free of the poser's modules. */
+/** The lowest and highest layers (the format's LAYERS), here so this stays free of the poser's modules. */
+const BOTTOM_LAYER = -2;
 const TOP_LAYER = 4;
 
 /** How long "Select a point first" shows (ms). */
@@ -106,10 +107,11 @@ export function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove, 
     if (!chosen) b.setAttribute("aria-disabled", "true");
     return b;
   };
-  const shown = chosen && onLayer ? String(layer) : "–";
+  // A minus sign, not a hyphen, below 0.
+  const shown = chosen && onLayer ? String(layer).replace("-", "−") : "–";
   const row = h("div", { className: `pose-point-row${chosen ? "" : " unchosen"}`, id: "pose-point-row", role: "group", "aria-label": "The point chosen" },
     h("div", { className: "pose-point-layers" },
-      button("pose-point-back", "backward", "Send backward (a layer in)", !!onLayer && layer > 0, () => onLayer?.(layer - 1)),
+      button("pose-point-back", "backward", "Send backward (a layer in; below 0, pressed into the body)", !!onLayer && layer > BOTTOM_LAYER, () => onLayer?.(layer - 1)),
       h("span", { className: "pose-point-layer", id: "pose-point-layer", "aria-live": "polite", "aria-label": `Layer ${shown}` },
         h("span", { className: "pose-point-layer-long", "aria-hidden": "true" }, `Layer ${shown}`),
         h("span", { className: "pose-point-layer-short", "aria-hidden": "true" }, `L${shown}`)),

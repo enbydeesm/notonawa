@@ -205,3 +205,97 @@ describe("rope on the body follows the skin", () => {
     expect(Math.min(...run.map((p) => p.distanceTo(knee)))).toBeGreaterThan(5);
   });
 });
+
+describe("rope between its points", () => {
+  const STRAIGHT = makeSkeleton();
+  posed(STRAIGHT, newPose());
+  const straight = skinned(STRAIGHT);
+  /** The nearest point to p on a triangle (Ericson's). @param {Vector3} p @param {Vector3} a @param {Vector3} b @param {Vector3} c */
+  const onTriangle = (p, a, b, c) => {
+    const ab = b.clone().sub(a), ac = c.clone().sub(a), ap = p.clone().sub(a);
+    const d1 = ab.dot(ap), d2 = ac.dot(ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const bp = p.clone().sub(b), d3 = ab.dot(bp), d4 = ac.dot(bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return a.clone().addScaledVector(ab, d1 / (d1 - d3));
+    const cp = p.clone().sub(c), d5 = ab.dot(cp), d6 = ac.dot(cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return a.clone().addScaledVector(ac, d2 / (d2 - d6));
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return b.clone().addScaledVector(c.clone().sub(b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    const denom = 1 / (va + vb + vc);
+    return a.clone().addScaledVector(ab, vb * denom).addScaledVector(ac, vc * denom);
+  };
+  /** How far a place is from these parts' skin, the mesh's faces (cm). @param {Vector3} p @param {string[]} names */
+  const offSkin = (p, names) => {
+    const ids = names.map((n) => parts.names.indexOf(n));
+    let far = Infinity;
+    for (let f = 0; f < body.faces.length; f += 3) {
+      const [i, j, k] = [body.faces[f], body.faces[f + 1], body.faces[f + 2]];
+      if (!ids.includes(parts.of[i])) continue;
+      const a = at(straight, i);
+      if (a.distanceTo(p) > far + 5) continue;
+      far = Math.min(far, onTriangle(p, a, at(straight, j), at(straight, k)).distanceTo(p));
+    }
+    return far;
+  };
+  /** The vertex of a part nearest a place. @param {string} part @param {Vector3} to */
+  const vertexNear = (part, to) => {
+    const id = parts.names.indexOf(part);
+    let best = -1, far = Infinity;
+    for (let v = 0; v < body.vertices; v++) if (parts.of[v] === id && at(straight, v).distanceTo(to) < far) [best, far] = [v, at(straight, v).distanceTo(to)];
+    return at(straight, best);
+  };
+  /** Points tapped on the skin of a part (as a tap is, 0.6 cm off it), round it from one place to the next. @param {string} part @param {Vector3[]} places */
+  const tapped = (part, places) => places.map((p) => {
+    const skin = vertexNear(part, p);
+    const off = skin.clone().sub(onBone(STRAIGHT, part));
+    const out = new Vector3(off.x, 0, off.z).normalize();
+    return bonePoint(part, toBone(STRAIGHT, part, skin.addScaledVector(out, 0.6)));
+  });
+  /**
+   * The rope's places between its first two points (a third, back where it
+   * started, as a rope of two points hangs straight).
+   * @param {import("../../public/js/pose-format.js").RopePoint[]} points
+   */
+  const between = (points) => {
+    const run = ropeRuns(STRAIGHT, { ...newPose(), ropes: [{ c: "red", w: 2, p: [...points.slice(0, 2), points[0]] }] }, 0)[0];
+    const end = ropePoint(STRAIGHT, points[1], newPose());
+    return run.slice(1, run.findIndex((p) => p.distanceTo(end) < 1e-6));
+  };
+
+  it("lies on the real skin round the front of the shin, as its points do, not bowed away where the shin's flatter than its capsule", () => {
+    const knee = onBone(STRAIGHT, "l_knee"), side = Math.sign(knee.x);
+    const points = tapped("l_knee", [onBone(STRAIGHT, "l_knee", [-8 * side, -15, 3]), onBone(STRAIGHT, "l_knee", [8 * side, -12, 3])]);
+    const way = between(points);
+    expect(way.length).toBeGreaterThan(1);
+    for (const p of way) {
+      expect(offSkin(p, ["l_knee"])).toBeGreaterThan(0.2);
+      expect(offSkin(p, ["l_knee"])).toBeLessThan(1);
+    }
+  });
+
+  it("lies on the skin from a point to the one after the next, once the one between is taken out", () => {
+    const hips = onBone(STRAIGHT, "spine");
+    const points = tapped("spine", [hips.clone().add(new Vector3(-12, 2, 8)), hips.clone().add(new Vector3(0, 2, 14)), hips.clone().add(new Vector3(12, 2, 8))]);
+    for (const p of between([points[0], points[2]])) expect(offSkin(p, ["spine", "hips", "pelvis"])).toBeLessThan(1);
+  });
+
+  it("pressed in (layer −1, −2), a point is a third and two thirds of a rope's thickness into the skin, and the rope next to it goes in with it", async () => {
+    const { LAYER_CM, layerDepth } = await import("../../public/js/pose-format.js");
+    expect(layerDepth(-1)).toBeCloseTo(-LAYER_CM * 2 / 3);
+    expect(layerDepth(-2)).toBeCloseTo(-LAYER_CM * 4 / 3);
+    const knee = onBone(STRAIGHT, "l_knee"), side = Math.sign(knee.x);
+    const [a, b] = tapped("l_knee", [onBone(STRAIGHT, "l_knee", [-8 * side, -15, 3]), onBone(STRAIGHT, "l_knee", [8 * side, -12, 3])]);
+    for (const layer of [-1, -2]) {
+      const inward = ropePoint(STRAIGHT, withLayer(b, layer), newPose()).distanceTo(ropePoint(STRAIGHT, b, newPose()));
+      expect(inward).toBeCloseTo(-layerDepth(layer), 2);
+    }
+    // Beside the pressed-in end, the rope's further in than beside the end on the skin.
+    const flat = between([a, b]), pressed = between([a, withLayer(b, -2)]);
+    const last = (/** @type {Vector3[]} */ w) => offSkin(w[w.length - 1], ["l_knee"]);
+    expect(last(pressed)).toBeLessThan(last(flat) - 0.15);
+  });
+});

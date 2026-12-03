@@ -22,33 +22,46 @@ const at = (pose, point) => {
 const FRONT = [["chest", -100, 50, 120], ["chest", 0, 50, 130], ["chest", 100, 50, 120]];
 
 describe("a point's layer", () => {
-  it("puts it that many ropes' thickness out from the skin", () => {
+  it("puts it that many ropes' thickness out from the skin, or pressed into it below 0", () => {
     const pose = page.newPose();
     const skin = at(pose, FRONT[1]);
     for (const layer of [1, 2, 4]) {
       const out = at(pose, page.withLayer(FRONT[1], layer));
       expect(out.distanceTo(skin)).toBeCloseTo(layer * page.LAYER_CM, 1);
     }
+    // In: nearer the chest's middle than on the skin, a third and two thirds of a rope.
+    const middle = at(pose, ["chest", 0, 50, 0]);
+    for (const [layer, depth] of [[-1, 0.5], [-2, 1]]) {
+      const pressed = at(pose, page.withLayer(FRONT[1], layer));
+      expect(pressed.distanceTo(skin)).toBeCloseTo(depth, 1);
+      expect(pressed.distanceTo(middle)).toBeLessThan(skin.distanceTo(middle));
+    }
   });
 
-  it("is 0 to 4, kept only when above 0, and stays with a point that's moved", () => {
+  it("is −2 to 4, kept only when it isn't 0, and stays with a point that's moved", () => {
+    expect(page.LAYERS).toEqual([-2, 4]);
+    expect(server.LAYERS).toEqual(page.LAYERS);
     expect(page.layerOf(FRONT[0])).toBe(0);
     expect(page.withLayer(FRONT[0], 2)).toEqual([...FRONT[0], 2]);
     expect(page.withLayer(FRONT[0], 9)).toEqual([...FRONT[0], 4]);
+    expect(page.withLayer(FRONT[0], -1)).toEqual([...FRONT[0], -1]);
+    expect(page.withLayer(FRONT[0], -9)).toEqual([...FRONT[0], -2]);
     expect(page.withLayer([...FRONT[0], 3], 0)).toEqual(FRONT[0]);
     const pose = { ...page.newPose(), ropes: [rope(FRONT)] };
     const up = page.setLayer(pose, 0, 1, 2);
     expect(up.ropes[0].p[1]).toEqual([...FRONT[1], 2]);
-    expect(page.setLayer(up, 0, 1, -1).ropes[0].p[1]).toEqual(FRONT[1]);
+    expect(page.setLayer(up, 0, 1, 0).ropes[0].p[1]).toEqual(FRONT[1]);
+    expect(page.setLayer(up, 0, 1, -1).ropes[0].p[1]).toEqual([...FRONT[1], -1]);
     const moved = page.movePoint(up, 0, 1, page.bonePoint("chest", [0, 60, 130]));
     expect(moved.ropes[0].p[1]).toEqual(["chest", 0, 60, 130, 2]);
   });
 
-  it("is saved on a point on the body only, 1 to 4; older points read as on the skin", () => {
-    const pose = { ...page.newPose(), ring: [0, 250, 0], ropes: [rope([[...FRONT[0], 2], FRONT[1], ["ring", 0, 0, 0]])] };
+  it("is saved on a point on the body only, −2 to 4; older points read as on the skin", () => {
+    const pose = { ...page.newPose(), ring: [0, 250, 0], ropes: [rope([[...FRONT[0], 2], [...FRONT[1], -2], ["ring", 0, 0, 0]])] };
     expect(server.parsePose(pose)).toEqual(pose);
     const badly = (/** @type {RopePoint} */ point) => ({ ...pose, ropes: [rope([point, FRONT[1]])] });
     expect(() => server.parsePose(badly([...FRONT[0], 5]))).toThrow(/right format/);
+    expect(() => server.parsePose(badly([...FRONT[0], -3]))).toThrow(/right format/);
     expect(() => server.parsePose(badly([...FRONT[0], 1.5]))).toThrow(/right format/);
     expect(() => server.parsePose({ ...pose, ropes: [rope([FRONT[0], ["ring", 0, 0, 0, 1]])] })).toThrow(/right format/);
     // A layer of 0 isn't kept.

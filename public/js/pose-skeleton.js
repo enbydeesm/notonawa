@@ -11,9 +11,9 @@
 import { Bone, Object3D, Quaternion, Vector3 } from "./vendor/three.js";
 import { JOINTS, DRIVES, TAPPED_AS, POSED_AS, WAIST_SHARE_OF_HIPS, anchorBone, carrierBone, jointRotation, bodyRotation, withBodyPreset, clampJoint, jointNamed } from "./figure-rig.js";
 import { BONES, PARENTS, DEFAULT_SHAPE, bodyHeads, sameShape } from "./figure-body.js";
-import { RING, BAMBOO, HASHIRA, ROPE, LAYER_CM, setShape, clamp, withPosture } from "./pose-format.js";
+import { RING, BAMBOO, HASHIRA, ROPE, layerDepth, setShape, clamp, withPosture } from "./pose-format.js";
 import { LIFT_RANGE } from "./figure-rig.js";
-import { makeBinding, restOf, weightsAt, deform, undeform, groupOf } from "./pose-skin-bind.js";
+import { makeBinding, restOf, weightsAt, surfaceAt, deform, undeform, groupOf } from "./pose-skin-bind.js";
 
 /** @typedef {import("./pose-format.js").Pose} Pose */
 /** @typedef {import("./pose-format.js").RopePoint} RopePoint */
@@ -423,8 +423,18 @@ export function restPoint(skeleton, part, cm, layer = 0) {
   const rest = restOf(skin, skeleton.shape, skeleton.heads);
   const p = anchorRest(skeleton, part).add(new Vector3(...cm));
   const weights = weightsAt(skin, rest, [groupOf(part)], p);
-  if (layer) p.addScaledVector(weights.normal, layer * LAYER_CM);
+  if (layer) p.addScaledVector(weights.normal, layerDepth(layer));
   return { p, weights, rest };
+}
+
+/**
+ * The skin under a point on the straight body, of these parts: the point
+ * on it, the way it faces, and how far out from it the point is (in, below 0).
+ * @param {Skeleton} skeleton @param {readonly string[]} parts @param {Vector3} p
+ */
+export function skinUnder(skeleton, parts, p) {
+  const skin = /** @type {import("./pose-skin-bind.js").Binding} */ (binding);
+  return surfaceAt(skin, restOf(skin, skeleton.shape, skeleton.heads), [...new Set(parts.map(groupOf))], p);
 }
 
 /**
@@ -488,7 +498,7 @@ export function ropePoint(skeleton, point, pose) {
     const long = /_(ankle|toes)$/.test(bone) ? 2 : 1;
     const out = at.map((v, i) => (i === long ? 0 : v));
     const across = Math.hypot(...out);
-    if (across > 0.5) for (const i of [0, 1, 2]) at[i] += out[i] / across * layer * LAYER_CM;
+    if (across > 0.5) for (const i of [0, 1, 2]) at[i] += out[i] / across * layerDepth(layer);
   }
   return onBone(skeleton, bone, at);
 }

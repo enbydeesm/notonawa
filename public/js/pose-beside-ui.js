@@ -44,7 +44,7 @@ export function besideLayer() {
         const g = el("g", { class: "pose-layer-mark", transform: `translate(${x + 11} ${y - 11})` });
         g.append(el("circle", { r: 8 }));
         const text = el("text", { "text-anchor": "middle", "dominant-baseline": "central" });
-        text.textContent = String(layer);
+        text.textContent = String(layer).replace("-", "−");
         g.append(text);
         return g;
       }),

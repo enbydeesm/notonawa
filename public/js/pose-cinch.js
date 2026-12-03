@@ -20,7 +20,7 @@
 
 import { Object3D, Vector3 } from "./vendor/three.js";
 import { ROPE, isCinch, isAdded, hangs, sags, pullsUplines } from "./pose-format.js";
-import { ropePoint, followsSkin, restPoint, skinPoint, makeSkeleton } from "./pose-skeleton.js";
+import { ropePoint, followsSkin, restPoint, skinPoint, skinUnder, makeSkeleton } from "./pose-skeleton.js";
 import { alongSkin, goesRound, skinOf } from "./pose-surface.js";
 
 /** @typedef {import("./pose-format.js").Pose} Pose */
@@ -221,8 +221,13 @@ const straight = new Map();
 
 /**
  * The way round the body between two points on it, laid out on the
- * straight body, where the capsules fit it (worked out once for the shape
- * and the two points).
+ * straight body (worked out once for the shape and the two points): round
+ * the part on its capsules, then each place dropped onto the real skin
+ * under it and lifted off it as far as the two points are, blending from
+ * one to the other (a point pressed in, layer below 0, drawing the rope
+ * near it in with it). On the capsules alone the rope bowed away from the
+ * skin where it's flatter than they are (a shin's front) and jogged at
+ * each point, which is on the skin itself.
  * @param {Skeleton} skeleton @param {RopePoint} from @param {RopePoint} to
  * @returns {Vector3[]} on the straight body
  */
@@ -240,7 +245,15 @@ function straightWay(skeleton, from, to) {
   let way = kept.ways.get(key);
   if (!way) {
     const rest = (/** @type {RopePoint} */ [bone, x, y, z, layer]) => restPoint(skeleton, bone, [x / 10, y / 10, z / 10], layer).p;
-    way = alongSkin(kept.skin, from[0], rest(from), to[0], rest(to));
+    const [a, b] = [rest(from), rest(to)];
+    const parts = [from[0], to[0]];
+    const [ha, hb] = [skinUnder(skeleton, parts, a).height, skinUnder(skeleton, parts, b).height];
+    const round = alongSkin(kept.skin, from[0], a, to[0], b);
+    way = round.map((p, k) => {
+      const t = (k + 1) / (round.length + 1);
+      const under = skinUnder(skeleton, parts, p);
+      return under.point.addScaledVector(under.normal, ha + (hb - ha) * t);
+    });
     if (kept.ways.size > 2000) kept.ways.clear();
     kept.ways.set(key, way);
   }

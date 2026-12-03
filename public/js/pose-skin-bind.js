@@ -231,6 +231,56 @@ export function weightsAt(binding, rest, groups, p) {
   return found;
 }
 
+/** The skin vertices the skin under a point is measured from (surfaceAt). */
+const UNDER = 6;
+
+/**
+ * The skin under a point on the straight body: the nearest vertices of its
+ * parts' stretches of skin, the nearer counting more, as a little flat
+ * piece of skin; the point dropped onto it, the way it faces, and how far
+ * out from it the point was (negative inside).
+ * @param {Binding} binding
+ * @param {Rest} rest
+ * @param {readonly string[]} groups
+ * @param {Vector3} p
+ * @returns {{ point: Vector3, normal: Vector3, height: number }}
+ */
+export function surfaceAt(binding, rest, groups, p) {
+  const { positions: at, normals } = rest;
+  /** @type {[number, number][]} */
+  const near = [];
+  for (const group of groups) {
+    for (const v of binding.groups.get(group) ?? []) {
+      const d = (at[v * 3] - p.x) ** 2 + (at[v * 3 + 1] - p.y) ** 2 + (at[v * 3 + 2] - p.z) ** 2;
+      if (near.length === UNDER && d >= near[UNDER - 1][0]) continue;
+      let i = near.length === UNDER ? UNDER - 1 : near.length;
+      near[i] = [d, v];
+      while (i > 0 && near[i - 1][0] > d) {
+        [near[i - 1], near[i]] = [near[i], near[i - 1]];
+        i--;
+      }
+    }
+  }
+  const middle = new Vector3();
+  const normal = new Vector3();
+  let total = 0;
+  for (const [d, v] of near) {
+    const share = 1 / (d + 0.25);
+    middle.x += share * at[v * 3];
+    middle.y += share * at[v * 3 + 1];
+    middle.z += share * at[v * 3 + 2];
+    normal.x += share * normals[v * 3];
+    normal.y += share * normals[v * 3 + 1];
+    normal.z += share * normals[v * 3 + 2];
+    total += share;
+  }
+  if (!total) return { point: p.clone(), normal: new Vector3(0, 1, 0), height: 0 };
+  middle.multiplyScalar(1 / total);
+  normal.normalize();
+  const height = p.clone().sub(middle).dot(normal);
+  return { point: p.clone().addScaledVector(normal, -height), normal, height };
+}
+
 const motion = new Matrix4();
 const unrest = new Matrix4();
 /** Each skeleton's bones' last motions, by bone (deform). @type {WeakMap<Map<string, Object3D>, { world: number[], rest: Rest, dq: import("./pose-skinning.js").DualQuat }[]>} */

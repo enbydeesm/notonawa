@@ -4375,6 +4375,24 @@ As built (`pose-skin-bind.js`):
   straight out from the bone; and half as far as before (0.75 cm a layer,
   a medium rope's radius), so stacked ropes read as stacked without
   jutting out from the body.
+- **Layers below 0, pressed in** (December 2026): −1 and −2 put a point a
+  third and two thirds of a medium rope's thickness into the skin
+  (`layerDepth`), so a friction pulled tight sits into the body and under
+  rope on the skin, as it does in real life, rather than being stacked up
+  to layer 4, far off the body. Not deeper: a rope all the way in would
+  vanish. The server allows −2 to 4 (`LAYERS`), so app and server go out
+  together.
+- **The rope between points lies on the real skin** (December 2026): the
+  way round a part is still laid on its capsules on the straight body, then
+  each place on it is dropped onto the skin under it (`surfaceAt`: the
+  nearest few vertices as a little flat piece of skin) and lifted off it
+  as far as the two points it's between are, blending from one to the
+  other. On the capsules alone, the rope bowed away from the skin where
+  it's flatter than they are (a shin's front, by up to 1.5 cm; a waist,
+  2.4) and jogged at each point, which is on the skin itself; a point
+  taken out left the bow. A point pressed in draws the rope beside it in
+  too. It costs a little on the first drawing of a stretch only (kept
+  after): about 25 ms more for a 300-point harness.
 - **Saved poses keep their numbers**: points away from a bend are where
   they were; ones near a bent joint now sit where the skin is.
 - Until the mesh has loaded (and in unit tests that don't load it,
