@@ -178,8 +178,11 @@ export class MeshStandardMaterial extends Material {
   constructor(parameters?: { color?: ColorLike, roughness?: number, metalness?: number, flatShading?: boolean, vertexColors?: boolean, transparent?: boolean, opacity?: number, depthWrite?: boolean });
 }
 export class MeshBasicMaterial extends Material {
-  constructor(parameters?: { color?: ColorLike });
+  constructor(parameters?: { color?: ColorLike, side?: Side });
 }
+/** Which faces of a mesh are drawn: BackSide, the inside, makes an outline of a bigger copy. */
+export type Side = 0 | 1 | 2;
+export const BackSide: 1;
 
 export class Mesh extends Object3D {
   constructor(geometry?: BufferGeometry, material?: Material);

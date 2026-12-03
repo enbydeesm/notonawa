@@ -808,6 +808,14 @@ async function wrapping({ tap, drag, topDialog }) {
   ["Laying rope · 25 points", "Laying rope · 0 points"]);
   await run(`$("#pose-wrap-fewer").click(); await calm(200);`);
   await tap(0.5, 0.42);
+  check("while laying, the point row is the last point laid's: its layer changes there, and ‹ › and the +s wait for the rope to be chosen", await run(`
+    const row = [!!$("#pose-point-row"), $("#pose-point-dot").getAttribute("aria-label"), $("#pose-point-layer").getAttribute("aria-label"),
+      ["prev", "next", "before", "after"].map((b) => $("#pose-point-" + b).disabled)];
+    $("#pose-point-forward").click(); await calm(200);
+    const up = $("#pose-point-layer").getAttribute("aria-label");
+    $("#pose-point-back").click(); await calm(200);
+    return [row, up, $("#pose-point-layer").getAttribute("aria-label"), $("#pose-laying-count").textContent];`),
+  [[true, "Point 13, the last laid", "Layer 0", [true, true, true, true]], "Layer 1", "Layer 0", "Laying rope · 13 points"]);
   check("one turn is thirteen points, back to where it began, all round the chest; finished, it's a rope", await run(`
     const laid = $("#pose-laying-count").textContent;
     $("#pose-finish-rope").click(); await calm(300);
@@ -816,50 +824,61 @@ async function wrapping({ tap, drag, topDialog }) {
   ["Laying rope · 13 points", true, "false"]);
   // Tapping it where it began chooses it; its dots show, and the help says what they do.
   await tap(0.5, 0.42);
-  check("chosen, the help tells its white dots from the black one, and Wrap is put away", await run(`
+  check("chosen, the help says what its dots do, and Wrap is put away", await run(`
     return [$("#pose-rope-hint").textContent, $("#pose-wrap").closest(".pose-wrap-row").hidden];`),
-  ["Drag a white dot to move that point, or tap it to choose it. Cinch and Add rope start from the black ×.", true]);
+  ["Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the black ×.", true]);
   check("with no point chosen, the point row is there, greyed out: a tap on one of its buttons says to select a point first, and does nothing else", await run(`
     const row = $("#pose-point-row");
-    const greyed = ["back", "forward", "before", "after", "remove"].map((b) => $("#pose-point-" + b).getAttribute("aria-disabled"));
-    const before = [$("#pose-point-tip").hidden, row.classList.contains("unchosen"), $("#pose-point-layer").textContent];
+    const greyed = ["back", "forward", "before", "prev", "next", "after", "remove"].map((b) => $("#pose-point-" + b).getAttribute("aria-disabled"));
+    const before = [$("#pose-point-tip").hidden, row.classList.contains("unchosen"), $("#pose-point-layer").getAttribute("aria-label")];
     $("#pose-point-forward").click(); await calm(200);
-    return [greyed, before, !$("#pose-point-tip").hidden, $("#pose-point-tip").textContent, $("#pose-point-layer").textContent, $("#pose-laying-bar").hidden];`),
-  [["true", "true", "true", "true", "true"], [true, true, "Layer –"], true, "Select a point first", "Layer –", true]);
-  check("the spot Cinch and Add rope start from is a small black ×, no dot or circle round it; the row reads ‹ Add point ›, and fits", await run(`
+    return [greyed, before, !$("#pose-point-tip").hidden, $("#pose-point-tip").textContent, $("#pose-point-layer").getAttribute("aria-label"), $("#pose-laying-bar").hidden];`),
+  [["true", "true", "true", "true", "true", "true", "true"], [true, true, "Layer –"], true, "Select a point first", "Layer –", true]);
+  /** The layer as the row shows it: "Layer 2", or "L2" where it's narrow. */
+  const layerShown = `[...$("#pose-point-layer").children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.textContent)`;
+  check("the spot Cinch and Add rope start from is a small black ×, no dot or circle round it; the row reads +‹ ‹ ● › +› round the white dot, with Layer in full, and fits", await run(`
     const spot = $("#pose-spot");
     const box = spot?.getBBox();
     const parts = spot ? [...spot.children].map((c) => c.tagName) : [];
-    const shown = () => [...$("#pose-point-add-text").children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.textContent);
+    const order = [...$("#pose-point-row .pose-point-add").children].map((c) => c.id);
     const fits = () => { const r = $("#pose-point-row"); return r.scrollWidth <= r.clientWidth + 1; };
-    return [!!spot, parts, box && box.height <= 12 && box.width <= 12, getComputedStyle(spot?.querySelector("path")).stroke, shown(), fits()];`),
-  [true, ["path", "path"], true, "rgb(34, 34, 34)", ["Add point"], true]);
+    return [!!spot, parts, box && box.height <= 12 && box.width <= 12, getComputedStyle(spot?.querySelector("path")).stroke, order,
+      getComputedStyle($("#pose-point-dot")).backgroundColor, ${layerShown}, fits()];`),
+  [true, ["path", "path"], true, "rgb(34, 34, 34)", ["pose-point-before", "pose-point-prev", "pose-point-dot", "pose-point-next", "pose-point-after"],
+    "rgb(255, 255, 255)", ["Layer –"], true]);
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 1, mobile: true });
-  check("…and on a 320px phone it fits, as ‹ + point ›", await run(`
+  check("…and on a 320px phone it fits, Layer shortened to L", await run(`
     await calm(400);
     const r = $("#pose-point-row");
-    const shown = [...$("#pose-point-add-text").children].filter((c) => getComputedStyle(c).display !== "none").map((c) => c.textContent);
     const inside = [...r.querySelectorAll("button")].every((b) => b.getBoundingClientRect().right <= r.getBoundingClientRect().right + 0.5);
-    return [shown, r.scrollWidth <= r.clientWidth + 1, inside];`),
-  [["+ point"], true, true]);
+    return [${layerShown}, r.scrollWidth <= r.clientWidth + 1, inside];`),
+  [["L–"], true, true]);
   await send("Emulation.clearDeviceMetricsOverride");
   await run(`await calm(400);`);
   // Its first point's dot is under the same spot: tapped, the point's chosen.
   await tap(0.5, 0.42);
   check("a white dot tapped chooses its point: its row no longer greyed (Layer 0, nothing before the rope's first point), and a plain black › on the view, no taller than a medium rope there, where a point would go", await run(`
     const mark = $("#pose-beside-after");
-    return [$("#pose-point-layer")?.textContent, $("#pose-point-row").classList.contains("unchosen"), $("#pose-point-back")?.hasAttribute("aria-disabled"),
+    return [$("#pose-point-layer")?.getAttribute("aria-label"), $("#pose-point-row").classList.contains("unchosen"), $("#pose-point-back")?.hasAttribute("aria-disabled"),
       $("#pose-point-back")?.disabled, $("#pose-point-before")?.disabled, $("#pose-point-after")?.disabled,
       !!mark, !!$("#pose-beside-before"), mark ? [...mark.children].map((c) => c.tagName) : null, mark?.getBBox().height <= 12, !!$("#pose-rope-options").children.length];`),
   ["Layer 0", false, false, true, true, false, true, false, ["path", "path"], true, true]);
+  check("‹ and › choose the point before and after along the rope (none before the first), the white dot saying which", await run(`
+    const first = [$("#pose-point-dot").getAttribute("aria-label"), $("#pose-point-prev").disabled, $("#pose-point-next").disabled];
+    $("#pose-point-next").click(); await calm(300);
+    const second = [$("#pose-point-dot").getAttribute("aria-label"), $("#pose-point-prev").disabled];
+    $("#pose-point-prev").click(); await calm(300);
+    return [first, second, $("#pose-point-dot").getAttribute("aria-label")];`),
+  [["Point 1 of 13", true, false], ["Point 2 of 13", false], "Point 1 of 13"]);
   check("Bring forward puts it a layer out, shown by its dot; a point added after it is chosen, at its layer; Remove takes that one out", await run(`
     $("#pose-point-forward").click(); await calm(300);
-    const forward = [$("#pose-point-layer").textContent, $("#pose-point-back").disabled, document.querySelectorAll("#pose-beside .pose-layer-mark").length];
+    const forward = [$("#pose-point-layer").getAttribute("aria-label"), $("#pose-point-back").disabled, document.querySelectorAll("#pose-beside .pose-layer-mark").length];
     $("#pose-point-after").click(); await calm(300);
-    const added = [$("#pose-point-layer").textContent, document.querySelectorAll("#pose-beside .pose-layer-mark").length, !!$("#pose-beside-before")];
+    const added = [$("#pose-point-layer").getAttribute("aria-label"), document.querySelectorAll("#pose-beside .pose-layer-mark").length, !!$("#pose-beside-before"),
+      $("#pose-point-dot").getAttribute("aria-label")];
     $("#pose-point-remove").click(); await calm(300);
     return [forward, added, $("#pose-rope-note").textContent, $("#pose-point-row").classList.contains("unchosen")];`),
-  [["Layer 1", false, 1], ["Layer 1", 2, true], "Point taken out.", true]);
+  [["Layer 1", false, 1], ["Layer 1", 2, true, "Point 2 of 14"], "Point taken out.", true]);
   check("the eye makes the whole rope see-through, and solid again; a see-through rope can still be chosen", await run(`
     $("#pose-rope-see-through").click(); await calm(300);
     const on = [$("#pose-rope-see-through").getAttribute("aria-pressed"), $("#pose-rope-see-through").title];
@@ -1138,7 +1157,7 @@ async function ropes({ tap, slide, topDialog }) {
       $("label[for=pose-seesaw-start]")?.textContent, Number($("#pose-seesaw-start")?.min) > 0, leakyFields()];`),
   ["Selected rope", true, ["pose-rope-color", "pose-chosen-title", "pose-rope-lock", "pose-rope-see-through", "pose-rope-delete", "pose-rope-letgo"], true, true, true, "Runs free",
     "Runs free over the ring: pulling one end moves the other", "Cinch", "Add rope", false, true, true,
-    "Drag a white dot to move that point, or tap it to choose it. Cinch and Add rope start from the black ×.", "Tap anywhere else to let it go", false,
+    "Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the black ×.", "Tap anywhere else to let it go", false,
     "Start ◀ ▶ End", true, []]);
   check("the lock, left of the eye: open and plain on a rope saved without it; tapped, shut and yellow; again, open; Runs free stays as it was", await run(`
     const lock = () => $("#pose-rope-lock");

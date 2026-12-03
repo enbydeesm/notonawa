@@ -68,7 +68,7 @@ const rounded = (x, y, w, hgt, r) =>
 /**
  * @typedef {"undo" | "redo" | "download" | "pencil" | "views" | "addVisual" | "facing" | "close" | "eraser" | "cinch" | "slide" | "addRope"
  *   | "ring" | "bamboo" | "hashira" | "chevron" | "bodyPosition" | "armsPosition" | "seen" | "seeThrough" | "trash"
- *   | "forward" | "backward" | "addBefore" | "addAfter" | "removePoint" | "locked" | "unlocked"} ToolIcon
+ *   | "forward" | "backward" | "prevPoint" | "nextPoint" | "addBefore" | "addAfter" | "removePoint" | "locked" | "unlocked"} ToolIcon
  */
 
 /** @type {Record<ToolIcon, () => SVGSVGElement>} */
@@ -129,10 +129,13 @@ export const TOOL_ICONS = {
   // A point's layer: two strands, the top one brought over (or sent under) the other.
   forward: () => icon(["M3 17h18", { d: "M3 11h18", width: 3 }, { d: "m12 3-3 3h6z", fill: true }]),
   backward: () => icon([{ d: "M3 7h18", width: 3 }, "M3 13h18", { d: "m12 21-3-3h6z", fill: true }]),
-  // A point added before or after the chosen one: ‹ and ›, underlined so
-  // they read the same way up whichever way the view's turned.
-  addBefore: () => icon(["m14 5-6 6 6 6", "M6 21h12"]),
-  addAfter: () => icon(["m10 5 6 6-6 6", "M6 21h12"]),
+  // The point before or after the chosen one along the rope: ‹ and ›,
+  // underlined so they read the same way up whichever way the view's turned.
+  prevPoint: () => icon(["m14 5-6 6 6 6", "M6 21h12"]),
+  nextPoint: () => icon(["m10 5 6 6-6 6", "M6 21h12"]),
+  // A point added before or after it: the same, with a plus by it.
+  addBefore: () => icon(["m11 7-5 5 5 5", "M4 21h10", "M18 4v6", "M15 7h6"]),
+  addAfter: () => icon(["m7 7 5 5-5 5", "M4 21h10", "M18 4v6", "M15 7h6"]),
   // A point taken off a rope: the rope, its dot, and a minus beside it.
   removePoint: () => icon(["M2 16h20", { d: circle(9, 16, 3), fill: true }, "M14 6h8"]),
 };

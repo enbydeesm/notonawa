@@ -16,7 +16,7 @@
 // _headers).
 
 import {
-  BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group,
+  BackSide, BufferAttribute, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group,
   HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster,
   Scene, Skeleton, SkinnedMesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer,
 } from "./vendor/three.js";
@@ -50,6 +50,10 @@ import { segmentDistance } from "./drawing-format.js";
 const ROPE_REACH = 18;
 /** How far behind what's under a tap (cm) a rope can be and still be chosen (one lying on the body, not behind it). */
 const ROPE_DEPTH = 3;
+/** The chosen rope's dots, as many times the rope's radius: its points, and the one chosen. */
+const POINT_DOT = 1.35;
+const CHOSEN_DOT = 1.9;
+
 /** How near a chosen rope's dot a finger must be to hold it (CSS px). */
 const HANDLE_REACH = 16;
 /** The camera's field of view, up and down (degrees). */
@@ -305,9 +309,13 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
     }
     return material;
   };
-  // The chosen rope's points, to drag or choose: white (the spot where a
-  // cinch or an added rope would start is a × over the view, pose-beside-ui.js).
+  // The chosen rope's points, to drag or choose: small dark dots on the
+  // rope, the one chosen white with a dark edge, small enough to see the
+  // rope round them (the spot where a cinch or an added rope would start
+  // is a × over the view, pose-beside-ui.js).
   const handleInk = new MeshStandardMaterial({ color: cssColor("pose-handle"), roughness: 0.5 });
+  const pointDots = new MeshBasicMaterial({ color: cssColor("pose-dot") });
+  const edgeInk = new MeshBasicMaterial({ color: cssColor("pose-dot"), side: BackSide });
 
   /** The pose drawn last, so the view can be drawn again at a new size. @type {Pose | null} */
   let shown = null;
@@ -353,13 +361,19 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
       }
     }
     // The rope being laid shows where each tap landed; the rope chosen,
-    // its points on the body, to drag or take out.
-    // The point chosen (its dot tapped) is bigger.
+    // its points on the body, to drag or take out: dark dots just proud of
+    // the rope, the one chosen (its dot tapped) white with a dark edge.
     for (const [k, point] of dots.entries()) {
-      const dot = new Mesh(sphere, dotInk);
+      const chosenDot = dotInk === handleInk && k === picked;
+      const dot = new Mesh(sphere, dotInk === handleInk && !chosenDot ? pointDots : dotInk);
       dot.position.copy(point);
-      dot.scale.setScalar(radius * (k === picked ? 2.8 : dotInk === marker ? 1.8 : 2.1));
+      dot.scale.setScalar(radius * (chosenDot ? CHOSEN_DOT : dotInk === marker ? 1.8 : POINT_DOT));
       ropes.add(dot);
+      if (!chosenDot) continue;
+      const edge = new Mesh(sphere, edgeInk);
+      edge.position.copy(point);
+      edge.scale.setScalar(radius * CHOSEN_DOT * 1.3);
+      ropes.add(edge);
     }
   }
 

@@ -59,7 +59,7 @@ import { savedPresets, savePreset } from "./pose-presets.js";
 import { canSaveHarnesses } from "./store/index.js";
 import {
   PICK_COLORS as COLORS, WIDTHS, HARDPOINT_RANGES, SHIFT_RANGE, RING_POINT, newPose, readPose, setJoint, setBody, setLift, setShift,
-  setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, setSeeThrough, setLocked,
+  setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, withLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
   bonePoint, addPoint, movePoint, removePoint, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
   samePose, isCinch, isUpline, setRopeColor, setGroupColor, removeHarnesses, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
@@ -83,7 +83,7 @@ import { besideLayer } from "./pose-beside-ui.js";
 import { besidePoint, addBeside } from "./pose-points.js";
 import { TOOL_ICONS } from "./tool-icons.js";
 import { scenePanel } from "./pose-scene-panel.js";
-import { chosenRopeView, chosenRopeChecks } from "./pose-rope-panel.js";
+import { chosenRopeView, chosenRopeChecks, pointRow } from "./pose-rope-panel.js";
 import { viewHint, ropeHint, hardpointLostNote, pointGoneNote } from "./pose-hints.js";
 import { saveFile } from "./download.js";
 /** The joints the Hips sliders turn: the pelvis, and the hips that keep the legs where they were. */
@@ -1020,7 +1020,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       const rope = chosen && !laying ? pose.ropes[chosen.index] : null;
       if (!chosen || !rope) {
         chosenColors.close();
-        ropeOptions.replaceChildren();
+        ropeOptions.replaceChildren(...(laying?.p.length && !drawing ? [laidPointRow(laying)] : []));
         ropeChecks.replaceChildren();
         return;
       }
@@ -1048,9 +1048,19 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       const k = chosenPoint();
       posed(measuring, pose);
       const none = () => {};
+      // ‹ and › choose the point before or after along the rope (its points on the body).
+      const along = rope.p.flatMap((_, n) => (onBody(rope, n) ? [n] : []));
+      const at = along.indexOf(k);
+      const pick = (/** @type {number} */ n) => {
+        if (chosen) chosen = { ...chosen, point: n };
+        drawAll();
+      };
       const point = k < 0 ? { chosen: false, layer: 0, onLayer: none, onBefore: null, onAfter: null, onRemove: none } : {
         chosen: true,
         layer: layerOf(rope.p[k]),
+        onPrev: at > 0 ? () => pick(along[at - 1]) : null,
+        onNext: at >= 0 && at < along.length - 1 ? () => pick(along[at + 1]) : null,
+        place: `Point ${at + 1} of ${along.length}`,
         onLayer: (/** @type {number} */ layer) => commit(setLayer(history.pose, index, k, layer)),
         onBefore: besidePoint(measuring, pose, index, k, -1) ? () => addPointBeside(-1) : null,
         onAfter: besidePoint(measuring, pose, index, k, 1) ? () => addPointBeside(1) : null,
@@ -1155,6 +1165,27 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
           drawAll();
         },
       }));
+    }
+
+    /**
+     * The point row while laying a rope: the point just laid, its layer
+     * changed there (a friction tied as it's laid, over or under the rope
+     * it crosses), Remove point taking it off as Undo does. Choosing and
+     * adding points beside it come once the rope's finished and chosen.
+     * @param {Rope} rope the one being laid
+     */
+    function laidPointRow(rope) {
+      const last = rope.p.length - 1;
+      const layered = layingKind !== "cinch" && onBody(rope, last);
+      return pointRow({
+        chosen: true, layer: layerOf(rope.p[last]), onBefore: null, onAfter: null, onRemove: doUndo,
+        place: `Point ${last + 1}, the last laid`,
+        onLayer: layered ? (layer) => {
+          if (!laying) return;
+          laying = { ...laying, p: laying.p.map((p, n) => (n === last ? withLayer(p, layer) : p)) };
+          drawAll();
+        } : null,
+      });
     }
 
     /**

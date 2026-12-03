@@ -5,8 +5,9 @@
 // they're free), the eye (solid or see-through),
 // Delete rope and ✕ to let it go), then Cinch, Slide and Add rope side by
 // side, each an icon beside its name, a row for the point chosen (Send
-// backward, its layer, Bring forward, ‹ Add point › before or after it, and
-// Remove point), and one box under them for the one setting in play (its
+// backward, its layer, Bring forward; +‹ adding a point before it, ‹ and ›
+// choosing the point before or after it along the rope round a white dot
+// standing for it, +› adding one after; and Remove point), and one box under them for the one setting in play (its
 // length, its position along the bamboo while sliding, or a cinch's
 // length). The one in use is pressed; tapping it again ends it. The point
 // row is there whenever a rope is chosen, so it's clear it exists: with no
@@ -69,18 +70,25 @@ const TOP_LAYER = 4;
 const TIP_MS = 2500;
 
 /**
- * @typedef {{ chosen: boolean, layer: number, onLayer: (layer: number) => void,
- *   onBefore: (() => void) | null, onAfter: (() => void) | null, onRemove: () => void }} PointChoice
- *   chosen: whether a point is (its dot tapped); without one, the rest is unused
+ * @typedef {{ chosen: boolean, layer: number, onLayer: ((layer: number) => void) | null,
+ *   onBefore: (() => void) | null, onAfter: (() => void) | null, onRemove: () => void,
+ *   onPrev?: (() => void) | null, onNext?: (() => void) | null, place?: string }} PointChoice
+ *   chosen: whether a point is (its dot tapped, or the last one laid); without one, the rest is unused.
+ *   onLayer null: its layer can't change (a cinch's point, or one not on the body). onPrev, onNext:
+ *   the point before or after it along the rope chosen instead, null at an end (or while laying).
+ *   place: which point it is ("Point 5 of 23"), for the dot standing for it.
  */
 
 /**
- * The point row: the chosen point's layer, ‹ Add point ›, and Remove point.
- * With no point chosen, its buttons are greyed out (`aria-disabled`, so
- * they still take a tap) and a tap shows "Select a point first" under it.
+ * The point row: the chosen point's layer; +‹ (a point added before it),
+ * ‹ and › (the point before or after it chosen) round a white dot standing
+ * for it, +› (one added after); and Remove point. "Layer 2" becomes "L2"
+ * where the row's narrow (app.css). With no point chosen, its buttons are
+ * greyed out (`aria-disabled`, so they still take a tap) and a tap shows
+ * "Select a point first" under it.
  * @param {PointChoice} point
  */
-function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove }) {
+export function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove, onPrev = null, onNext = null, place = "" }) {
   const tip = h("p", { className: "pose-point-tip", id: "pose-point-tip", role: "status", hidden: true }, "Select a point first");
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
@@ -98,16 +106,19 @@ function pointRow({ chosen, layer, onLayer, onBefore, onAfter, onRemove }) {
     if (!chosen) b.setAttribute("aria-disabled", "true");
     return b;
   };
+  const shown = chosen && onLayer ? String(layer) : "–";
   const row = h("div", { className: `pose-point-row${chosen ? "" : " unchosen"}`, id: "pose-point-row", role: "group", "aria-label": "The point chosen" },
     h("div", { className: "pose-point-layers" },
-      button("pose-point-back", "backward", "Send backward (a layer in)", layer > 0, () => onLayer(layer - 1)),
-      h("span", { className: "pose-point-layer", id: "pose-point-layer", "aria-live": "polite" }, `Layer ${chosen ? layer : "–"}`),
-      button("pose-point-forward", "forward", "Bring forward (a layer out, over the ropes under it)", layer < TOP_LAYER, () => onLayer(layer + 1))),
+      button("pose-point-back", "backward", "Send backward (a layer in)", !!onLayer && layer > 0, () => onLayer?.(layer - 1)),
+      h("span", { className: "pose-point-layer", id: "pose-point-layer", "aria-live": "polite", "aria-label": `Layer ${shown}` },
+        h("span", { className: "pose-point-layer-long", "aria-hidden": "true" }, `Layer ${shown}`),
+        h("span", { className: "pose-point-layer-short", "aria-hidden": "true" }, `L${shown}`)),
+      button("pose-point-forward", "forward", "Bring forward (a layer out, over the ropes under it)", !!onLayer && layer < TOP_LAYER, () => onLayer?.(layer + 1))),
     h("div", { className: "pose-point-add" },
       button("pose-point-before", "addBefore", "Add a point before this one", !!onBefore, () => onBefore?.()),
-      // "Add point", or "+ point" where the row's narrow (app.css).
-      h("span", { className: "pose-point-add-text", id: "pose-point-add-text" },
-        h("span", { className: "pose-point-add-long" }, "Add point"), h("span", { className: "pose-point-add-short" }, "+ point")),
+      button("pose-point-prev", "prevPoint", "Choose the point before this one", !!onPrev, () => onPrev?.()),
+      h("span", { className: "pose-point-dot", id: "pose-point-dot", role: "img", "aria-label": chosen && place ? place : "No point chosen", title: chosen ? place : "" }),
+      button("pose-point-next", "nextPoint", "Choose the point after this one", !!onNext, () => onNext?.()),
       button("pose-point-after", "addAfter", "Add a point after this one", !!onAfter, () => onAfter?.())),
     button("pose-point-remove", "removePoint", "Remove this point", true, onRemove, "danger-tool"),
     tip);

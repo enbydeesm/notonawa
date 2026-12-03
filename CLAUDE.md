@@ -744,9 +744,13 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   and the pencil (a switch over any tab) on the view, and ▲▼
   beside each slider; `pose-scene-panel.js` (the Scene tab: Hardpoint |
   Body shape, Save as my model, Load default, Reset), `pose-rope-panel.js`
-  (the chosen rope's panel: Cinch, Slide, Add rope and one setting's box;
-  on the view, the chosen rope's white dots move a point when dragged and
-  take it out when tapped, and Wrap, under undo and redo, lays turns)
+  (the chosen rope's panel: Cinch, Slide, Add rope, the point row (its
+  layer, +‹ ‹ ● › +›: adding a point before or after, choosing the one
+  before or after along the rope; Remove point; while laying, the last
+  point laid's, its layer changed there) and one setting's box; on the
+  view, the chosen rope's points are small dark dots, the one chosen
+  white, moving a point when dragged and choosing it when tapped, and
+  Wrap, under undo and redo, lays turns)
   and `pose-hints.js` (pure: the view's hint and the Rope tab's help);
   `pose-popover.js` (the color's and thickness's one-row popovers, over
   the foot of the view); harnesses (considerations.md, "Poser:

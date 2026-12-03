@@ -3,6 +3,7 @@
 // these are bundled, so the page loads a fraction of the library. Add a
 // name here (and to three.d.ts beside this file) to use it.
 export {
+  BackSide,
   Bone,
   BufferAttribute,
   BufferGeometry,

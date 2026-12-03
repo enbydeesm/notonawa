@@ -25,6 +25,8 @@ Harnesses in the poser
 - The harnesses lie on the skin, only stepping up where the rope crosses itself, with far fewer points to move, and follow their step by step instructions more closely.
 - Choosing an upper body harness with another already on asks whether to remove the one there or add the new one on top.
 - The thickness choices show each thickness again. With the eraser on, tapping the color or thickness turns it off; tap again for the choices.
+- A chosen rope's points are now small dark dots, the one you've chosen white, so you can see the rope round them. ‹ and › choose the point before or after along the rope (handy in a busy friction), and the new +‹ and +› add one.
+- While laying a rope, the point row changes the layer of the point you just placed, so you can tie frictions over and under as you go.
 
 ## 2026.11.29.0908
 People, Location, and icon updates
