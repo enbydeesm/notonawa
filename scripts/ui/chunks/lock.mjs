@@ -3,6 +3,10 @@
 import { FORMAT, HELP_LINE, account, check, freshAccount, go, run, script, send, sleep, sql } from "../harness.mjs";
 import { APP_VERSION } from "../../../public/js/releases.js";
 
+// Waits until the page shows the journal (a busy machine unlocks slowly), at most 15 seconds.
+const UNLOCKED = `for (let i = 0; i < 150 && $("#unlock-choose"); i++) await wait(100);
+  await calm(1500);`;
+
 export default async function () {
   const recoveryCode = await freshAccount();
   console.log("Locking and unlocking");
@@ -36,7 +40,7 @@ export default async function () {
   check("unlocking with the passkey shows the page, and sends no PRF output anywhere", await run(`
     const sent = []; const realFetch = window.fetch;
     window.fetch = (url, options) => { sent.push([String(url), options?.body ?? ""]); return realFetch(url, options); };
-    $("#unlock-passkey").click(); await calm(2500); window.fetch = realFetch;
+    $("#unlock-passkey").click(); await calm(2500); ${UNLOCKED} window.fetch = realFetch;
     const login = JSON.parse(sent.find(([url]) => url.endsWith("/api/auth/login/verify"))[1]);
     return [location.pathname, document.title, $("#view h1").textContent, login.prf, JSON.stringify(login.response.clientExtensionResults),
       sent.some(([, body]) => body.includes("results"))];`),
@@ -46,7 +50,7 @@ export default async function () {
     [...document.querySelectorAll("[data-unlock-show=code]")][0].click(); await wait(100);
     $("#unlock-code-input").value = "0000-0000-0000-0000-0000-0000-0000-0000"; $("#unlock-code-form button[type=submit]").click(); await calm(1200);
     const wrong = $("#unlock-code-message").textContent;
-    $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click(); await calm(1500);
+    $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click(); await calm(1500); ${UNLOCKED}
     return [wrong, $("#tie-count") !== null, leakyFields()];`),
     ["That recovery code doesn't unlock your journal.", true, []]);
   check(FORMAT === 2 ? "nothing is kept in the browser's storage but the theme and the sealed cache" : "nothing is kept in the browser's storage but the theme",
@@ -102,7 +106,7 @@ export default async function () {
     $("#unlock-passkey").click(); await calm(2500); return [...(() => { ${shown} })()].slice(3);`), ["unlock-setup", false]);
   const setupCode = await run(`
     $("#unlock-setup-go").click(); await calm(2000); const code = $("#recovery-code")?.textContent;
-    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1500); return code;`);
+    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1500); ${UNLOCKED} return code;`);
   check("setting up shows a new recovery code, then the journal", [setupCode !== recoveryCode, await run(`return $("#tie-count") !== null;`)], [true, true]);
   check("…and the key is wrapped for both again", await keysNow(), [true, true, true]);
   account.currentCode = setupCode ?? "";
@@ -129,7 +133,7 @@ export default async function () {
   const afterReset = await run(`
     $("#unlock-passkey").click(); await calm(3000);
     const shownCode = $("#recovery-code")?.textContent; const intro = $("dialog[open] p")?.textContent;
-    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1200);
+    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1200); ${UNLOCKED}
     return [shownCode, intro, $("#tie-count") !== null];`);
   check("unlocking with the passkey then makes a new code, as the old one shouldn't keep working",
     [afterReset[0] !== operatorCode && /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(afterReset[0] ?? ""), afterReset[1], afterReset[2]],
