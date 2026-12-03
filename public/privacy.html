@@ -13,7 +13,7 @@
 <body>
   <main class="policy">
 <h1 id="ntonawa-privacy-policy">nōtonawa Privacy Policy</h1>
-<p><strong>Last updated:</strong> December 2, 2026</p>
+<p><strong>Last updated:</strong> December 3, 2026</p>
 <h2 id="the-short-version">The short version</h2>
 <ul>
   <li>nōtonawa is a private journal for rope practice. <strong>Everything you put in your journal is encrypted on your device before it leaves it</strong>: your ties, plans, workshops, people, locations, tags, notes, photos, videos, drawings and poses. Our servers can't read any of it, and neither can anyone who gets hold of them.</li>
@@ -21,7 +21,7 @@
   <li><strong>You sign in with a passkey.</strong> There are no passwords, and we don't ask for your name. A recovery email is optional, and we keep only a scrambled copy we can't read.</li>
   <li><strong>Keep a second passkey and your recovery code.</strong> If you lose them all and operator recovery is off, your journal can't be recovered, by you or by us.</li>
   <li><strong>No ads, no tracking, no third-party analytics, and we never sell or share your data.</strong> We only count basic totals, such as how many accounts are active (see <a href="#usage-statistics">Usage statistics</a>).</li>
-  <li><strong>You can share things with other people</strong>, by link or through a connection between your accounts. What you share is encrypted too, and <strong>our server keeps no record of who is connected to whom.</strong></li>
+  <li><strong>You can share things with other people</strong>, by link or through a connection between your accounts. What you share is encrypted too, and <strong>our server keeps no record of who is connected to whom.</strong> Photos shared with you carry an invisible mark, so that a copy passed on can be traced to your account (see <a href="#marks-on-shared-photos">Marks on shared photos</a>).</li>
   <li>You can export everything, or delete your account, at any time.</li>
 </ul>
 <h2 id="who-we-are">Who we are</h2>
@@ -94,6 +94,14 @@
   <li>You can each check a connection's safety number in person, to be sure no one is in between.</li>
   <li>Either of you can remove a connection at any time. It ends for both of you, and you can also clear the About you shared from their card.</li>
 </ul>
+<h3 id="marks-on-shared-photos">Marks on shared photos</h3>
+<ul>
+  <li>When you open a photo that someone shared with you, your device hides a random code in its pixels. You can't see it, and it stays in the copy you add to your journal, in your export, and in a screenshot.</li>
+  <li>Your device also sends us a note of the code, locked with a key that we keep offline. The note says which account opened which shared photo, and when. Our servers can't open it, and the stored note has no link to your account.</li>
+  <li>If a shared photo turns up where it shouldn't, we can read the code from a copy and open its note. <strong>We open a note only for a photo that someone reports as passed on.</strong></li>
+  <li>Notes are deleted after two years. Nothing links a note to your account until we open it, so deleting your account doesn't delete them.</li>
+  <li>Videos' own frames don't carry a mark yet; their preview pictures do.</li>
+</ul>
 <h2 id="information-about-other-people">Information about other people</h2>
 <p>Your journal may hold information about the people you tie with. Please only record what they would be comfortable with, and remove it if they ask. If they also use nōtonawa, they can't see your entries, and we don't tell them you've written about them. When you share a tie, plan or workshop, share only what the people on it would be comfortable with.</p>
 <h2 id="where-your-data-is-stored">Where your data is stored</h2>
@@ -106,6 +114,7 @@
 <ul>
   <li><strong>What you store</strong> is kept until you delete it. Deleting removes it from our live database and storage straight away.</li>
   <li><strong>Shares and messages</strong> are deleted when they end, as above.</li>
+  <li><strong>Notes of marks on shared photos</strong> are deleted after two years, also when the account that opened the photo is gone.</li>
   <li><strong>When you delete your account</strong>, everything in it is deleted straight away.</li>
   <li><strong>Backups.</strong> Our database provider keeps a rolling history for disaster recovery, and we back up the database every day, encrypted with a key that only Mx_Piggie holds, away from our servers. Both are gone after 30 days. Photos and videos aren't backed up. We restore only to recover from a failure, never to bring back something you deleted unless you ask. If you turn operator recovery off, the backups keep the old recovery copy for up to 30 days.</li>
   <li><strong>When your account was updated to full encryption</strong>, our backups and our database provider's history still held the older, partly readable version of your journal; that copy is gone 30 days after the update.</li>
@@ -129,6 +138,7 @@
 <p><strong>With operator recovery off, we can't read your journal under any circumstances. With it on, we can</strong>, using our offline recovery key. We open it only to restore your journal when you ask, and only after you prove that your recovery email is yours.</p>
 <p><strong>If you lose every passkey and your recovery code</strong>, contact us from your recovery email address. We'll send a one-time code to it, and when you send it back we'll give your account a new recovery code. - <strong>With operator recovery on</strong>, the new code opens your journal. - <strong>With it off</strong>, it restores signing in only. Your journal still needs one   of your own passkeys or your earlier recovery code. Without either, you can   start again, but the old journal can't be read.</p>
 <p>Without a recovery email we can't check that the account is yours, so we can't help.</p>
+<p><strong>With our offline mark key, we can tell which account opened a shared photo</strong> (see <a href="#marks-on-shared-photos">Marks on shared photos</a>). We use it only when someone reports a shared photo passed on, and we keep a list of each note we open.</p>
 <h2 id="legal-requests">Legal requests</h2>
 <p>If we receive a legally valid demand for data, we can only provide what we store (see <a href="#what-we-store">What we store</a>). With operator recovery off, we can't decrypt your journal. <strong>With it on, we can, so a court could order us to.</strong> Unless the law forbids it, we will tell you in the app before handing anything over. If that worries you, turn operator recovery off.</p>
 <h2 id="security-incidents">Security incidents</h2>

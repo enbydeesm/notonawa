@@ -28,10 +28,10 @@ describe("the deployed config", () => {
     expect(config.env.dev.observability?.enabled ?? false).toBe(false);
   });
 
-  it("T3, T36, P7: has the four rate limits in each environment, each counting a minute", () => {
+  it("T3, T36, T56, P7: has the five rate limits in each environment, each counting a minute", () => {
     for (const [, env] of envs) {
       expect(env.ratelimits.map((/** @type {any} */ r) => r.name).sort())
-        .toEqual(["AUTH_RATE_LIMIT", "LINK_RATE_LIMIT", "MAILBOX_RATE_LIMIT", "SHARE_RATE_LIMIT"]);
+        .toEqual(["AUTH_RATE_LIMIT", "LINK_RATE_LIMIT", "MAILBOX_RATE_LIMIT", "MARK_RATE_LIMIT", "SHARE_RATE_LIMIT"]);
       for (const r of env.ratelimits) expect(r.simple.period).toBe(60);
     }
   });

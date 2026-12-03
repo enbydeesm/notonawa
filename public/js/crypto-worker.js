@@ -17,6 +17,8 @@ import { TooLong, CantOpen } from "./crypto/fields.js";
 import { openCache } from "./cache/db.js";
 import { webLock } from "./cache/sync.js";
 import { escrowKeyFor } from "./crypto/escrow.js";
+import { markKeyFor } from "./crypto/mark.js";
+import { paintMark } from "./crypto/mark-paint.js";
 
 // The ties' search index, fetched here (with the session cookie, as the
 // page's requests are) so the notes in it are only ever opened in here.
@@ -85,8 +87,23 @@ const cacheIo = {
   exclusive: (userId) => webLock(`notonawa-sync-${userId}`),
 };
 
-// The escrow key comes from this Worker's own address, so no message can choose it.
-const vault = new VaultCore(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKeyFor(self.location.hostname));
+// The shared photos it opens get an invisible mark (crypto/mark.js), logged
+// with POST /api/marks before the photo leaves the Worker.
+/** @type {import("./crypto/vault-core.js").Marker} */
+const marker = {
+  key: markKeyFor(self.location.hostname),
+  async post(id, sealed) {
+    const res = await fetch("/api/marks", {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, sealed }),
+    });
+    await res.body?.cancel();
+    return res.status;
+  },
+  paint: paintMark,
+};
+
+// The escrow and mark keys come from this Worker's own address, so no message can choose them.
+const vault = new VaultCore(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKeyFor(self.location.hostname), marker);
 
 /** @type {Record<string, (args: any) => Promise<unknown>>} */
 const OPERATIONS = {

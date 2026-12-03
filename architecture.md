@@ -45,7 +45,7 @@ one that is signed in.
 | **TB3, Cloudflare** | Static assets, the API Worker, D1, R2, rate limiters, cron, Email Routing, the control plane | Availability, ordering, and enforcing access rules. **Not trusted** with the journal: the design assumes it may be malicious or compromised, and only ciphertext and metadata cross into it |
 | **TB4, outside services** | Push services, Google Maps' short-link hosts, the sites the user opens from a link (C21) | Nothing beyond delivery: they see only what is needed to deliver, or what the user's browser sends when the user opens a link |
 | **TB5, other accounts** | Connected accounts' devices, anyone holding a share link | Only what was deliberately sent to them |
-| **TB6, the operator** | The operator's computer and scripts, the Cloudflare account, the backup private key, the offline escrow private key (C22) | Running the service. The operator can read what the server can (metadata). With C22, also the journal of an account with operator recovery on: trusted to open one only when its owner asks |
+| **TB6, the operator** | The operator's computer and scripts, the Cloudflare account, the backup private key, the offline escrow private key (C22), the offline mark private key (C23) | Running the service. The operator can read what the server can (metadata). With C22, also the journal of an account with operator recovery on: trusted to open one only when its owner asks. With C23, which account opened a shared photo that someone passed on |
 
 ## Data flow diagram
 
@@ -90,6 +90,7 @@ flowchart LR
   subgraph TB6["TB6: operator"]
     Ops["C19 Operator scripts<br/>+ backup private key"]
     Escrow[("C22 Escrow private key<br/>(offline media)")]
+    MarkKey[("C23 Mark private key<br/>(offline media)")]
   end
 
   Page -- "HTML, JS, CSS" --- Assets
@@ -99,7 +100,7 @@ flowchart LR
   Page --- LS
   Vault <-- "sealed rows" --> IDB
   Page <-- "HTTPS JSON:<br/>sessions, sealed fields,<br/>shares, mailboxes,<br/>escrow (sealed to C22)" --> API
-  Vault <-- "HTTPS: /api/sync, /api/records,<br/>files, photos, share files" --> API
+  Vault <-- "HTTPS: /api/sync, /api/records,<br/>files, photos, share files,<br/>marks (sealed to C23)" --> API
   API --- RL
   API <-- "SQL" --> D1
   API <-- "objects" --> R2P
@@ -118,6 +119,7 @@ flowchart LR
   CP -- "D1 queries,<br/>migrations" --> D1
   R2B -- "download" --> Ops
   Escrow -- "seed, with its passphrase<br/>(operator recovery only)" --> Ops
+  MarkKey -- "seed, with its passphrase<br/>(a passed-on photo only)" --> Ops
 ```
 
 ## Components
@@ -268,8 +270,9 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
 **C19. Operator.**
 - **Scripts in `scripts/`:** invite codes, recovery codes on request
   (with C22, a code that opens the journal), notices, reading feedback,
-  extra backups, restoring backups, the release clean-up, and making the
-  escrow key pairs (`escrow-keys.mjs`).
+  extra backups, restoring backups, the release clean-up, making the
+  escrow and mark key pairs (`escrow-keys.mjs`), and reading a mark from a
+  passed-on photo (`mark-open.mjs`, UC42).
 - **Access:** the Cloudflare account (deploys, D1, secrets) and the backup
   private key (PBKDF2-protected, never on Cloudflare).
 - **A local copy** (`npm run dev:local`, `scripts/dev-local.mjs`): the app
@@ -286,6 +289,14 @@ operator's offline media, never on Cloudflare, in wrangler or in the repo.
 Its public half is in the app's code (`public/js/crypto/escrow-key.js`),
 and the crypto Worker picks it by its own hostname. The localhost key is
 for tests only, and its seed is in the repo.
+
+**C23. Mark private key, offline.** One X-Wing seed per site, made by
+`scripts/escrow-keys.mjs --purpose mark` and kept as C22 is, but apart
+from it. Its public half is in `public/js/crypto/mark-key.js`, and the
+crypto Worker picks it by its own hostname. It opens the mark log's
+records (DE56), and nothing else. `scripts/mark-open.mjs` notes each
+record it opens in a list beside the key file. Production and dev have
+none yet, so photos there get no mark.
 
 ## Data elements
 
@@ -320,6 +331,7 @@ or an attacker who gets in).
 | DE21 | **Backup key pair** (RSA-4096) | Public in `wrangler.jsonc`. Private with the operator, PBKDF2-600k sealed | Off Cloudflare | Operator | Long-term |
 | DE22 | **Recovery email hash and salt** | C10 `users` | PBKDF2-SHA256 600k. The email never leaves the device | No one (a hash) | Until removed |
 | DE53 | **Escrow** (operator recovery: DE1 sealed to C22's public key, `x1.<key id>.<sealed>`) | C10 `key_escrows`, one per account | X-Wing HPKE, AAD user and key id. Made in C2 with proof. Never exported | The operator with C22, offline. Not the server | Until operator recovery is turned off, a key reset, or the account goes. Backups (DE50) 30 days more |
+| DE56 | **Mark records** (which account, and its identity key's hash, opened which share's file, and when: sealed to C23's public key, `w1.<key id>.<sealed>`) | C10 `marks`, next to DE55, with no owner | X-Wing HPKE, AAD mark id and key id. Padded to one length | The operator with C23, offline. Not the server | 730 days, also after the account goes (nothing ties them to it). Backups (DE50) 30 days more |
 
 ### Account and service data
 
@@ -368,6 +380,7 @@ or an attacker who gets in).
 | DE47 | **Mailbox messages** (acceptances sealed with HPKE to the inviter's DE9. `m1.` messages under pair keys DE10: accepted, profile, removed, share, and challenge and proof (a key's holder proving it). AAD mailbox and counter) | C10 `mailbox_messages` | Sealed. The sender is not recorded | The recipient's C2 | Until acknowledged. 90 days unfetched. 100 waiting |
 | DE48 | **Safety numbers** (from both identity keys and account ids) | Computed on devices. QR `/verify#<number>` | Not secret | Anyone with both keys | Not stored |
 | DE49 | **Link requests** (public key, poll hash, sealed data key, approver) | C10 `link_requests` | The data key sealed with HPKE to DE12 | New device | 5 minutes |
+| DE55 | **Mark ids** (64 random bits for each share's file a device opens, invisible in the photo's pixels, `crypto/mark-embed.js`) | In the opened photo (preview, the copy added to the journal, its export, and any screenshot of them). C10 `marks` | None in the photo: random, and they point only to DE56 | Anyone with the photo and the decoder (`scripts/mark/`). The server | As the photo. In the log, as DE56 |
 
 ### Operations
 
@@ -408,7 +421,7 @@ looks at the sensitive ones again, with its threats.
 | UC20 | A location's coordinates from a maps link | C1, C9, C17 | DE30, DE37 |
 | UC21 | Converting format 1 to format 2 | C1, C2, C5, C9, C10, C11 | DE1, DE6–DE9, DE30–DE39 |
 | UC22 | Making a share link | C1, C2, C9, C10, C11 | DE11, DE31, DE40–DE42 |
-| UC23 | Opening a share and adding it to the journal | C1, C2, C9, C10, C11, C13, C18 | DE11, DE40, DE41, DE37, DE39 |
+| UC23 | Opening a share and adding it to the journal | C1, C2, C9, C10, C11, C13, C18 | DE11, DE40, DE41, DE37, DE39, DE55, DE56 |
 | UC24 | Shared by me: showing a code again, revoking | C1, C2, C9, C10, C11 | DE11, DE31, DE40–DE42 |
 | UC25 | Connecting accounts, format 2 | C1, C2, C9, C10, C13, C18 | DE9–DE11, DE16, DE40, DE45–DE48 |
 | UC26 | Connecting accounts, format 1 | C1, C2, C9, C10, C18 | DE31, DE40, DE42, DE43, DE44 |
@@ -424,9 +437,10 @@ looks at the sensitive ones again, with its threats.
 | UC36 | Release notes and reloading into a new version | C1, C8, C9, C10, C19, C20 | DE23 |
 | UC37 | Inviting someone (operator) | C19, C20, C10 | DE15 |
 | UC38 | The daily backup, and restoring one | C9, C10, C12, C14, C19, C20 | DE21, DE50 |
-| UC39 | The daily clean-up and sweep | C9, C10, C11, C14 | DE14, DE18, DE40–DE42, DE44, DE46, DE47, DE49 |
+| UC39 | The daily clean-up and sweep | C9, C10, C11, C14 | DE14, DE18, DE40–DE42, DE44, DE46, DE47, DE49, DE55, DE56 |
 | UC40 | Opening a saved link | C1, C2, C21 | DE31, DE37 |
 | UC41 | Turning operator recovery on or off | C1, C2, C7, C9, C10 | DE1, DE2, DE5, DE14, DE53, DE54 |
+| UC42 | Reading the mark in a passed-on photo (operator) | C9, C10, C19, C20, C23 | DE55, DE56 |
 
 ### Account and access
 
@@ -962,6 +976,34 @@ sequenceDiagram
   P-->>U: Off (the backups keep DE53 for up to 30 days)
 ```
 
+#### UC42. Reading the mark in a passed-on photo (operator)
+
+Someone sends the operator a photo or screenshot that a share's recipient
+passed on. On the offline computer, `scripts/mark-open.mjs` reads the
+mark id from the pixels (headless Chrome decodes the picture,
+`scripts/mark/decode.mjs` reads the mark), looks it up in the log, and
+opens its record with C23. It notes the look-up beside the key file.
+
+```mermaid
+sequenceDiagram
+  actor O as Operator (C19)
+  participant M as mark-open.mjs (C19)
+  participant K as Mark private key (C23)
+  participant CP as Cloudflare control plane (C20)
+  participant D as D1 (C10)
+  O->>M: the picture, --key and --remote
+  M->>M: decode the picture, read the mark id (DE55)
+  M->>CP: wrangler d1 execute: the row for that id
+  CP->>D: SELECT
+  D-->>CP: DE56, or nothing (no such mark, or over 730 days old)
+  CP-->>M: DE56
+  O->>M: the passphrase
+  M->>K: read the seed file
+  K-->>M: the seed
+  M->>M: open DE56, bound to the mark id. Note the look-up
+  M-->>O: the account, its identity key's hash, the share, the file, the time
+```
+
 ### The journal
 
 #### UC14. Writing and reading the journal, format 1
@@ -1330,7 +1372,11 @@ sequenceDiagram
 The page takes the link's key (DE11) out of the address at once, and
 keeps it in memory through sign-in. Opening counts a use, and the last allowed one
 ends the share. Adding it to the journal goes through the import (UC32),
-with its photos sealed as mine.
+with its photos sealed as mine. Each photo the Worker opens, thumbnail and
+full size, carries an invisible mark (DE55). The Worker logs the mark's
+record (DE56) before the photo leaves it, and refuses the photo if it
+cannot. A file keeps one mark id while the journal stays unlocked. A
+video's own frames get no mark yet, but its thumbnail does.
 
 ```mermaid
 sequenceDiagram
@@ -1350,6 +1396,20 @@ sequenceDiagram
   S-->>P: DE40
   P->>W: open DE40 with DE11
   W-->>P: contents, read strictly
+  loop each photo's thumbnail
+    P->>W: openShareThumb
+    W->>S: POST /api/shares/files (DE41)
+    S->>R: the object
+    R-->>S: DE41
+    S-->>W: DE41
+    W->>W: opened with DE11. A new mark id (DE55), its record sealed to C23 (DE56)
+    W->>S: POST /api/marks (DE55, DE56), rate limited per account (C13)
+    S->>D: the row, with no owner
+    D-->>S: saved, or 409 (the id in use: the Worker picks another)
+    S-->>W: 201
+    W->>W: the mark put in the pixels
+    W-->>P: the thumbnail, marked
+  end
   P-->>H: the shared item
   H->>P: Who is this?, then Add to my journal
   P->>S: the import (UC32), new items unmatched by name
@@ -1360,7 +1420,7 @@ sequenceDiagram
     S->>R: the object
     R-->>S: DE41
     S-->>W: DE41
-    W->>W: opened with DE11, sealed as mine (DE32 or DE39)
+    W->>W: opened with DE11, marked with its mark id, sealed as mine (DE32 or DE39)
     W->>S: uploaded, as in UC17
     S-->>W: uploaded
     W-->>P: adopted
@@ -1888,6 +1948,8 @@ sequenceDiagram
   D-->>S: deleted
   S->>D: ended shares (DE42), expired offers (DE44), mailboxes and messages (DE46, DE47), link requests (DE49)
   D-->>S: deleted, the ended shares' object keys
+  S->>D: marks over 730 days old (DE55, DE56)
+  D-->>S: deleted
   S->>R: the ended shares' snapshots and files (DE40, DE41)
   R-->>S: deleted
   S->>R: list the objects

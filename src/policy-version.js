@@ -8,7 +8,7 @@
 // CONSENT_SUMMARY: what changed, shown when they're asked.
 // POLICY_HASH: the wording the version is for (without the date).
 
-export const POLICY_VERSION = "2026-12-02T23:17:52Z";
-export const CONSENT_VERSION = "2026-12-02T23:17:52Z";
-export const CONSENT_SUMMARY = "Operator recovery: unless you turn it off, we keep a locked copy of your encryption key that only we can open, offline, so we can restore your journal if you lose every passkey and your recovery code. This means we can open your journal. You can turn it off in Account.";
-export const POLICY_HASH = "7c52d91d2e2cf9d4b0c856eddfe20af018a43c56ac82368480ac94a2c849f846";
+export const POLICY_VERSION = "2026-12-03T20:16:26Z";
+export const CONSENT_VERSION = "2026-12-03T20:16:26Z";
+export const CONSENT_SUMMARY = "Operator recovery: unless you turn it off, we keep a locked copy of your encryption key that only we can open, offline, so we can restore your journal if you lose every passkey and your recovery code. This means we can open your journal. You can turn it off in Account. Marks on shared photos: a photo shared with you carries an invisible mark, and we keep a locked note of which account opened it for two years, so that a copy passed on can be traced.";
+export const POLICY_HASH = "c308f4fceb4a784d4e3e54d368f9519bdbc568d8ce4138654f6cc4e18f85a595";

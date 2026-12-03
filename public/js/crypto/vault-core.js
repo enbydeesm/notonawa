@@ -26,6 +26,7 @@ import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
 import { syncCache } from "../cache/sync.js";
 import { sealEscrow } from "./escrow.js";
+import { newMarkId, markIdHex, sealMarkRecord } from "./mark.js";
 
 /** @typedef {import("./keys.js").Wrap} Wrap */
 /** @typedef {import("./fields.js").RecordKind} RecordKind */
@@ -51,6 +52,16 @@ const LINK_CODE_TRIES = 3;
  * }} CacheIo
  */
 /**
+ * How the Worker marks the shared photos it opens (mark.js): this site's
+ * mark key (null where photos get no mark), POST /api/marks (its status),
+ * and putting a mark into an encoded photo (mark-paint.js).
+ * @typedef {{
+ *   key: import("./mark.js").MarkKey | null,
+ *   post: (id: string, sealed: string) => Promise<number>,
+ *   paint: (bytes: ArrayBuffer, id: Uint8Array) => Promise<ArrayBuffer>,
+ * }} Marker
+ */
+/**
  * A record opened.
  * @typedef {{ kind: string, id: string, version: number, key: string, body: Record<string, unknown> | null,
  *   unreadable?: true }} Opened
@@ -67,6 +78,10 @@ export class VaultCore {
   #idKey = null;
   /** @type {Uint8Array | null} my identity key's seed, once opened */
   #identity = null;
+  /** @type {string | null} the SHA-256 of my identity public key in hex, for the mark log */
+  #identityHash = null;
+  /** @type {Map<string, Promise<Uint8Array>>} the mark id of each share's file opened, by "<share>/<file>" */
+  #marks = new Map();
   /** @type {import("../cache/sync-rules.js").CacheDb | null} the account's cache, once opened */
   #cache = null;
   /** @type {Uint8Array | null} signing in on a new device: the throwaway key pair's seed */
@@ -93,9 +108,12 @@ export class VaultCore {
    * @param {import("./escrow.js").EscrowKey | null} [escrowKey] this site's
    *   operator escrow key (escrow.js), chosen by the Worker from its own
    *   hostname, never by a message: null where operator recovery is not set up
+   * @param {Marker | null} [marker] how shared photos get their mark, with
+   *   the mark key also chosen by the Worker from its own hostname
    */
-  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKey = null) {
+  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKey = null, marker = null) {
     this.#escrowKey = escrowKey;
+    this.#marker = marker;
     this.#cacheIo = cacheIo ?? null;
     this.#loadIndex = loadIndex ?? (async () => []);
     this.#loadPart = loadPart ?? (async () => { throw new Error("No photos here."); });
@@ -107,6 +125,8 @@ export class VaultCore {
   #loadFile;
   /** @type {import("./escrow.js").EscrowKey | null} */
   #escrowKey;
+  /** @type {Marker | null} */
+  #marker;
   /** @type {CacheIo | null} */
   #cacheIo;
 
@@ -329,6 +349,8 @@ export class VaultCore {
     this.#idKey = null;
     this.#identity?.fill(0);
     this.#identity = null;
+    this.#identityHash = null;
+    this.#marks.clear();
     this.#cache?.close();
     this.#cache = null;
   }
@@ -598,11 +620,48 @@ export class VaultCore {
   async #openShared({ shareId, key, fileId, kind, part }) {
     const sealed = await this.#loadShareFile(shareId, fileId, part);
     const linkKey = fromBase64url(key);
+    let opened;
     try {
-      return await openShareFile({ shareId, fileId, key: linkKey, video: kind === "video", part, sealed });
+      opened = await openShareFile({ shareId, fileId, key: linkKey, video: kind === "video", part, sealed });
     } finally {
       linkKey.fill(0);
     }
+    // A video's own frames get no mark yet (phase 2). Its thumbnail is a photo.
+    const marker = this.#marker;
+    if (!marker?.key || (kind === "video" && part === "full")) return opened;
+    return marker.paint(opened, await this.#markId(marker, shareId, fileId));
+  }
+
+  /**
+   * The mark id for a share's file, logged once while unlocked, so its
+   * thumbnail and its full size carry the same one. Throws if it can't be
+   * logged: then the photo does not open, as an unlogged mark is no use.
+   * @param {Marker} marker
+   * @param {string} shareId
+   * @param {string} fileId
+   * @returns {Promise<Uint8Array>}
+   */
+  #markId(marker, shareId, fileId) {
+    const [, userId] = this.#unlocked();
+    const name = `${shareId}/${fileId}`;
+    let made = this.#marks.get(name);
+    if (!made) {
+      made = (async () => {
+        const key = /** @type {import("./mark.js").MarkKey} */ (marker.key);
+        // A used id is a 1 in 2^64 chance: a second try is plenty.
+        for (let tries = 0; tries < 3; tries++) {
+          const id = newMarkId();
+          const record = { user: userId, identity: this.#identityHash, share: shareId, file: fileId, at: new Date().toISOString() };
+          const status = await marker.post(markIdHex(id), await sealMarkRecord(markIdHex(id), record, key));
+          if (status === 201) return id;
+          if (status !== 409) break;
+        }
+        throw new Error("Couldn't open the shared photo. Try again.");
+      })();
+      made.catch(() => this.#marks.delete(name));
+      this.#marks.set(name, made);
+    }
+    return made;
   }
 
   // Format 2: records, files, identity keys and contacts' messages. Each
@@ -713,6 +772,7 @@ export class VaultCore {
     const sealedSeed = await sealSeed(dataKey, { userId, publicKey, seed });
     this.#identity?.fill(0);
     this.#identity = seed;
+    this.#identityHash = await sha256Hex(publicKey);
     return { publicKey: toBase64url(publicKey), sealedSeed };
   }
 
@@ -726,6 +786,7 @@ export class VaultCore {
     const seed = await openSeed(dataKey, { userId, publicKey: fromBase64url(publicKey) }, sealedSeed);
     this.#identity?.fill(0);
     this.#identity = seed;
+    this.#identityHash = await sha256Hex(fromBase64url(publicKey));
     return null;
   }
 
@@ -938,4 +999,12 @@ export class VaultCore {
 function secretBytes(secret) {
   if ("prf" in secret) return /** @type {Uint8Array<ArrayBuffer>} */ (new Uint8Array(secret.prf));
   return recoveryKeyMaterial(secret.code);
+}
+
+/**
+ * @param {Uint8Array} bytes
+ * @returns {Promise<string>} its SHA-256 in hex
+ */
+async function sha256Hex(bytes) {
+  return markIdHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))));
 }

@@ -2390,8 +2390,8 @@ below).
     account can ever open it needs Connections' identity keys.
   - **Expiry and Revoke**: the sender can end a share, and the server
     deletes its sealed copy.
-  - **A watermark** with the recipient's name on view-only photos, to
-    discourage passing them on.
+  - **A mark in the photo**: built in place of a visible watermark with
+    the recipient's name. See "Marks on shared photos as built".
 - **Connections between accounts are new information for the server.**
   Today it sees separate journals. Knowing that two accounts know each
   other is information about people, even with everything else sealed. So
@@ -4631,3 +4631,65 @@ Choices, and the options we did not take:
   Account and the export). It records what the script did. It cannot stop
   an operator who skips the script.
 
+## Marks on shared photos as built (December 2026)
+
+Threat P30 in [threat-model.md](threat-model.md): a recipient screenshots a
+shared photo and passes it on. Nothing can stop that, so the photo now
+carries an invisible mark that leads back to the account that opened it.
+The crypto Worker marks each shared photo it opens, in `#openShared`,
+through which the `/open` preview and both formats' adoption pass
+(`crypto/mark-embed.js`, `crypto/mark-paint.js`). Before the photo leaves
+the Worker, the Worker logs a record of the mark (`POST /api/marks`,
+migration 0039). The operator reads a mark offline with
+`scripts/mark-open.mjs`.
+
+The mark is spread-spectrum noise in the luminance: a tile of 32 × 32
+chips repeats over the photo. A quarter of the chips are a fixed sync
+pattern. The others carry 80 bits (the mark id and a CRC-16) in a
+convolutional code of rate 1/3. Chips are 4 to 8 pixels, larger on larger
+photos. The strength follows the local texture, and the photo's PSNR stays
+above 44 dB. The decoder (`scripts/mark/decode.mjs`) works as follows:
+
+1. It finds the tile's period from the autocorrelation of the rows and
+   columns, whatever the scale.
+2. It finds the tiles' place by a cyclic search for the sync pattern,
+   whatever the crop.
+3. It weights each pixel by its local texture, adds the tiles together,
+   and decodes with Viterbi.
+
+On test photos of 1,000 pixels and more, it reads after scaling from 0.37
+to 1.3 times, cropping, JPEG at quality 60, noise and a change of
+contrast. The walkthrough also reads it from a real screenshot. A 320-pixel
+thumbnail reads at full size, but rarely at half size.
+
+Choices, and the options we did not take:
+
+- **A random 64-bit id in the photo, and a sealed log, not the recipient's
+  key in the photo.** A mark that survives a screenshot holds 64 to 128
+  bits. A public key (1,216 bytes) sealed to the offline key is about
+  9,000 bits, too large by far.
+- **Not an existing id, nor a hash of the identity key.** An account id or
+  a share id in the photo, or an HMAC of the public key with a salt in the
+  app, would need no log. But anyone with the ids or keys could read it:
+  the server, and the recipient's contacts, who hold their key. Only the
+  sealed log keeps the reading to the offline key's holder.
+- **No owner column in the log.** With one, a copy of D1 would say whose
+  mark a photo holds, without the key. The cost: deleting an account
+  cannot find its marks, so they expire after 730 days instead, whatever
+  happens to the account. The policy says so.
+- **Its own offline key (C23), not the escrow key.** If one key leaks, the
+  other stays safe. `scripts/escrow-keys.mjs --purpose mark` makes it, with
+  the escrow key's tooling.
+- **No photo without its log.** If `POST /api/marks` fails, the photo does
+  not open, as an unlogged mark is no use. A file keeps one mark id while
+  the journal stays unlocked, so its preview and the copy added match.
+- **Classical embedding in plain JavaScript, not a neural model.**
+  TrustMark or Video Seal resist more, but need onnxruntime-web, a model
+  of several MB and `'wasm-unsafe-eval'` in the crypto Worker's CSP. The
+  classical mark needs no package.
+- **Photos first.** Marking a video means decoding, marking and encoding
+  each frame in the Worker, which is slow on a phone. Its thumbnail is
+  marked now. Frames are in [roadmap.md](roadmap.md).
+- **What it cannot do.** A changed client can skip the mark, and a blur, a
+  rotation or a photo of a screen can break it. It deters and traces. It
+  does not stop.

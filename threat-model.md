@@ -36,6 +36,12 @@ restore a journal whose owner lost every secret (T40). It is on by
 default and the user can turn it off. It changes security goal 1, and
 adds C22, DE53, DE54, UC41, S17, T47–T54 and P27–P29.
 
+Updated 2026-12-03 for the mark on shared photos (migration 0039). Each
+shared photo that a device opens carries an invisible, random mark id.
+Its record, sealed to an offline mark key, says which account opened it.
+A screenshot that someone passes on can then be traced (P30). It adds
+C23, DE55, DE56, UC42, S18, T55–T57 and P30–P31.
+
 ## 1. What are we working on?
 
 A private, end-to-end encrypted rope journal. [Architecture.md](architecture.md) has the
@@ -86,7 +92,7 @@ SHA-256, HKDF, X-Wing or ECDSA, and the user being forced to unlock.
 |---|---|---|---|
 | A1 | **Outside attacker** | The internet. No account, or an account of their own | Into an account. To read or disrupt the journal. To abuse the service |
 | A2 | **Malicious or compromised server** (Cloudflare, the Worker, the database, or anyone who gets into them) | Everything in TB3: stored data, responses, the code served, timing | To read the journal. To change it quietly. To get in between connected accounts |
-| A3 | **Operator acting outside policy** (curious, mistaken or coerced) | TB6: scripts, deploys, the backup private key, the escrow private key (C22), recovery codes on request | The same as A2, plus handing out recovery codes, and opening an escrowed journal |
+| A3 | **Operator acting outside policy** (curious, mistaken or coerced) | TB6: scripts, deploys, the backup private key, the escrow private key (C22), the mark private key (C23), recovery codes on request | The same as A2, plus handing out recovery codes, opening an escrowed journal, and opening mark records |
 | A4 | **Malicious connected account** | Their own device and keys. What they send to my mailbox and in shares | To read more than was shared. To mislead. To flood. To pose as someone else |
 | A5 | **Link holder** (a share or invite link forwarded, posted or seen) | One share link (id and key) | To read the share. To connect as someone else |
 | A6 | **Someone with the device** (a thief, a partner, someone at a party) | The browser, locked or left unlocked | To read the journal. To take over the account |
@@ -116,6 +122,7 @@ SHA-256, HKDF, X-Wing or ECDSA, and the user being forced to unlock.
 | S15 | **The privacy policy and the consent given at sign-up** ([PRIVACY.md](PRIVACY.md), `privacy.html`) | Everyone it is written for: what it promises is what the privacy threats are checked against |
 | S16 | **Links the user opens** (C21): album, event and maps links, Open link on saved aliases, a shared item's link, the Discord invite | A4 (aliases and links in a shared profile or item), A9, A10 |
 | S17 | **Operator recovery**: the escrows in D1 (DE53), the offline escrow private key (C22), the escrow public keys in the app's code, and the operator's recovery requests | A1 and A9 (through the operator), A2, A3, A7 |
+| S18 | **The mark log**: `POST /api/marks`, the records in D1 (DE56), the offline mark private key (C23), the mark public keys in the app's code, and the marks in passed-on photos (DE55) | A1 (own account), A2, A3, A4, A5, A7 |
 
 ### Sequence diagrams of the sensitive use cases
 
@@ -424,8 +431,14 @@ sequenceDiagram
   S-->>P: sealed snapshot
   P->>W: open the snapshot with the link key
   W-->>P: contents, read strictly (allow-lists, lengths)
+  P->>W: each photo's thumbnail
+  W->>S: POST /api/marks: a random mark id, its record sealed to C23
+  S->>D: the row, with no owner
+  D-->>S: saved
+  S-->>W: 201 (anything else: the photo does not open)
+  W-->>P: the thumbnail, with the mark in its pixels
   R->>P: Add to my journal (Who is this?, choices)
-  P->>W: adopt files (opened with the link key, sealed as mine)
+  P->>W: adopt files (opened with the link key, marked, sealed as mine)
   W-->>P: adopted
   P-->>R: added
 ```
@@ -1183,6 +1196,25 @@ field).
 - **Status:** Mitigated (swap). Accepted (drop).
 - **Tests:** `unit/escrow.test.js`.
 
+**T55. The server moves or swaps a mark's record.**
+- **Actor:** A2.
+- **Data:** DE55, DE56.
+- **Surface:** S18.
+- **Components:** C9, C10.
+- **Threat:** the server stores a record under another mark id, or
+  answers a mark id with another account's record, so that a passed-on
+  photo points to the wrong person. Or it says a new mark id is in use
+  and keeps the device's record for another photo.
+- **Impact:** the operator blames someone who did not pass the photo on.
+- **Mitigation:** a record is sealed bound to its mark id and key id
+  (HPKE AAD), so a moved one does not open. A used id makes the device
+  pick a new one, and the device logs a mark before it shows the photo.
+  The operator treats a record as a lead, never as proof (UC42).
+- **Status:** Mitigated (a moved record). Accepted (a server that holds
+  back records: the photo then does not open).
+- **Tests:** `unit/mark.test.js`, `api/marks.test.js`, the walkthrough's
+  share-items chunk.
+
 #### Repudiation
 
 **T22. No request logs to investigate abuse.**
@@ -1468,6 +1500,24 @@ field).
 - **Tests:** `walkthrough account.mjs`, `api/backup.test.js`,
   `unit/privacy-text.test.js`.
 
+**T57. The mark private key is stolen.**
+- **Actor:** A1, A2, A3.
+- **Data:** DE56, and so who opened which share's photos.
+- **Surface:** S11, S12, S18.
+- **Components:** C19, C23.
+- **Threat:** someone gets the mark seed file and its passphrase. With a
+  copy of D1 or a backup, they open every mark record: which accounts
+  opened whose shared photos, and when.
+- **Impact:** a list of who saw whose photos, for two years. The photos
+  themselves stay sealed.
+- **Mitigation:**
+  - The seed stays offline, encrypted with a passphrase, apart from the
+    escrow key (C22) and from the passphrase, as T47's.
+  - The records are useless without D1 or a backup.
+  - The log keeps a record for 730 days only.
+- **Status:** Accepted.
+- **Tests:** `unit/mark.test.js`, `api/marks.test.js`.
+
 #### Denial of service
 
 **T36. Flooding the public routes.**
@@ -1605,6 +1655,24 @@ format 2 data.**
   in the same batch.
 - **Status:** Mitigated.
 - **Tests:** `walkthrough account.mjs`, `api/escrow.test.js`.
+
+**T56. Someone floods the mark log.**
+- **Actor:** A1 (with an account), A7.
+- **Data:** DE55, DE56.
+- **Surface:** S18.
+- **Components:** C9, C10, C13.
+- **Threat:** a script posts marks without end, to fill D1 or to bury
+  real records. Rows have no owner, so the account cannot be found from
+  them afterwards.
+- **Impact:** a full database (shared by every account), or a slow
+  operator search.
+- **Mitigation:** only a signed-in account can post. The server checks
+  the shape (16 hex characters, one record length) and allows 120 a
+  minute per account (`MARK_RATE_LIMIT`). The clean-up deletes each one
+  after 730 days.
+- **Status:** Mitigated.
+- **Tests:** `api/marks.test.js`, `unit/mark.test.js`,
+  `unit/release-config.test.js`.
 
 #### Elevation of privilege
 
@@ -1781,6 +1849,30 @@ also linking threats. This section does not repeat them.
 - **Status:** Accepted (needed to run the service).
 - **Tests:** `api/push.test.js`, `db/schema.test.js`.
 
+**P31. The mark log links a passed-on photo to an account.**
+- **Category:** Linking.
+- **Actor:** A3 (with C23), A2.
+- **Data subject:** DS1, DS4.
+- **Data:** DE55, DE56.
+- **Surface:** S2, S18.
+- **Components:** C2, C9, C10, C23.
+- **Threat:** this is the mark's purpose, and its cost. The operator, with
+  the offline key, can tell which account opened a share's photo. The
+  server, at the moment of each post, sees which session logs a mark.
+  The records outlive the account, because nothing ties them to it.
+- **Impact:** an account named as the source of a passed-on photo. If the
+  operator opened records without cause, a list of who saw whose photos.
+- **Mitigation:**
+  - Each record is sealed to the offline key, and its row has no owner,
+    so a copy of D1 says nothing without the key.
+  - No request logs, so the server keeps no note of who posted.
+  - The clean-up deletes records after 730 days.
+  - The policy says what the mark is, that the operator opens a record
+    only for a photo passed on, and how long records last.
+- **Status:** Accepted.
+- **Tests:** `api/marks.test.js`, `unit/mark.test.js`,
+  `unit/privacy-text.test.js`.
+
 #### Identifying
 
 T32 (journal details in feedback), T33 (push and outside services) and
@@ -1816,6 +1908,7 @@ T34 (guessing a recovery email) are also identifying threats.
   - The device redraws each photo, so it keeps no location, date or camera.
   - Photos and videos have their own tickbox when sharing.
   - The policy asks for only photos of people who agreed.
+  - A photo passed on can be traced to the account that opened it (P30).
 - **Status:** Accepted.
 - **Tests:** `walkthrough photos.mjs`, `unit/privacy-text.test.js`,
   `unit/share-item.test.js`.
@@ -2022,6 +2115,33 @@ and exports. One more:
 - **Tests:** `walkthrough account.mjs`, `api/backup.test.js`,
   `api/escrow.test.js`, `unit/privacy-text.test.js`.
 
+**P30. A recipient screenshots a shared photo and passes it on.**
+- **Category:** Data disclosure.
+- **Actor:** A4, A5.
+- **Data subject:** DS1, DS3.
+- **Data:** DE41, and DE32 or DE39 for the copy added.
+- **Surface:** S4, S8.
+- **Components:** C1, C2, C18.
+- **Threat:** whatever a screen shows can be kept: a screenshot, a screen
+  recording or another phone. The recipient posts it, or sends it on,
+  far beyond the person it was shared with.
+- **Impact:** the people in the photo identified to strangers, with no
+  way to tell who leaked it.
+- **Mitigation:** the crypto Worker puts an invisible mark (DE55) into
+  each shared photo it opens, and logs its record (DE56) first. The mark
+  survives a screenshot, scaling to between about 0.4 and 1.3 times,
+  cropping and JPEG at quality 60. With UC42 the operator learns which
+  account opened the photo. This deters, and it traces. It does not stop
+  a leak:
+  - A changed client can skip the mark, and strong edits (blur, rotation,
+    a photo of a screen) can break it.
+  - A thumbnail screenshot at half size or smaller rarely reads.
+  - A video's own frames get no mark yet.
+  - Production and dev have no mark key yet, so they mark nothing.
+- **Status:** Partly mitigated.
+- **Tests:** `walkthrough share-items.mjs`, `unit/mark-embed.test.js`,
+  `unit/mark.test.js`.
+
 #### Unawareness and unintervenability
 
 **P15. People written about do not know, and cannot act.**
@@ -2075,7 +2195,8 @@ and exports. One more:
   profile.
 - **Impact:** a person cannot take back what they shared.
 - **Mitigation:** the policy says so. Removing a connection can clear the
-  About I shared from their card.
+  About I shared from their card. A photo kept and passed on carries its
+  mark (P30).
 - **Status:** Accepted (anything shown to someone can be kept).
 - **Tests:** `api/connections.test.js`, `unit/privacy-text.test.js`,
   `unit/store-contacts.test.js`.
@@ -2301,6 +2422,8 @@ security threats:
   A7), the rest Accepted. The holder of the escrow private key can open
   every escrowed journal (goal 1's exception).
 - **Open:** none.
+- **Added by the mark on shared photos (2026-12-03):** T55 and T56
+  Mitigated (T55 for a moved record), T57 Accepted.
 - **Worth doing next for operator recovery:** a waiting period that a
   signed-in device can cancel (T49), and split custody of the escrow
   private key (T47, T48).
@@ -2328,6 +2451,11 @@ And for the privacy threats:
   connection routes go), P27, and P29 once the new policy is released.
 - **Accepted:** P28: an escrowed journal can be ordered open. The user
   can turn operator recovery off.
+- **Partly mitigated:** P30: the mark deters and traces a passed-on photo,
+  but cannot stop one. Worth doing next: marks in videos' frames, and the
+  mark keys for production and dev.
+- **Accepted:** P31: the mark log's records, sealed to the offline key,
+  link a passed-on photo to an account for 730 days.
 - **Accepted:** P1–P4, P6–P11, P13–P15, P17, P19 and P25: inherent to sharing or
   to a private journal about other people, needed to run the service,
   disclosed in the policy, or until format 1 accounts convert.

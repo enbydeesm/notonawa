@@ -45,7 +45,9 @@
 	// per minute (src/shares/), messages left in contacts' mailboxes per
 	// IP address per minute (src/mailboxes/), and requests to sign in on a
 	// new device per IP address per minute (src/link/: the new device asks
-	// every 3 seconds). Counted in memory by Cloudflare; nothing is stored.
+	// every 3 seconds), and marks logged per account per minute (src/marks/:
+	// one for each photo of a share opened). Counted in memory by
+	// Cloudflare; nothing is stored.
 	"ratelimits": [
 		{
 			"name": "AUTH_RATE_LIMIT",
@@ -76,6 +78,14 @@
 			"namespace_id": "1007",
 			"simple": {
 				"limit": 60,
+				"period": 60
+			}
+		},
+		{
+			"name": "MARK_RATE_LIMIT",
+			"namespace_id": "1009",
+			"simple": {
+				"limit": 120,
 				"period": 60
 			}
 		}
@@ -203,6 +213,14 @@
 					"namespace_id": "1008",
 					"simple": {
 						"limit": 60,
+						"period": 60
+					}
+				},
+				{
+					"name": "MARK_RATE_LIMIT",
+					"namespace_id": "1010",
+					"simple": {
+						"limit": 120,
 						"period": 60
 					}
 				}

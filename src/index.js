@@ -29,6 +29,8 @@ import { handlePosePresets } from "./pose-presets/routes.js";
 import { handleVisuals } from "./visuals/routes.js";
 import { handleStats } from "./stats/routes.js";
 import { handleFeedback } from "./feedback/routes.js";
+import { handleMarks } from "./marks/routes.js";
+import { cleanUpMarks } from "./marks/db.js";
 import { handleShares } from "./shares/routes.js";
 import { handleConnections } from "./connections/routes.js";
 import { handleRecords } from "./records/routes.js";
@@ -69,7 +71,8 @@ export default {
    * The daily cron trigger (wrangler.jsonc): backs up the database (keeping
    * 30 days), then clears ended sessions and expired sign-in challenges,
    * shares and offers to connect that have ended, photo and share files left without a row,
-   * and expired intro mailboxes and messages left unfetched for 90 days.
+   * expired intro mailboxes and messages left unfetched for 90 days, and
+   * marks older than MARK_DAYS (src/marks/).
    * Each runs even if one before it fails.
    * Every 5 minutes (the other cron trigger): only sends notices posted
    * with --push as notifications (src/push/send.js).
@@ -90,6 +93,7 @@ export default {
       ["share clean-up", () => cleanUpShares(env.DB, env.PHOTOS)],
       ["photo sweep", () => sweepOrphans(env.DB, env.PHOTOS)],
       ["mailbox clean-up", () => cleanUpMailboxes(env.DB)],
+      ["mark clean-up", () => cleanUpMarks(env.DB)],
     ];
     let failed = false;
     for (const [name, job] of /** @type {[string, () => Promise<unknown>][]} */ (jobs)) {
@@ -192,6 +196,7 @@ async function respond(request, env, ctx) {
     (await handleStats(request, env, user, url)) ??
     (await handleFeedback(request, env, user, url)) ??
     (await handleShares(request, env, user, url)) ??
+    (await handleMarks(request, env, user, url)) ??
     (await handleConnections(request, env, user, url)) ??
     (await handleRecords(request, env, user, url)) ??
     (await handleFiles(request, env, user, url)) ??

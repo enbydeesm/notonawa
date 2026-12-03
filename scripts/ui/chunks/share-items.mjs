@@ -3,10 +3,15 @@
 // for me, the code), and a second adds them (/open): who's who (Me, one of
 // my people, or a new person even when one of mine has the name), which of
 // my locations and plans the tie's are, its drawing and photo, and one that
-// looks like it's already in the journal, added again as another copy.
+// looks like it's already in the journal, added again as another copy. The
+// photo comes out with an invisible mark, logged, that a screenshot keeps.
 
-import { check, freshAccount, go, loadPage, run } from "../harness.mjs";
+import { check, freshAccount, go, loadPage, run, send, sql } from "../harness.mjs";
 import { seedJournal, seedTie } from "../seed.mjs";
+import { decodeMark } from "../../mark/decode.mjs";
+import { markIdHex, openMarkRecord } from "../../../public/js/crypto/mark.js";
+import { openSeedFile, LOCALHOST_PASSPHRASE } from "../../escrow-lib.mjs";
+import { readFileSync } from "node:fs";
 
 // Opens a share's link in a fresh load of the page (see shares.mjs).
 async function openLink(/** @type {string} */ link) {
@@ -39,9 +44,17 @@ export default async function () {
   const tieId = await seedTie(ids);
   await run(`
     await store.addDrawing({ tie_id: ${JSON.stringify(tieId)} }, { data: { v: 1, strokes: [{ c: "red", w: 2, p: [10, 20, 30, 40] }] }, caption: "The wrap" });
-    // A photo, drawn here (as photo-prep.js would leave one) and uploaded.
-    const canvas = new OffscreenCanvas(40, 30);
-    const g = canvas.getContext("2d"); g.fillStyle = "#c33"; g.fillRect(0, 0, 40, 30);
+    // A photo, drawn here (as photo-prep.js would leave one) and uploaded:
+    // large enough, and with enough in it, for its mark to read back.
+    const canvas = new OffscreenCanvas(900, 600);
+    const g = canvas.getContext("2d");
+    const light = g.createLinearGradient(0, 0, 900, 600);
+    light.addColorStop(0, "#c33"); light.addColorStop(1, "#fd9");
+    g.fillStyle = light; g.fillRect(0, 0, 900, 600);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = "hsl(" + i * 30 + " 50% " + (30 + i * 4) + "%)";
+      g.beginPath(); g.arc(80 + i * 70, 150 + (i % 4) * 100, 40 + (i % 3) * 25, 0, 7); g.fill();
+    }
     const full = await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer();
     const { uploadPhoto } = await import("/js/store/index.js");
     await uploadPhoto({ item: { tie_id: ${JSON.stringify(tieId)} }, prepared: { thumb: full.slice(0), full, mime: "image/jpeg" }, caption: "Front" });
@@ -163,6 +176,57 @@ export default async function () {
       photos, photo?.[0] === 0xff && photo?.[1] === 0xd8];`),
   [["The tie is in your journal.", "/"], "Floor session", "floor", 45, 4, "Smooth transitions", null, mine.studio, ["Futomomo"], ["Hip harness"],
     ["Jude top", "Me bottom"], 2, [[1, "The wrap"]], [["photo", "image/jpeg", "Front", false]], true]);
+
+  // A screenshot of the added photo, shown at 70 %, holds its mark: logged,
+  // and opened with the offline key (the localhost one) to this account and
+  // this share's file.
+  const shown = await run(`
+    const [tie] = (await store.findTies({})).ties;
+    const [photo] = await store.listMedia({ tie_id: tie.id });
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(new Blob([await store.openMediaPart(photo, "full")], { type: "image/jpeg" }));
+    await img.decode();
+    img.style.width = Math.round(img.naturalWidth * 0.7) + "px";
+    img.style.position = "fixed"; img.style.left = "0"; img.style.top = "0"; img.style.zIndex = "99999";
+    document.body.append(img);
+    await wait(100);
+    return { width: img.width, height: img.height };`);
+  const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, ...shown, scale: 1 } });
+  const pixels = await run(`
+    const png = Uint8Array.from(atob("${shot.result.data}"), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([png], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const g = canvas.getContext("2d"); g.drawImage(bitmap, 0, 0);
+    const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let text = "";
+    for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
+    document.querySelector("body > img:last-child")?.remove();
+    return { width: bitmap.width, height: bitmap.height, data: btoa(text) };`);
+  const found = decodeMark({ ...pixels, data: new Uint8ClampedArray(Buffer.from(pixels.data, "base64")) });
+  const markId = found ? markIdHex(found.id) : "";
+  const [logged] = markId ? sql(`SELECT sealed FROM marks WHERE id = '${markId}'`) : [];
+  const seed = await openSeedFile(readFileSync(new URL("../../mark/localhost.enc", import.meta.url)), LOCALHOST_PASSPHRASE);
+  const record = logged ? await openMarkRecord(logged.sealed, markId, seed) : null;
+  const [newest] = sql("SELECT id FROM users ORDER BY created_at DESC, rowid DESC LIMIT 1");
+  check("P30: a screenshot of the added photo holds its mark, logged, which opens offline to this account and this share",
+    [Boolean(found), Boolean(logged), record?.user === newest.id, record?.share === tieLink.slice(6, 28)],
+    [true, true, true, true]);
+
+  // With the mark log out of order, the shared photo does not open: a mark
+  // that the log does not hold is no use. The table comes back after.
+  const marksBefore = sql("SELECT count(*) AS n FROM marks")[0].n;
+  sql("ALTER TABLE marks RENAME TO marks_off");
+  try {
+    await openLink(tieLink);
+    check("T55: when the mark log refuses, the shared photo does not open, and no mark is logged", await run(`
+      ${OPENED}
+      await calm(3000);
+      return [$("#open-title")?.textContent, document.querySelectorAll("#open-thumbs .photo-thumb").length, document.querySelectorAll("#open-thumbs img").length];`),
+    ["Floor session", 1, 0]);
+  } finally {
+    sql("ALTER TABLE marks_off RENAME TO marks");
+  }
+  check("…and the log holds no new row", sql("SELECT count(*) AS n FROM marks")[0].n, marksBefore);
 
   // The same tie again, all from my journal now: it looks like it's there already.
   const newJude = await run(`return (await store.listItems("people", "false")).find((p) => p.name === "Jude" && p.id !== ${JSON.stringify(mine.jude)}).id;`);

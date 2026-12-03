@@ -22,7 +22,12 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 
 **Status:** to investigate (seen 2026-10-14).
 
-`npm run test:ui` sometimes hung on a step ("took over a minute") or met an Internal Server Error while unlocking, about 1 run in 2 at the time, before any photo UI existed. First check whether it still happens; if it does, find the cause.
+`npm run test:ui` sometimes hung on a step ("took over a minute") or met an Internal Server Error while unlocking, about 1 run in 2 at the time, before any photo UI existed. First check whether it still happens. If it does, find the cause.
+
+On 2026-12-03, on format 1 with 3 chunks at a time, the lock chunk's
+unlock steps failed in each full run. Each step gave unlock a fixed time,
+which a busy machine went past. They now wait for the journal to show.
+One run of the same commit also stopped part-way in the people chunk.
 
 ## Poses: what's next
 
@@ -92,6 +97,20 @@ Identity keys use a library for X-Wing (vendor/hpke.js, behind
 crypto/identity.js alone). Once every major browser has X-Wing in
 WebCrypto (Chrome has it from 154), switch to it there: the format doesn't
 change.
+
+## Marks on shared photos: what's next
+
+- **Mark keys for production and dev.** Until the operator runs
+  `node scripts/escrow-keys.mjs <site> --purpose mark --out <offline file>`
+  for each site, photos there get no mark.
+- **Marks in videos' frames** (P30). Decode each frame with mediabunny in
+  the crypto Worker, mark it with the same id, and encode it again.
+  Measure the time on a phone first.
+- **A photo marked twice.** A photo that someone adds from a share and
+  shares again gets a second mark over the first. In our tests the decoder
+  reads the newer mark, from the last account in the chain, and loses the
+  first. A second pattern seed for a second mark would let the decoder
+  find both.
 
 ## Ideas, not yet committed
 - **Thumbnails on tie cards.** The Ties list shows a photo count only, because thumbnails would mean up to 100 decrypts a page.
