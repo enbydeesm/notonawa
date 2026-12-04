@@ -759,7 +759,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   Wrap, under undo and redo, lays turns)
   and `pose-hints.js` (pure: the view's hint and the Rope tab's help);
   `pose-popover.js` (the color's and thickness's one-row popovers, over
-  the foot of the view); harnesses (considerations.md, "Poser:
+  the foot of the view; the rope thickness's has a second row, each
+  thickness as a double line: two ropes laid at once); `pose-double.js`
+  (pure: two ropes laid at once, each tap's pair of points across the way
+  they go, on the skin, touching (`pairGap`), the first tap's spread once
+  the second says which way; a hardpoint the same point for both; Undo
+  takes a tap's pair, Finish adds both as one change); harnesses (considerations.md, "Poser:
   harnesses"): `harness.js` (pure: the built-in ones, `applyHarness`
   (a built-in's body preset (`body`) and the parts' angles set, ropes
   marked `g`, moved onto the body's shape), `ropeLabel` ("Boxtie · rope

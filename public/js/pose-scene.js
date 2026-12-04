@@ -37,8 +37,9 @@ import { segmentDistance } from "./drawing-format.js";
 /** @typedef {import("./pose-format.js").RopePoint} RopePoint */
 /**
  * What's under a point on the view (on the body, `point` is where in the room).
- * `bone` is the part a rope point there is on, `part` the part tapping there poses.
- * @typedef {{ kind: "body", bone: string, part: string, mm: [number, number, number], point: Vector3 } | { kind: "ring" }
+ * `bone` is the part a rope point there is on, `part` the part tapping there poses,
+ * `normal` the way the skin there faces (as posed, toward the camera).
+ * @typedef {{ kind: "body", bone: string, part: string, mm: [number, number, number], point: Vector3, normal: Vector3 } | { kind: "ring" }
  *   | { kind: "bamboo", along: number } | { kind: "hashira", mm: [number, number, number] }
  *   | { kind: "rope", index: number, point: Vector3 }} Hit
  */
@@ -384,10 +385,11 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
    * (where a cinch or an added rope goes) is only placed (`spotScreen`):
    * the poser marks it with a × over the view.
    * @param {Pose} pose
-   * @param {{ laying?: Rope | null, selected?: string | null, rope?: number, clash?: Set<string> | null, warn?: boolean,
-   *   spot?: RopePoint | null, point?: number }} [extras] point: the chosen rope's point chosen (its place in the rope)
+   * @param {{ laying?: Rope | null, pair?: Rope | null, selected?: string | null, rope?: number, clash?: Set<string> | null, warn?: boolean,
+   *   spot?: RopePoint | null, point?: number }} [extras] point: the chosen rope's point chosen (its place in the rope);
+   *   pair: the second of two ropes laid at once, beside `laying`
    */
-  function show(pose, { laying = null, selected = null, rope = -1, clash = null, warn = false, spot = null, point = -1 } = {}) {
+  function show(pose, { laying = null, pair = null, selected = null, rope = -1, clash = null, warn = false, spot = null, point = -1 } = {}) {
     shown = pose;
     posed(skeleton, pose);
     fitSkin();
@@ -435,10 +437,11 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
         i === rope ? handles.findIndex((h) => h.k === point) : -1);
     });
     // The rope being laid, drawn as it will be once finished.
-    if (laying?.p.length) {
-      const all = { ...pose, ropes: [...pose.ropes, laying] };
-      const runs = laying.p.length > 1 && !isCinch(laying) ? ropeRuns(skeleton, all, pose.ropes.length, bent, skin) : [laying.p.map(placed)];
-      addRope(laying, runs, -1, false, laying.p.map(placed));
+    for (const being of [laying, pair]) {
+      if (!being?.p.length) continue;
+      const all = { ...pose, ropes: [...pose.ropes, being] };
+      const runs = being.p.length > 1 && !isCinch(being) ? ropeRuns(skeleton, all, pose.ropes.length, bent, skin) : [being.p.map(placed)];
+      addRope(being, runs, -1, false, being.p.map(placed));
     }
     spotAt = spot && pose.ropes[spot[1]] ? placed(spot) : null;
 
@@ -642,7 +645,20 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
     const vertex = hit.face ? hit.face.a : 0;
     const bone = parts.names[parts.of[vertex]];
     const part = posedParts.names[posedParts.of[vertex]];
-    return { kind: "body", bone, part, mm: toBone(skeleton, bone, onSurface), point: onSurface };
+    // The way the skin faces there: the triangle hit as it's drawn, turned
+    // to face the camera.
+    const normal = raycaster.ray.direction.clone().multiplyScalar(-1);
+    if (hit.face) {
+      const at = /** @type {Float32Array} */ (place.array);
+      const [a, b, c] = [hit.face.a, hit.face.b, hit.face.c].map((i) => figure.applyBoneTransform(i, new Vector3(at[i * 3], at[i * 3 + 1], at[i * 3 + 2])));
+      const [u, v] = [b.sub(a), c.sub(a)];
+      const faced = new Vector3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
+      if (faced.lengthSq() > 1e-12) {
+        faced.normalize();
+        normal.copy(faced.dot(normal) < 0 ? faced.multiplyScalar(-1) : faced);
+      }
+    }
+    return { kind: "body", bone, part, mm: toBone(skeleton, bone, onSurface), point: onSurface, normal };
   }
 
   /** Frees the view (its 3D context and everything drawn with it). */

@@ -284,6 +284,11 @@ dialog.drawing-editor[open] { display: flex; flex-direction: column; gap: 8px; }
 .swatch-dot { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); border: 1px solid var(--line); }
 .width-sample { display: block; width: 22px; border-radius: 99px; background: var(--ink); }
 .width-sample.width-1 { height: 2px; } .width-sample.width-2 { height: 5px; } .width-sample.width-3 { height: 10px; }
+/* Two ropes laid at once: each thickness as a double line (the rope
+   thickness popover's second row, and its button once chosen). */
+.width-double { display: flex; flex-direction: column; gap: 3px; }
+.width-double.single { gap: 0; }
+.width-double .width-sample[hidden] { display: none; }
 /* The paper as big as fits between the tools and the buttons (the SVG
    keeps it 3:4, centred). No scrolling or zooming on it while drawing. */
 .drawing-pad-frame { flex: 1; min-height: 0; }
@@ -409,6 +414,9 @@ dialog.pose-editor[open] { display: flex; flex-direction: column; gap: 8px; }
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
 }
 .pose-pop[hidden] { display: none; }
+/* The rope thickness popover: one line each, then a double line each. */
+.pose-pop.pose-pop-rows { flex-direction: column; flex-wrap: nowrap; }
+.pose-pop-row { display: flex; gap: 4px; }
 .pose-color-button { display: grid; place-items: center; padding: 0; }
 .pose-color-button .swatch-dot { width: 24px; height: 24px; }
 /* The hint, with Dangle and the hardpoint's chip at its right end. */

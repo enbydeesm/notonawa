@@ -4639,3 +4639,22 @@ How long the journal stays unlocked without use is the account's choice:
   a stretch hanging in the air (an upline) has no points and can't have
   any, as points sit on the body, and cinching uplines together or tying
   a rope on one needs a spot along it.
+
+## Poser: two ropes laid at once (December 2026)
+
+The rope thickness popover's second row (each thickness as a double line)
+lays two ropes at once (`pose-double.js`): each tap on the body puts a
+point on both, across the way they go and square to the skin there (the
+triangle tapped, as drawn), touching side by side (centre to centre, a
+rope's width). The first tap's pair spreads once the second says which way;
+each later pair lines up with the turn there (the ways in and out
+averaged). A hardpoint tap is the same point for both. The laid point's
+layer applies to both; Undo takes a tap's pair; Finish adds both ropes as
+one change, ordinary ropes from then on. Not with Wrap (put away while
+it's chosen), Cinch or Add rope, which lay one.
+
+- Weighed: one rope marked doubled, drawn as two strands, kept together
+  when edited. Not done (for now): it changes the saved pose format, the
+  server's checks and the export, and every rope tool would have to treat
+  the pair as one. Two plain ropes need none of that; the cost is that
+  editing one later doesn't move its partner.

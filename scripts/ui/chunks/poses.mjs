@@ -391,7 +391,7 @@ export default async function () {
     const red = [$("#pose-colors").hidden, $("#pose-color").classList.contains("ink-red")];
     $("#pose-color").click(); await calm(100); $("#pose-color-jute").click(); await calm(100);
     $("#pose-width").click(); await calm(100);
-    const widths = [$("#pose-widths").hidden, [...$("#pose-widths").children].map((b) => b.getAttribute("aria-label"))];
+    const widths = [$("#pose-widths").hidden, [...$("#pose-widths .pose-pop-row").children].map((b) => b.getAttribute("aria-label"))];
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await calm(100);
     const chip = $("#pose-hardpoint-link"), at = chip.getBoundingClientRect();
     const rope = [$("#pose-color-jute").getAttribute("aria-pressed"), $("#pose-panel-pose").hidden, $("#pose-laying-bar").hidden,
@@ -591,6 +591,7 @@ export default async function () {
 
   await ropes({ tap, slide, drag, topDialog });
   await bodyCinch({ tap, topDialog });
+  await doubledRopes({ tap, topDialog });
   await collisions({ tap, slide, topDialog });
   await hanging({ topDialog });
   await wrapping({ tap, drag, topDialog });
@@ -621,7 +622,7 @@ async function harnesses({ tap, topDialog }) {
     $("#pose-width").click(); await calm(100);
     const first = [$("#pose-eraser").getAttribute("aria-pressed"), $("#pose-widths").hidden];
     $("#pose-width").click(); await calm(100);
-    const second = [$("#pose-widths").hidden, [...$("#pose-widths").children].map((b) => b.classList.contains("ink-jute") && getComputedStyle(b.querySelector(".width-sample")).backgroundColor !== "rgba(0, 0, 0, 0)")];
+    const second = [$("#pose-widths").hidden, [...$("#pose-widths .pose-pop-row").children].map((b) => b.classList.contains("ink-jute") && getComputedStyle(b.querySelector(".width-sample")).backgroundColor !== "rgba(0, 0, 0, 0)")];
     document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await calm(100);
     $("#pose-eraser").click(); await calm(100);
     $("#pose-color").click(); await calm(100);
@@ -1440,6 +1441,80 @@ async function bodyCinch({ tap, topDialog }) {
     const bent = ["spine", "chest"].some((j) => (saved.joints[j] ?? [0, 0, 0]).some((a) => a !== 0));
     return [cinch?.l === Math.floor(max / 2), cinch?.p.map((p) => [p[0], p[1], p[2]]), JSON.stringify(saved.body), saved.lift, bent];`),
   [true, [["rope", 0, 0], ["rope", 1, 0]], "[0,0,0]", 99, true]);
+}
+
+/**
+ * Two ropes laid at once: the thickness popover's second row, each
+ * thickness as a double line; each tap lays a point on both, side by side.
+ * @param {{ tap: (fx: number, fy: number) => Promise<void>, topDialog: string }} helpers
+ */
+async function doubledRopes({ tap, topDialog }) {
+  const base = {
+    v: 1, joints: {}, body: [0, 0, 0], lift: 99, shift: [0, 0], camera: [0, 8, 380, 110, 0, 0], ring: null, bamboo: null, hashira: null, ropes: [],
+  };
+  const seeded = await run(`
+    const { readPose } = await import("/js/pose-format.js");
+    return { ...${JSON.stringify(base)}, shape: readPose(${JSON.stringify(base)}).shape };`);
+  const tiePose = `(async () => {
+    const tie = (await store.findTies({})).ties.find((t) => t.title === "Two ropes test");
+    return (await store.listPoses({ tie_id: tie.id }))[0];
+  })()`;
+  await run(`
+    const tie = await store.saveTie(null, { tie_type: "floor", tie_date: "2026-10-05", title: "Two ropes test" });
+    await store.addPose({ tie_id: tie }, { data: ${JSON.stringify(seeded)}, caption: null });`);
+  await go("/");
+  await run(`[...document.querySelectorAll(".tie-title")].find((b) => b.textContent === "Two ropes test").click(); await wait(1500);
+    $("#tie-visuals .visual-pose .photo-thumb").click(); await wait(800); $("#tie-pose-edit").click();
+    for (let i = 0; i < 100 && !document.querySelector("dialog.pose-editor[open]"); i++) await wait(100);
+    await wait(500); $("#pose-mode-rope").click(); await wait(300);`);
+  check("the rope thickness popover has a second row, each thickness as a double line", await run(`
+    $("#pose-width").click(); await calm(200);
+    const rows = [...document.querySelectorAll("#pose-widths .pose-pop-row")];
+    return [rows.length, rows.map((r) => [...r.children].map((b) => b.id)),
+      [...rows[1].querySelectorAll(".width-double")].map((d) => d.querySelectorAll(".width-sample").length),
+      $("#pose-width-2-double").getAttribute("aria-label")];`),
+  [2, [["pose-width-1", "pose-width-2", "pose-width-3"], ["pose-width-1-double", "pose-width-2-double", "pose-width-3-double"]],
+    [2, 2, 2], "Two medium ropes at once"]);
+  check("choosing one closes it; the button then shows a double line, the choice pressed, and Wrap is put away", await run(`
+    $("#pose-width-2-double").click(); await calm(200);
+    return [$("#pose-widths").hidden, [...$("#pose-width").querySelectorAll(".width-sample")].filter((e) => !e.hidden).length,
+      $("#pose-width-2-double").getAttribute("aria-pressed"), $("#pose-width-2").getAttribute("aria-pressed"), document.querySelector(".pose-wrap-row").hidden];`),
+  [true, 2, "true", "false", true]);
+  // Down the front of the body: the chest, the spine and the pelvis, where the view shows them.
+  const spots = await run(`
+    let last = ""; for (let i = 0; i < 30; i++) {
+      const r = $("#pose-view").getBoundingClientRect(), now = r.width + "x" + r.height;
+      if (now === last) break; last = now; await wait(120); }
+    const three = await import("/js/vendor/three.js");
+    const { makeSkeleton, posed, onBone } = await import("/js/pose-skeleton.js");
+    const { readPose } = await import("/js/pose-format.js");
+    const data = readPose(${JSON.stringify(seeded)});
+    const skeleton = makeSkeleton(); posed(skeleton, data);
+    const r = $("#pose-view").getBoundingClientRect();
+    const camera = new three.PerspectiveCamera(38, r.width / r.height, 5, 5000);
+    const [yaw, pitch, distance, height, tx, tz] = data.camera;
+    const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+    camera.position.set(tx + Math.sin(y) * Math.cos(p) * distance, height + Math.sin(p) * distance, tz + Math.cos(y) * Math.cos(p) * distance);
+    camera.lookAt(tx, height, tz);
+    camera.updateMatrixWorld();
+    return ["chest", "spine", "pelvis"].map((bone) => { const at = onBone(skeleton, bone).project(camera); return [(at.x + 1) / 2, (1 - at.y) / 2]; });`);
+  for (const [fx, fy] of spots) await tap(fx, fy);
+  check("each tap lays a point on both ropes", await run(`return $("#pose-laying-count").textContent;`), "Laying 2 ropes · 3 points each");
+  check("Undo takes back the last tap's pair", await run(`
+    $("#pose-undo").click(); await calm(200);
+    return $("#pose-laying-count").textContent;`), "Laying 2 ropes · 2 points each");
+  await tap(...spots[2]);
+  check("Finish makes two ropes the same color and thickness, side by side a medium rope's width apart, saved with the pose", await run(`
+    $("#pose-finish-rope").click(); await calm(300);
+    $("#pose-save").click();
+    for (let i = 0; i < 100 && !/Pose saved|Couldn't/.test(${topDialog}.textContent); i++) await wait(100);
+    const saved = (await ${tiePose}).data;
+    const { makeSkeleton, posed, ropePoint } = await import("/js/pose-skeleton.js");
+    const skeleton = makeSkeleton(); posed(skeleton, saved);
+    const [a, b] = saved.ropes;
+    const apart = a.p.map((p, i) => ropePoint(skeleton, p, saved).distanceTo(ropePoint(skeleton, b.p[i], saved)));
+    return [saved.ropes.length, a.p.length, b.p.length, a.c === b.c && a.w === b.w && a.w === 2, apart.every((d) => d > 0.9 && d < 2.2)];`),
+  [2, 3, 3, true, true]);
 }
 
 /**

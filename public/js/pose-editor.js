@@ -61,14 +61,16 @@ import {
   PICK_COLORS as COLORS, WIDTHS, HARDPOINT_RANGES, SHIFT_RANGE, RING_POINT, newPose, readPose, setJoint, setBody, setLift, setShift,
   setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, withLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
-  bonePoint, addPoint, movePoint, removePoint, moveSpot, pointSpot, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
+  bonePoint, addPoint, movePoint, removePoint, moveSpot, pointSpot, carryOn, MAX_ROPE_POINTS, MAX_POINTS, pointCount, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
   samePose, isCinch, isUpline, setRopeColor, setGroupColor, removeHarnesses, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, ROPE, forSaving, moveAlongBamboo,
 } from "./pose-format.js";
 import { poseView, poseImage } from "./pose-scene.js";
 import { SHAPE_RANGES, SHAPE_SLIDERS, DEFAULT_SHAPE, standingLift, sameShape } from "./figure-body.js";
 import { loadSettings, saveDefaultShape } from "./settings.js";
 import { canDrag, dragTo, onPlane, dragJoints, limbJoints } from "./pose-ik.js";
-import { makeSkeleton, posed, toBone, withShape, withBodyPresetOn, onDefaultBody, withHipsOn, keptLowest, onBone } from "./pose-skeleton.js";
+import { makeSkeleton, posed, toBone, ropePoint, withShape, withBodyPresetOn, onDefaultBody, withHipsOn, keptLowest, onBone } from "./pose-skeleton.js";
+import { Vector3 } from "./vendor/three.js";
+import { pairPoints, pairGap, cantAddToPair } from "./pose-double.js";
 import { keepAwake } from "./wake-lock.js";
 import { depths, clashingParts, settleClashes, behindBody, contactAccepted, clashesLeft, fixClashes } from "./pose-contact.js";
 import { cinchPoints, spotOn, segmentLength } from "./pose-cinch.js";
@@ -139,6 +141,8 @@ let lastRopeColor = "jute";
 let lastMarkColor = "red";
 /** @type {Width} */
 let lastWidth = 2;
+/** The thickness popover's doubled row: two ropes laid at once, side by side (pose-double.js). */
+let lastDoubled = false;
 // "Allow collisions", ticked until it's unticked, kept while the page is
 // open: body parts can go into each other, clashes showing orange while
 // the move is made. Unticked, clashes, shown red, are settled when let go
@@ -225,6 +229,16 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     let markColor = lastMarkColor;
     /** @type {Width} */
     let width = lastWidth;
+    /** Laying two ropes at once, side by side (the doubled row). */
+    let doubled = lastDoubled;
+    /**
+     * The taps of the two ropes being laid at once (pose-double.js): `laying`
+     * is the first, `layingPair` the second, both worked out from these.
+     * @type {import("./pose-double.js").PairTap[]}
+     */
+    let pairTaps = [];
+    /** The second of two ropes laid at once. @type {Rope | null} */
+    let layingPair = null;
     /** @type {Pose | null} */
     let result = null;
     /**
@@ -435,22 +449,34 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
      *   color or thickness then turns it off (back to laying, as they were)
      *   rather than opening their choices; a second tap opens them
      */
-    const styleRows = (prefix, label, what, eraserLabel, onEraser, onPick, right, isErasing) => {
+    const styleRows = (prefix, label, what, eraserLabel, onEraser, onPick, right, isErasing, doubles = false) => {
       const colors = COLORS.map((c) => toggle(`${prefix}-color-${c}`, capitalise(c), `swatch-tool ink-${c}`, () => onPick(c),
         h("span", { className: "swatch-dot", "aria-hidden": "true" })));
-      const widths = WIDTHS.map((w) => toggle(`${prefix}-width-${w}`, WIDTH_NAMES[w], "width-tool", () => pickWidth(w),
+      const widths = WIDTHS.map((w) => toggle(`${prefix}-width-${w}`, WIDTH_NAMES[w], "width-tool", () => pickWidth(w, false),
         h("span", { className: `width-sample width-${w}`, "aria-hidden": "true" })));
+      /** Each thickness as a double line: two ropes laid at once (ropes only). @param {Width} w */
+      const doubleSample = (w) => h("span", { className: "width-double", "aria-hidden": "true" },
+        h("span", { className: `width-sample width-${w}` }), h("span", { className: `width-sample width-${w}` }));
+      const pairs = doubles ? WIDTHS.map((w) => toggle(`${prefix}-width-${w}-double`, `Two ${WIDTH_NAMES[w].toLowerCase()} ropes at once`, "width-tool",
+        () => pickWidth(w, true), doubleSample(w))) : [];
       const colorPop = popover({ id: `${prefix}-colors`, label: `${what} color`, items: colors });
-      const widthPop = popover({ id: `${prefix}-widths`, label: `${what} thickness`, items: widths });
+      const widthPop = popover({
+        id: `${prefix}-widths`, label: `${what} thickness`,
+        items: doubles ? [h("div", { className: "pose-pop-row" }, widths), h("div", { className: "pose-pop-row" }, pairs)] : widths,
+      });
+      if (doubles) widthPop.element.classList.add("pose-pop-rows");
       const colorButton = h("button", {
         type: "button", className: "tool pose-color-button", id: `${prefix}-color`, "aria-haspopup": "true", "aria-expanded": "false",
         "aria-label": `${what} color`, title: `${what} color`, onclick: () => (isErasing() ? onEraser() : colorPop.open(colorButton)),
       }, h("span", { className: "swatch-dot", "aria-hidden": "true" }));
       const widthSample = h("span", { className: "width-sample width-2", "aria-hidden": "true" });
+      // The button's sample: one line, or two for ropes laid in pairs.
+      const widthTwin = h("span", { className: "width-sample width-2", "aria-hidden": "true", hidden: true });
+      const widthShown = h("span", { className: "width-double single", "aria-hidden": "true" }, widthSample, widthTwin);
       const widthButton = h("button", {
         type: "button", className: "tool width-tool", id: `${prefix}-width`, "aria-haspopup": "true", "aria-expanded": "false",
         "aria-label": `${what} thickness`, title: `${what} thickness`, onclick: () => (isErasing() ? onEraser() : widthPop.open(widthButton)),
-      }, widthSample);
+      }, widthShown);
       const eraser = toggle(`${prefix}-eraser`, eraserLabel, "width-tool icon-tool", onEraser, TOOL_ICONS.eraser());
       const element = h("div", { className: "pose-menus pose-rope-menus" },
         h("div", { className: "pose-menu-group", role: "group", "aria-labelledby": `${prefix}-tools-label` },
@@ -458,14 +484,20 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
           h("div", { className: "pose-menu-buttons" }, colorButton, widthButton, eraser)),
         h("span", { className: "pose-menu-divider", "aria-hidden": "true" }),
         right);
-      /** Shows the color and thickness chosen on their buttons. @param {Color} c @param {number} w @param {boolean} erasing */
-      const show = (c, w, erasing) => {
+      /**
+       * Shows the color and thickness chosen on their buttons.
+       * @param {Color} c @param {number} w @param {boolean} erasing @param {boolean} [two] ropes laid in pairs
+       */
+      const show = (c, w, erasing, two = false) => {
         colorButton.className = `tool pose-color-button ink-${c}`;
         widthButton.className = `tool width-tool ink-${c}`;
-        widthSample.className = `width-sample width-${w}`;
+        widthSample.className = widthTwin.className = `width-sample width-${w}`;
+        widthTwin.hidden = !two;
+        widthShown.classList.toggle("single", !two);
         for (const [i, button] of colors.entries()) button.setAttribute("aria-pressed", String(!erasing && COLORS[i] === c));
-        for (const [i, button] of widths.entries()) {
-          button.setAttribute("aria-pressed", String(!erasing && WIDTHS[i] === w));
+        for (const [i, button] of [...widths, ...pairs].entries()) {
+          const isPair = i >= widths.length;
+          button.setAttribute("aria-pressed", String(!erasing && WIDTHS[i % WIDTHS.length] === w && isPair === two));
           // Each thickness drawn in the color chosen.
           button.className = `tool width-tool ink-${c}`;
         }
@@ -500,7 +532,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     const ropeStyle = styleRows("pose", "Rope", "Rope", "Eraser: tap a rope to take it out", () => setErasing(!erasing), (c) => pickColor(c),
       h("div", { className: "pose-menu-group pose-positions", role: "group", "aria-labelledby": "pose-harnesses-label" },
         h("span", { className: "pose-row-label", id: "pose-harnesses-label" }, "Harnesses"),
-        h("div", { className: "pose-menu-buttons" }, upperButton, lowerButton)), () => erasing);
+        h("div", { className: "pose-menu-buttons" }, upperButton, lowerButton)), () => erasing, true);
     // While a rope is laid: its count, Cancel and Finish, in a bar over the
     // foot of the view (hidden otherwise).
     const finishButton = h("button", {
@@ -658,7 +690,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         // A move being made shows the parts it pushes into each other.
         const clash = draft && mode === "pose" ? clashingParts(measuring, history.pose, draft, depthsBefore()) : null;
         view.show(pose, {
-          laying, selected: mode === "pose" ? selected : null, rope: mode === "rope" ? chosen?.index ?? -1 : -1, clash, warn: allowCollisions,
+          laying, pair: layingPair, selected: mode === "pose" ? selected : null, rope: mode === "rope" ? chosen?.index ?? -1 : -1, clash, warn: allowCollisions,
           spot: mode === "rope" ? chosenSpot() : null, point: mode === "rope" ? chosenPoint() : -1,
         });
         view.draw();
@@ -802,6 +834,14 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
 
     function doUndo() {
       // Laying a rope: the last point goes first (a cinch's or added rope's first, and it's stopped).
+      if (layingPair) {
+        // Two at once: the last tap's pair.
+        pairTaps.pop();
+        rebuildPair();
+        if (!pairTaps.length) cancelRope();
+        drawAll();
+        return;
+      }
       if (laying?.p.length) {
         // A tap's worth: one point, or the whole wrap it laid.
         const before = layingTaps.pop() ?? laying.p.length - 1;
@@ -975,7 +1015,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       layingBar.hidden = !laying || drawing || mode !== "rope";
       finishButton.disabled = !points;
       const count = `${points} ${points === 1 ? "point" : "points"}`;
-      layingCount.textContent = layingKind === "cinch" ? `Cinch · ${count}` : layingKind === "added" ? `Added rope · ${count}` : `Laying rope · ${count}`;
+      layingCount.textContent = layingKind === "cinch" ? `Cinch · ${count}` : layingKind === "added" ? `Added rope · ${count}`
+        : layingPair ? `Laying 2 ropes · ${count} each` : `Laying rope · ${count}`;
       ropeHintLine.textContent = ropeHint({
         erasing, layingKind: laying ? layingKind : "rope", points, chosen: !rope ? "none" : !isCinch(rope) ? "rope" : pullsUplines(pose.ropes, rope) ? "cinch" : "body cinch",
         sliding: !!sliding, hardpoint: kind, wrapping,
@@ -984,7 +1025,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       // A rope chosen: its own panel in place of the tools.
       ropeTools.hidden = !!rope;
       // Wrap is for laying a rope or an added one: not with a rope chosen, the eraser, or a cinch.
-      wrapRow.hidden = mode !== "rope" || drawing || !!rope || erasing || (!!laying && layingKind === "cinch");
+      // Nor two ropes at once (the doubled row).
+      wrapRow.hidden = mode !== "rope" || drawing || !!rope || erasing || (!!laying && layingKind === "cinch") || (doubled && layingKind === "rope");
       wrapToggle.setAttribute("aria-pressed", String(wrapping));
       wrapNumber.textContent = String(wrapTurns);
       wrapWords.textContent = `${wrapTurns} ${wrapTurns === 1 ? "turn" : "turns"}`;
@@ -1192,7 +1234,14 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         place: `Point ${last + 1}, the last laid`,
         onLayer: layered ? (layer) => {
           if (!laying) return;
-          laying = { ...laying, p: laying.p.map((p, n) => (n === last ? withLayer(p, layer) : p)) };
+          const tap = pairTaps.at(-1);
+          if (layingPair && tap && "layer" in tap) {
+            // Two at once: both of the last pair.
+            tap.layer = layer;
+            rebuildPair();
+          } else {
+            laying = { ...laying, p: laying.p.map((p, n) => (n === last ? withLayer(p, layer) : p)) };
+          }
           drawAll();
         } : null,
       });
@@ -1365,6 +1414,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     /** Drops what's being laid. */
     function cancelRope() {
       laying = null;
+      layingPair = null;
+      pairTaps = [];
       layingKind = "rope";
       layingTaps = [];
     }
@@ -1428,6 +1479,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     function pickColor(c) {
       color = lastRopeColor = c;
       if (laying) laying = { ...laying, c };
+      if (layingPair) layingPair = { ...layingPair, c };
       setErasing(false);
       drawSoon();
     }
@@ -1439,10 +1491,21 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       drawSoon();
     }
 
-    /** @param {Width} w */
-    function pickWidth(w) {
+    /**
+     * A thickness, for one rope or, from the doubled row, two laid at once.
+     * Changing between one and two ends what's being laid first.
+     * @param {Width} w @param {boolean} [two]
+     */
+    function pickWidth(w, two = doubled) {
+      if (two !== doubled && laying && layingKind === "rope") endRope();
       width = lastWidth = w;
+      doubled = lastDoubled = two;
+      if (two) wrapping = false;
       if (laying) laying = { ...laying, w };
+      if (layingPair) {
+        layingPair = { ...layingPair, w };
+        rebuildPair();
+      }
       setErasing(false);
       setErasingMarks(false);
       drawSoon();
@@ -1455,7 +1518,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         chosen = null;
       }
       erasing = on;
-      ropeStyle.show(color, width, on);
+      ropeStyle.show(color, width, on, doubled);
       drawAll();
     }
 
@@ -1490,9 +1553,56 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         sayRope(pullsUplines(taut.ropes, taut.ropes[index]) ? "Cinch tied. Shorten it to pull the upline aside." : "Cinch tied. Shorten it to draw them together.");
         return;
       }
+      const pair = layingPair;
       cancelRope();
+      if (pair) {
+        // Two laid at once: both go in as one change.
+        if (rope.p.length >= 2) commit(finishRope(finishRope(history.pose, rope), pair));
+        else if (rope.p.length === 1) sayRope("Ropes need two points or more, so those were left out.");
+        return;
+      }
       if (rope.p.length >= 2) commit(finishRope(history.pose, rope));
       else if (rope.p.length === 1) sayRope("A rope needs two points or more, so that one was left out.");
+    }
+
+    /**
+     * Two ropes laid at once: both worked out again from their taps
+     * (pose-double.js), each tap's pair across the way they go, touching.
+     */
+    function rebuildPair() {
+      if (!pairTaps.length) {
+        laying = layingPair = null;
+        return;
+      }
+      posed(measuring, history.pose);
+      const { a, b } = pairPoints(pairTaps, pairGap(ROPE_RADIUS[width]));
+      /** @param {import("./pose-double.js").PairPoint} p @returns {RopePoint} */
+      const asPoint = (p) => ("point" in p ? p.point : withLayer(bonePoint(p.bone, toBone(measuring, p.bone, new Vector3(...p.at))), p.layer));
+      laying = { c: color, w: width, p: a.map(asPoint) };
+      layingPair = { c: color, w: width, p: b.map(asPoint) };
+    }
+
+    /**
+     * A tap while laying two ropes at once: on the body (where, and the way
+     * the skin faces), or a hardpoint (both ropes there).
+     * @param {import("./pose-scene.js").Hit} hit @param {RopePoint} point what a single rope would get
+     */
+    function layPair(hit, point) {
+      const problem = cantAddToPair({ ropes: history.pose.ropes.length, points: pointCount(history.pose) }, pairTaps.length,
+        { ropes: MAX_ROPES, ropePoints: MAX_ROPE_POINTS, points: MAX_POINTS });
+      if (problem) {
+        sayRope(problem, true);
+        return;
+      }
+      posed(measuring, history.pose);
+      /** @param {import("./vendor/three.js").Vector3} v @returns {[number, number, number]} */
+      const vec = (v) => [v.x, v.y, v.z];
+      pairTaps.push(hit.kind === "body"
+        ? { at: vec(hit.point), bone: hit.bone, normal: vec(hit.normal), layer: 0 }
+        : { at: vec(ropePoint(measuring, point, history.pose)), point });
+      rebuildPair();
+      sayRope("");
+      drawAll();
     }
 
     /**
@@ -1647,6 +1757,11 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       const point = hit.kind === "ring" ? RING_POINT
         : hit.kind === "bamboo" ? bambooPoint(hit.along, /** @type {number[]} */ (history.pose.bamboo)[4])
           : hit.kind === "hashira" ? hashiraPoint(hit.mm) : bonePoint(hit.bone, hit.mm);
+      // Two ropes at once (the doubled row): new ropes only, not added ones.
+      if (doubled && (!laying || layingPair)) {
+        layPair(hit, point);
+        return;
+      }
       let started = laying ?? { c: color, w: width, p: [] };
       // Wrap: a turn (or several) round the part tapped, from the tap.
       const turn = wrapping && hit.kind === "body" ? wrapPoints(hit.bone, hit.point) : [];

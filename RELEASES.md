@@ -33,6 +33,7 @@ Harnesses in the poser
 - If the journal locks while you're partway through a tie, plan, workshop, person, location or pose, it opens again as you left it when you unlock. Photos and videos added to something not yet saved need adding again.
 - Removing a point from a rope no longer removes the ropes and cinches tied onto it: they stay where they were.
 - Move where an added rope or cinch is tied on by dragging its dot along the rope. Cinch and Add rope now start from the chosen point, or from the × if no point is chosen.
+- Lay two ropes at once: the rope thickness choices have a second row of double lines. Each tap puts a point on both ropes, side by side a rope's width apart.
 
 ## 2026.11.29.0908
 People, Location, and icon updates
