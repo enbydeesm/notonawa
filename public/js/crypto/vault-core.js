@@ -26,7 +26,7 @@ import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
 import { syncCache } from "../cache/sync.js";
 import { sealEscrow } from "./escrow.js";
-import { newMarkId, markIdHex, sealMarkRecord } from "./mark.js";
+import { newMarkId, markIdHex, sealMarkRecord, photoType } from "./mark.js";
 
 /** @typedef {import("./keys.js").Wrap} Wrap */
 /** @typedef {import("./fields.js").RecordKind} RecordKind */
@@ -52,13 +52,15 @@ const LINK_CODE_TRIES = 3;
  * }} CacheIo
  */
 /**
- * How the Worker marks the shared photos it opens (mark.js): this site's
- * mark key (null where photos get no mark), POST /api/marks (its status),
- * and putting a mark into an encoded photo (mark-paint.js).
+ * How the Worker marks the shared photos and videos it opens (mark.js):
+ * this site's mark key (null where they get no mark), POST /api/marks (its
+ * status), and putting a mark into an encoded photo (mark-paint.js) and
+ * into each frame of a video (mark-video.js).
  * @typedef {{
  *   key: import("./mark.js").MarkKey | null,
  *   post: (id: string, sealed: string) => Promise<number>,
  *   paint: (bytes: ArrayBuffer, id: Uint8Array) => Promise<ArrayBuffer>,
+ *   paintVideo: (bytes: ArrayBuffer, id: Uint8Array, onProgress?: (fraction: number) => void) => Promise<ArrayBuffer>,
  * }} Marker
  */
 /**
@@ -541,14 +543,17 @@ export class VaultCore {
    * A share's photo or video, fetched, opened with its link's key and
    * sealed as one of mine (bound to a new id), as the object to upload:
    * what's opened never leaves the Worker. Throws CantOpen if it won't open.
+   * Its mime is what the bytes are: the mark makes a photo JPEG.
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", mediaId: string }} args
-   * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number }>}
+   * @param {(fraction: number) => void} [onProgress] how far a video is
+   * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number, mime: string }>}
    */
-  async adoptShareFile({ shareId, key, fileId, kind, mediaId }) {
+  async adoptShareFile({ shareId, key, fileId, kind, mediaId }, onProgress) {
     const [dataKey, userId] = this.#unlocked();
     const thumb = await this.#openShared({ shareId, key, fileId, kind, part: "thumb" });
-    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" });
-    return sealObject(dataKey, mediaBinding(userId, mediaId), { thumb, full, video: kind === "video" });
+    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" }, onProgress);
+    const sealed = await sealObject(dataKey, mediaBinding(userId, mediaId), { thumb, full, video: kind === "video" });
+    return { ...sealed, mime: mimeOf(kind, full) };
   }
 
   /**
@@ -589,13 +594,15 @@ export class VaultCore {
    * key, and sealed as one of my v3 files under a new key of its own (for
    * its item's record). Throws CantOpen if it won't open.
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", newFileId: string }} args
-   * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number }>}
+   * Its mime is what the bytes are, as adoptShareFile's.
+   * @param {(fraction: number) => void} [onProgress] how far a video is
+   * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number, mime: string }>}
    */
-  async adoptShareAsFile({ shareId, key, fileId, kind, newFileId }) {
+  async adoptShareAsFile({ shareId, key, fileId, kind, newFileId }, onProgress) {
     this.#unlocked();
     const thumb = await this.#openShared({ shareId, key, fileId, kind, part: "thumb" });
-    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" });
-    return this.sealFile({ fileId: newFileId, thumb, full });
+    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" }, onProgress);
+    return { ...(await this.sealFile({ fileId: newFileId, thumb, full })), mime: mimeOf(kind, full) };
   }
 
   /**
@@ -615,9 +622,10 @@ export class VaultCore {
 
   /**
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", part: "thumb" | "full" }} args
+   * @param {(fraction: number) => void} [onProgress] how far a video's marking is
    * @returns {Promise<ArrayBuffer>}
    */
-  async #openShared({ shareId, key, fileId, kind, part }) {
+  async #openShared({ shareId, key, fileId, kind, part }, onProgress) {
     const sealed = await this.#loadShareFile(shareId, fileId, part);
     const linkKey = fromBase64url(key);
     let opened;
@@ -626,10 +634,11 @@ export class VaultCore {
     } finally {
       linkKey.fill(0);
     }
-    // A video's own frames get no mark yet (phase 2). Its thumbnail is a photo.
+    // A video's thumbnail is a photo. Its full size gets the mark in each frame.
     const marker = this.#marker;
-    if (!marker?.key || (kind === "video" && part === "full")) return opened;
-    return marker.paint(opened, await this.#markId(marker, shareId, fileId));
+    if (!marker?.key) return opened;
+    const id = await this.#markId(marker, shareId, fileId);
+    return kind === "video" && part === "full" ? marker.paintVideo(opened, id, onProgress) : marker.paint(opened, id);
   }
 
   /**
@@ -656,7 +665,7 @@ export class VaultCore {
           if (status === 201) return id;
           if (status !== 409) break;
         }
-        throw new Error("Couldn't open the shared photo. Try again.");
+        throw new Error("Couldn't open a shared photo or video. Try again.");
       })();
       made.catch(() => this.#marks.delete(name));
       this.#marks.set(name, made);
@@ -1007,4 +1016,15 @@ function secretBytes(secret) {
  */
 async function sha256Hex(bytes) {
   return markIdHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))));
+}
+
+/**
+ * A shared file's type from its bytes: a video is MP4, and a photo WebP or
+ * JPEG (a marked one is always JPEG).
+ * @param {"photo" | "video"} kind
+ * @param {ArrayBuffer} full
+ * @returns {string}
+ */
+function mimeOf(kind, full) {
+  return kind === "video" ? "video/mp4" : photoType(new Uint8Array(full, 0, Math.min(12, full.byteLength)));
 }

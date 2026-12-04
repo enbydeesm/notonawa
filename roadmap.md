@@ -27,7 +27,9 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 On 2026-12-03, on format 1 with 3 chunks at a time, the lock chunk's
 unlock steps failed in each full run. Each step gave unlock a fixed time,
 which a busy machine went past. They now wait for the journal to show.
-One run of the same commit also stopped part-way in the people chunk.
+On 2026-12-04, `go()` in the harness also returned before a busy page
+drew its view, and Unlock came after. It now waits until a view shows.
+The account chunk's new key and `openPerson` wait the same way.
 
 ## Poses: what's next
 
@@ -103,14 +105,20 @@ change.
 - **Mark keys for production and dev.** Until the operator runs
   `node scripts/escrow-keys.mjs <site> --purpose mark --out <offline file>`
   for each site, photos there get no mark.
-- **Marks in videos' frames** (P30). Decode each frame with mediabunny in
-  the crypto Worker, mark it with the same id, and encode it again.
-  Measure the time on a phone first.
 - **A photo marked twice.** A photo that someone adds from a share and
   shares again gets a second mark over the first. In our tests the decoder
   reads the newer mark, from the last account in the chain, and loses the
   first. A second pattern seed for a second mark would let the decoder
   find both.
+
+## H.264 without the browser's encoder
+
+A browser that cannot encode H.264 can neither prepare a video nor add a
+shared one. An encoder in WebAssembly, registered with mediabunny as the
+AAC one is (`aac-support.js`), would fix both. Before it: the patents.
+Cisco covers only its own OpenH264 binary, not one we build, and x264 is
+GPL. A software encoder is also slow on a phone. First find which
+browsers lack H.264 in WebCodecs.
 
 ## Ideas, not yet committed
 - **Thumbnails on tie cards.** The Ties list shows a photo count only, because thumbnails would mean up to 100 decrypts a page.

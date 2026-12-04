@@ -1,4 +1,5 @@
-// Reads the mark from a photo or screenshot that someone passed on, and
+// Reads the mark from a photo, a screenshot or a video that someone passed
+// on, and
 // with the offline mark key opens what the mark log holds for it: which
 // account opened which share's file, and when (public/js/crypto/mark.js).
 // Run it on the offline computer that keeps the mark key:
@@ -11,13 +12,15 @@
 // Each record opened is noted, with the time, in <key file>.log, beside
 // the key, so there is a list of every look-up.
 //
-// Headless Chrome decodes the picture (scripts/mark/pixels.mjs): set
-// CHROME_PATH on Linux. A mark reads best from the largest copy there is.
+// A <picture> can also be a video (MP4, MOV or WebM): the mark then reads
+// from the mean of its frames, or else from one frame. Headless Chrome
+// decodes either (scripts/mark/pixels.mjs): set CHROME_PATH on Linux. A
+// mark reads best from the largest copy there is.
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { d1, targetFlags } from "./d1.mjs";
-import { decodeMark } from "./mark/decode.mjs";
-import { readPixels } from "./mark/pixels.mjs";
+import { decodeMark, decodeVideo } from "./mark/decode.mjs";
+import { readPixels, readVideoFrames } from "./mark/pixels.mjs";
 import { markIdHex, openMarkRecord } from "../public/js/crypto/mark.js";
 import { openSeedFile, LOCALHOST_PASSPHRASE } from "./escrow-lib.mjs";
 import { targetName } from "./d1-target.mjs";
@@ -40,9 +43,10 @@ const keyFile = valueOf("--key");
 try {
   let id = valueOf("--id");
   if (picture) {
-    const found = decodeMark(await readPixels(picture));
+    const video = /\.(mp4|m4v|mov|webm)$/i.test(picture);
+    const found = video ? decodeVideo(await readVideoFrames(picture)) : decodeMark(await readPixels(picture));
     if (!found) {
-      console.log("No mark found in that picture.");
+      console.log(`No mark found in that ${video ? "video" : "picture"}.`);
       process.exit(0);
     }
     id = markIdHex(found.id);

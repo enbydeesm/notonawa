@@ -19,6 +19,7 @@ import { webLock } from "./cache/sync.js";
 import { escrowKeyFor } from "./crypto/escrow.js";
 import { markKeyFor } from "./crypto/mark.js";
 import { paintMark } from "./crypto/mark-paint.js";
+import { paintVideo } from "./crypto/mark-video.js";
 
 // The ties' search index, fetched here (with the session cookie, as the
 // page's requests are) so the notes in it are only ever opened in here.
@@ -87,8 +88,8 @@ const cacheIo = {
   exclusive: (userId) => webLock(`notonawa-sync-${userId}`),
 };
 
-// The shared photos it opens get an invisible mark (crypto/mark.js), logged
-// with POST /api/marks before the photo leaves the Worker.
+// The shared photos and videos it opens get an invisible mark
+// (crypto/mark.js), logged with POST /api/marks before they leave the Worker.
 /** @type {import("./crypto/vault-core.js").Marker} */
 const marker = {
   key: markKeyFor(self.location.hostname),
@@ -100,12 +101,16 @@ const marker = {
     return res.status;
   },
   paint: paintMark,
+  paintVideo,
 };
 
 // The escrow and mark keys come from this Worker's own address, so no message can choose them.
 const vault = new VaultCore(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKeyFor(self.location.hostname), marker);
 
-/** @type {Record<string, (args: any) => Promise<unknown>>} */
+/**
+ * Each operation. progress: tells the page how far a long one is.
+ * @type {Record<string, (args: any, progress: (fraction: number) => void) => Promise<unknown>>}
+ */
 const OPERATIONS = {
   setup: (args) => vault.setup(args),
   unlock: async (args) => { await vault.unlock(args); return null; },
@@ -131,7 +136,7 @@ const OPERATIONS = {
   openShare: (args) => vault.openShare(args),
   reshareMedia: (args) => vault.reshareMedia(args),
   openShareThumb: (args) => vault.openShareThumb(args),
-  adoptShareFile: (args) => vault.adoptShareFile(args),
+  adoptShareFile: (args, progress) => vault.adoptShareFile(args, progress),
   copyMedia: (args) => vault.copyMedia(args),
   // Format 2.
   recordIds: (args) => vault.recordIds(args),
@@ -144,7 +149,7 @@ const OPERATIONS = {
   copyFile: (args) => vault.copyFile(args),
   reshareFile: (args) => vault.reshareFile(args),
   convertMedia: (args) => vault.convertMedia(args),
-  adoptShareAsFile: (args) => vault.adoptShareAsFile(args),
+  adoptShareAsFile: (args, progress) => vault.adoptShareAsFile(args, progress),
   makeIdentity: () => vault.makeIdentity(),
   openIdentity: (args) => vault.openIdentity(args),
   sealAcceptance: (args) => vault.sealAcceptance(args),
@@ -170,7 +175,13 @@ self.addEventListener("message", async (event) => {
   const operation = Object.hasOwn(OPERATIONS, op) ? OPERATIONS[/** @type {keyof typeof OPERATIONS} */ (op)] : undefined;
   try {
     if (!operation) throw new Error(`Unknown operation: ${op}`);
-    const result = await operation(args);
+    // Each whole percent once, so a long video does not flood the page.
+    let shown = -1;
+    const progress = (/** @type {number} */ fraction) => {
+      const percent = Math.floor(fraction * 100);
+      if (percent > shown) self.postMessage({ id, progress: (shown = percent) / 100 });
+    };
+    const result = await operation(args, progress);
     self.postMessage({ id, result }, { transfer: buffersOut(result) });
   } catch (err) {
     const error = err instanceof WrongSecret ? "wrong-secret"

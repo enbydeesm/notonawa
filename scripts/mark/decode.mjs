@@ -361,6 +361,8 @@ function search({ res, weight }, width, height, guess, spread) {
   return best;
 }
 
+/** @typedef {{ width: number, height: number, data: Uint8ClampedArray | Uint8Array }} Picture */
+
 /**
  * The mark id in a picture, or null if none reads.
  * @param {{ width: number, height: number, data: Uint8ClampedArray | Uint8Array }} image
@@ -398,4 +400,18 @@ export function decodeMark(image) {
   const tile = fold(best.plane.res, best.plane.weight, width, height, best.chip, best.ox, best.oy);
   const id = readPayload(tile, best.dx, best.dy);
   return id ? { id, z: best.z, chip: best.chip } : null;
+}
+
+/**
+ * Reads the mark from a video's frames: from their mean first (the mark is
+ * the same in each frame, the picture is not), then from each frame alone.
+ * @param {{ mean: Picture, frames: Picture[] }} video
+ * @returns {ReturnType<typeof decodeMark>}
+ */
+export function decodeVideo({ mean, frames }) {
+  for (const frame of [mean, ...frames]) {
+    const found = decodeMark(frame);
+    if (found) return found;
+  }
+  return null;
 }

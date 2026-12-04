@@ -27,9 +27,10 @@
   active (see [Usage statistics](#usage-statistics)).
 - **You can share things with other people**, by link or through a
   connection between your accounts. What you share is encrypted too, and
-  **our server keeps no record of who is connected to whom.** Photos shared
-  with you carry an invisible mark, so that a copy passed on can be traced
-  to your account (see [Marks on shared photos](#marks-on-shared-photos)).
+  **our server keeps no record of who is connected to whom.** Photos and
+  videos shared with you carry an invisible mark, so that a copy passed on
+  can be traced to your account (see
+  [Marks on shared photos and videos](#marks-on-shared-photos-and-videos)).
 - You can export everything, or delete your account, at any time.
 
 ## Who we are
@@ -196,21 +197,21 @@ be careful which extensions you allow.
 - Either of you can remove a connection at any time. It ends for both of you,
   and you can also clear the About you shared from their card.
 
-### Marks on shared photos
+### Marks on shared photos and videos
 
 - When you open a photo that someone shared with you, your device hides a
   random code in its pixels. You can't see it, and it stays in the copy you
-  add to your journal, in your export, and in a screenshot.
+  add to your journal, in your export, and in a screenshot. A video you add
+  to your journal gets the same code in every frame.
 - Your device also sends us a note of the code, locked with a key that we
-  keep offline. The note says which account opened which shared photo, and
-  when. Our servers can't open it, and the stored note has no link to your
+  keep offline. The note says which account opened which shared photo or
+  video, and when. Our servers can't open it, and the stored note has no link to your
   account.
-- If a shared photo turns up where it shouldn't, we can read the code from
-  a copy and open its note. **We open a note only for a photo that someone
-  reports as passed on.**
+- If a shared photo or video turns up where it shouldn't, we can read the
+  code from a copy and open its note. **We open a note only for a photo or
+  video that someone reports as passed on.**
 - Notes are deleted after two years. Nothing links a note to your account
   until we open it, so deleting your account doesn't delete them.
-- Videos' own frames don't carry a mark yet; their preview pictures do.
 
 ## Information about other people
 
@@ -257,8 +258,8 @@ that only shows notifications. Nothing is used for tracking.
 - **What you store** is kept until you delete it. Deleting removes it from our
   live database and storage straight away.
 - **Shares and messages** are deleted when they end, as above.
-- **Notes of marks on shared photos** are deleted after two years, also
-  when the account that opened the photo is gone.
+- **Notes of marks on shared photos** and videos are deleted after two
+  years, also when the account that opened them is gone.
 - **When you delete your account**, everything in it is deleted straight away.
 - **Backups.** Our database provider keeps a rolling history for disaster
   recovery, and we back up the database every day, encrypted with a key that
@@ -327,8 +328,9 @@ Without a recovery email we can't check that the account is yours, so we
 can't help.
 
 **With our offline mark key, we can tell which account opened a shared
-photo** (see [Marks on shared photos](#marks-on-shared-photos)). We use it
-only when someone reports a shared photo passed on, and we keep a list of
+photo or video** (see
+[Marks on shared photos and videos](#marks-on-shared-photos-and-videos)).
+We use it only when someone reports one passed on, and we keep a list of
 each note we open.
 
 ## Legal requests

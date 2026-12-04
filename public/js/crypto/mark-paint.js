@@ -1,7 +1,10 @@
 // Puts the invisible mark (mark-embed.js) into an encoded photo: decoded on
-// an OffscreenCanvas, marked, and encoded again in its own type (JPEG or
-// WebP, as photo-prep.js makes them). Only the crypto Worker uses it, on
-// the shared photos it opens.
+// an OffscreenCanvas, marked, and encoded again as JPEG. Only the crypto
+// Worker uses it, on the shared photos it opens.
+//
+// The output is always JPEG. Chrome's WebP encoder at the app's qualities
+// (0.62 to 0.82) removes the mark from a real photo with flat areas. JPEG
+// keeps it at each of those qualities, for about half as many bytes again.
 
 import { embedMark } from "./mark-embed.js";
 import { photoType } from "./mark.js";
@@ -10,7 +13,7 @@ import { QUALITIES } from "../photo-fit.js";
 /**
  * @param {ArrayBuffer} bytes the photo, encoded
  * @param {Uint8Array} id the mark id
- * @returns {Promise<ArrayBuffer>} the photo with the mark, encoded
+ * @returns {Promise<ArrayBuffer>} the photo with the mark, as JPEG
  */
 export async function paintMark(bytes, id) {
   const type = photoType(new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength)));
@@ -23,9 +26,7 @@ export async function paintMark(bytes, id) {
     const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
     embedMark(image, id);
     context.putImageData(image, 0, 0);
-    let blob = await canvas.convertToBlob({ type, quality: QUALITIES[0] });
-    // A browser that cannot make WebP gives PNG, which is much larger.
-    if (blob.type !== type) blob = await canvas.convertToBlob({ type: "image/jpeg", quality: QUALITIES[0] });
+    const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: QUALITIES[0] });
     return blob.arrayBuffer();
   } finally {
     bitmap.close();

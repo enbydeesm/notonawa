@@ -272,7 +272,7 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
   (with C22, a code that opens the journal), notices, reading feedback,
   extra backups, restoring backups, the release clean-up, making the
   escrow and mark key pairs (`escrow-keys.mjs`), and reading a mark from a
-  passed-on photo (`mark-open.mjs`, UC42).
+  passed-on photo or video (`mark-open.mjs`, UC42).
 - **Access:** the Cloudflare account (deploys, D1, secrets) and the backup
   private key (PBKDF2-protected, never on Cloudflare).
 - **A local copy** (`npm run dev:local`, `scripts/dev-local.mjs`): the app
@@ -380,7 +380,7 @@ or an attacker who gets in).
 | DE47 | **Mailbox messages** (acceptances sealed with HPKE to the inviter's DE9. `m1.` messages under pair keys DE10: accepted, profile, removed, share, and challenge and proof (a key's holder proving it). AAD mailbox and counter) | C10 `mailbox_messages` | Sealed. The sender is not recorded | The recipient's C2 | Until acknowledged. 90 days unfetched. 100 waiting |
 | DE48 | **Safety numbers** (from both identity keys and account ids) | Computed on devices. QR `/verify#<number>` | Not secret | Anyone with both keys | Not stored |
 | DE49 | **Link requests** (public key, poll hash, sealed data key, approver) | C10 `link_requests` | The data key sealed with HPKE to DE12 | New device | 5 minutes |
-| DE55 | **Mark ids** (64 random bits for each share's file a device opens, invisible in the photo's pixels, `crypto/mark-embed.js`) | In the opened photo (preview, the copy added to the journal, its export, and any screenshot of them). C10 `marks` | None in the photo: random, and they point only to DE56 | Anyone with the photo and the decoder (`scripts/mark/`). The server | As the photo. In the log, as DE56 |
+| DE55 | **Mark ids** (64 random bits for each share's file a device opens, invisible in the photo's pixels, and in each frame of a video added, `crypto/mark-embed.js`) | In the opened photo (preview, the copy added to the journal, its export, and any screenshot of them), and in each frame of an added video. C10 `marks` | None in the photo: random, and they point only to DE56 | Anyone with the photo and the decoder (`scripts/mark/`). The server | As the photo. In the log, as DE56 |
 
 ### Operations
 
@@ -978,10 +978,12 @@ sequenceDiagram
 
 #### UC42. Reading the mark in a passed-on photo (operator)
 
-Someone sends the operator a photo or screenshot that a share's recipient
-passed on. On the offline computer, `scripts/mark-open.mjs` reads the
-mark id from the pixels (headless Chrome decodes the picture,
-`scripts/mark/decode.mjs` reads the mark), looks it up in the log, and
+Someone sends the operator a photo, a screenshot or a video that a
+share's recipient passed on. On the offline computer,
+`scripts/mark-open.mjs` reads the mark id from the pixels (headless
+Chrome decodes the picture, or a video's frames with mediabunny, and
+`scripts/mark/decode.mjs` reads the mark: in a video, from the mean of
+its frames, else from one frame), looks it up in the log, and
 opens its record with C23. It notes the look-up beside the key file.
 
 ```mermaid
@@ -1376,7 +1378,10 @@ with its photos sealed as mine. Each photo the Worker opens, thumbnail and
 full size, carries an invisible mark (DE55). The Worker logs the mark's
 record (DE56) before the photo leaves it, and refuses the photo if it
 cannot. A file keeps one mark id while the journal stays unlocked. A
-video's own frames get no mark yet, but its thumbnail does.
+video added to the journal gets the same mark id in every frame
+(`crypto/mark-video.js`): the Worker decodes it, marks each frame and
+encodes it again as H.264, and tells the page how far it is. The page
+shows only "Adding its visuals… 1 of 2 (40 %)", with no reason.
 
 ```mermaid
 sequenceDiagram
@@ -1420,7 +1425,9 @@ sequenceDiagram
     S->>R: the object
     R-->>S: DE41
     S-->>W: DE41
-    W->>W: opened with DE11, marked with its mark id, sealed as mine (DE32 or DE39)
+    W->>W: opened with DE11, marked with its mark id (a video: in each frame)
+    W-->>P: a video: how far it is, at each whole percent
+    W->>W: sealed as mine (DE32 or DE39)
     W->>S: uploaded, as in UC17
     S-->>W: uploaded
     W-->>P: adopted

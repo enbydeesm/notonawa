@@ -1,6 +1,7 @@
-// The invisible mark on a shared photo that a device opens (crypto/mark.js
-// says what the mark id means). Pure: it works on pixels, { width, height,
-// data } as ImageData holds them, and changes them in place.
+// The invisible mark on a shared photo that a device opens, and on each
+// frame of a shared video it adds (crypto/mark.js says what the mark id
+// means). Pure: it works on pixels, { width, height, data } as ImageData
+// holds them, and changes them in place.
 //
 // The mark is spread-spectrum noise in the luminance. A tile of 32 × 32
 // chips, each a square of `chip` pixels, repeats over the whole photo:
@@ -190,16 +191,27 @@ function texture(y, width, height) {
 }
 
 /**
+ * A video frame's mark is stronger, on chips of VIDEO_CHIP pixels or more.
+ * The encoder's H.264 at 1.2 Mbps, and then a screenshot of one frame
+ * shrunk to half size, wipe out a photo's mark. This one survives both.
+ * It changes the frame by about 40 dB PSNR (a photo: about 45 dB).
+ */
+export const VIDEO_CHIP = 6;
+const VIDEO_GAIN = 2;
+
+/**
  * Adds the mark to the photo's pixels, in place. A Uint8ClampedArray
  * rounds and clamps each change.
  * @param {{ width: number, height: number, data: Uint8ClampedArray }} image
  * @param {Uint8Array} id the mark id, ID_BYTES bytes
+ * @param {{ video?: boolean }} [options] video: the image is a video's frame
  */
-export function embedMark(image, id) {
+export function embedMark(image, id, { video = false } = {}) {
   const { width, height, data } = image;
   const { role, sign } = pattern();
   const bits = codedBits(id);
-  const chip = chipFor(width, height);
+  const chip = video ? Math.max(VIDEO_CHIP, chipFor(width, height)) : chipFor(width, height);
+  const gain = video ? VIDEO_GAIN : 1;
   const tex = texture(luminance(image), width, height);
   for (let r = 0; r < height; r++) {
     const row = (Math.floor(r / chip) % TILE) * TILE;
@@ -207,7 +219,7 @@ export function embedMark(image, id) {
       const k = row + (Math.floor(c / chip) % TILE);
       const value = role[k] < 0 ? sign[k] : sign[k] * bits[role[k]];
       const i = r * width + c;
-      const delta = value * Math.min(MOST, FLAT + TEXTURE * tex[i]);
+      const delta = gain * value * Math.min(MOST, FLAT + TEXTURE * tex[i]);
       const p = i * 4;
       data[p] += delta; data[p + 1] += delta; data[p + 2] += delta;
     }

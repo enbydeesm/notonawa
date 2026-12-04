@@ -118,9 +118,10 @@ export function shareFileObject({ shareId, linkKey, file }) {
  * link's key and sealed as mine in the crypto Worker, then uploaded.
  * @param {{ target: Item, shareId: string, linkKey: string,
  *   visual: { file: string, kind: "photo" | "video", mime: string, caption: string | null } }} args
+ * @param {(fraction: number) => void} [onProgress] how far a video is
  */
-export async function adoptSharedMedia({ target, shareId, linkKey, visual }) {
+export async function adoptSharedMedia({ target, shareId, linkKey, visual }, onProgress) {
   const id = crypto.randomUUID();
-  const sealed = await adoptShareFile({ shareId, key: linkKey, fileId: visual.file, kind: visual.kind, mediaId: id });
-  await uploadSealed({ item: target, id, kind: visual.kind, mime: visual.mime, ...sealed, caption: visual.caption });
+  const sealed = await adoptShareFile({ shareId, key: linkKey, fileId: visual.file, kind: visual.kind, mediaId: id }, onProgress);
+  await uploadSealed({ item: target, id, kind: visual.kind, ...sealed, caption: visual.caption });
 }

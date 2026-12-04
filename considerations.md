@@ -4687,9 +4687,59 @@ Choices, and the options we did not take:
   TrustMark or Video Seal resist more, but need onnxruntime-web, a model
   of several MB and `'wasm-unsafe-eval'` in the crypto Worker's CSP. The
   classical mark needs no package.
-- **Photos first.** Marking a video means decoding, marking and encoding
-  each frame in the Worker, which is slow on a phone. Its thumbnail is
-  marked now. Frames are in [roadmap.md](roadmap.md).
+- **A marked photo is always JPEG, not WebP** (2026-12-04). Chrome's WebP
+  at 0.62, 0.72 and 0.82 removed the mark from a real photo with flat
+  areas. At 0.9 the mark stayed, close to the edge. JPEG kept it at each
+  of those qualities (z = 14), and a 2048 px photo of 180 KB as WebP is
+  279 KB as JPEG. The unit tests use synthetic photos with more fine
+  texture, so the walkthrough now shares a WebP photo with flat areas.
+  - The added copy's `mime` comes from its bytes, so a marked WebP photo
+    is saved as "image/jpeg". The originals in the sender's journal stay
+    WebP.
+- **Videos: the same mark id in every frame** (built 2026-12-04,
+  `crypto/mark-video.js`). When a device adds a shared video to its
+  journal, the Worker decodes it with mediabunny, marks each frame, and
+  encodes it again as H.264 at `VIDEO_BITRATE`. The sound is copied as it
+  is. The `/open` preview shows only the thumbnail, which is a photo.
+  - **Stronger, on larger chips.** We tried the photo's mark through
+    Chrome's own H.264 encoder at 1.2 Mbps. One frame still read, but a
+    screenshot of a frame at 0.7× failed. Twice the strength on chips of
+    6 px or more reads from one frame, from the mean of the frames, and
+    from a screenshot of a frame at 0.5× and 0.7× with JPEG. It also reads
+    at 0.8 Mbps. The frame changes by about 40 dB PSNR (a photo: 45 dB).
+    Chips of 8 px leave too few tiles in a 480p frame.
+  - **The same id in each frame**, so that the reader can add the frames
+    together: the mark adds up, and the picture does not.
+  - **On real videos, single frames do not read reliably** (measured
+    2026-12-04, two phone videos prepared at 480 × 854). The synthetic
+    frames above have more fine texture and no motion. The H.264 encode
+    removes most of the mark from each frame, most where the picture
+    moves. We accept this limit: a copy of the file or a screen recording
+    holds many frames, and these leaks are the most likely.
+
+    | | Sailing (much motion) | Cat (little motion) |
+    |---|---|---|
+    | Frame change, with the second encode | 32.8 dB | 38.6 dB |
+    | Mean of 30 frames | z = 8.4 | z = 13.2 |
+    | Single frames that read | 0 of 6 | 2 of 6 |
+    | One frame at 0.7×, JPEG 70 | 0 of 6 | 1 of 6 |
+
+    Before the encode, one marked sailing frame read at z = 13.9. A higher
+    bitrate for the marked copy made the mean stronger (2 Mbps: z = 11.1,
+    3 Mbps: z = 13.0), but no single frame read. At 2 Mbps, a 3-minute
+    clip is about 45 MB, more than the 40 MB limit. A stronger mark would
+    be easier to see. So we keep 1.2 Mbps and today's strength.
+  - **About 17 ms a frame** in Chrome on a desktop, so about 90 s for a
+    3-minute clip, and longer on a phone. The page shows how far it is in
+    the words it uses for any visual ("Adding its visuals… 1 of 2 (40 %)"),
+    and never says why. The user chose that the screens do not tell of
+    the mark. The privacy policy does.
+  - **No H.264 encoder, no shared video.** A browser that cannot encode
+    H.264 cannot prepare its own videos either. We weighed an H.264
+    encoder in WebAssembly, as for AAC. But a build of OpenH264 that we
+    make ourselves has no patent cover from Cisco, x264 is GPL, and a
+    software encoder makes a slow job slower. That idea is in
+    [roadmap.md](roadmap.md).
 - **What it cannot do.** A changed client can skip the mark, and a blur, a
   rotation or a photo of a screen can break it. It deters and traces. It
   does not stop.

@@ -255,7 +255,7 @@ export const AREAS = [
     // The invisible mark on the shared photos a device opens, its log, and
     // reading one back offline.
     name: "marks",
-    files: ["src/marks/", "public/js/crypto/mark.js", "public/js/crypto/mark-embed.js", "public/js/crypto/mark-paint.js",
+    files: ["src/marks/", "public/js/crypto/mark.js", "public/js/crypto/mark-embed.js", "public/js/crypto/mark-paint.js", "public/js/crypto/mark-video.js",
       "public/js/crypto/mark-key.js", "scripts/mark/", "scripts/mark-open.mjs"],
     ui: ["share-items"],
   },

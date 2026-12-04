@@ -28,7 +28,7 @@ const policy = trustedTypes?.createPolicy("crypto-worker", {
 let worker = null;
 let unlocked = false;
 let nextId = 0;
-/** @type {Map<number, { resolve: (value: any) => void, reject: (err: Error) => void }>} */
+/** @type {Map<number, { resolve: (value: any) => void, reject: (err: Error) => void, onProgress?: (fraction: number) => void }>} */
 const waiting = new Map();
 /** @type {Set<() => void>} */
 const lockListeners = new Set();
@@ -56,9 +56,10 @@ function start() {
   const url = policy ? policy.createScriptURL(WORKER_URL) : WORKER_URL;
   const started = new Worker(url, { type: "module" });
   started.addEventListener("message", (event) => {
-    const { id, result, error } = event.data;
+    const { id, result, error, progress } = event.data;
     const call = waiting.get(id);
     if (!call) return;
+    if (progress !== undefined) return call.onProgress?.(progress);
     waiting.delete(id);
     if (error === undefined) call.resolve(result);
     else call.reject(error === "wrong-secret" ? new WrongSecret()
@@ -80,13 +81,14 @@ function fail(err) {
  * @param {string} op
  * @param {unknown} args
  * @param {Transferable[]} transfer buffers to hand over (PRF output)
+ * @param {(fraction: number) => void} [onProgress] how far a long operation is
  * @returns {Promise<any>}
  */
-function call(op, args, transfer = []) {
+function call(op, args, transfer = [], onProgress = undefined) {
   const target = start();
   const id = ++nextId;
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
+    waiting.set(id, { resolve, reject, onProgress });
     target.postMessage({ id, op, args }, transfer);
   });
 }
@@ -356,12 +358,13 @@ export function openShareThumb(args) {
 /**
  * A share's photo or video sealed as one of mine, bound to mediaId, as the
  * object to upload (the Worker fetches and opens it). Throws CantOpen if it
- * won't open.
+ * won't open. Its mime is what the bytes are: the mark makes a photo JPEG.
  * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", mediaId: string }} args
- * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number }>}
+ * @param {(fraction: number) => void} [onProgress] how far a video is
+ * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number, mime: string }>}
  */
-export function adoptShareFile(args) {
-  return call("adoptShareFile", args);
+export function adoptShareFile(args, onProgress) {
+  return call("adoptShareFile", args, [], onProgress);
 }
 
 /**
@@ -474,12 +477,14 @@ export function reshareFile(args) {
 
 /**
  * A share's photo or video sealed as one of my v3 files (format 2), under
- * a new key. Throws CantOpen if it won't open.
+ * a new key, with its mime as adoptShareFile's. Throws CantOpen if it
+ * won't open.
  * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", newFileId: string }} args
- * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number }>}
+ * @param {(fraction: number) => void} [onProgress] how far a video is
+ * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number, mime: string }>}
  */
-export function adoptShareAsFile(args) {
-  return call("adoptShareAsFile", args);
+export function adoptShareAsFile(args, onProgress) {
+  return call("adoptShareAsFile", args, [], onProgress);
 }
 
 /**

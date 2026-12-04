@@ -22,8 +22,8 @@ const PROMISES = [
   ["P8, P19, T31", "Both are gone after 30 days."],
   ["T53", "the backups keep the old recovery copy for up to 30 days."],
   ["P30", "it stays in the copy you add to your journal, in your export, and in a screenshot."],
-  ["P31", "We open a note only for a photo that someone reports as passed on."],
-  ["P31", "Notes of marks on shared photos** are deleted after two years"],
+  ["P31", "We open a note only for a photo or video that someone reports as passed on."],
+  ["P31", "Notes of marks on shared photos** and videos are deleted after two"],
 ];
 
 describe("PRIVACY.md", () => {

@@ -2,7 +2,7 @@
 // its offline decoder (scripts/mark/decode.mjs): the mark stays invisible
 // and reads back after what a screenshot and a recompression do.
 import { describe, it, expect } from "vitest";
-import { embedMark, codedBits, payloadBits, chipFor, CODED, BITS } from "../../public/js/crypto/mark-embed.js";
+import { embedMark, codedBits, payloadBits, chipFor, CODED, BITS, VIDEO_CHIP } from "../../public/js/crypto/mark-embed.js";
 import { decodeMark, viterbi } from "../../scripts/mark/decode.mjs";
 import { photo, resize, crop, jpegY, noise, shift, psnr } from "./mark-images.js";
 
@@ -76,5 +76,24 @@ describe("the mark on a photo", { timeout: 120_000 }, () => {
 
   it("reads back from a thumbnail at its own size", () => {
     expect(idOf(decodeMark(marked(320, 240).pic))).toEqual([...ID]);
+  });
+});
+
+describe("the mark on a video's frame", { timeout: 120_000 }, () => {
+  const plain = photo(854, 480, 9);
+  const frame = { width: 854, height: 480, data: new Uint8ClampedArray(plain.data) };
+  embedMark(frame, ID, { video: true });
+
+  it("is stronger than a photo's, and still changes the frame little (PSNR 38 dB or more)", () => {
+    const asPhoto = { width: 854, height: 480, data: new Uint8ClampedArray(plain.data) };
+    embedMark(asPhoto, ID);
+    expect(psnr(plain.data, frame.data)).toBeGreaterThan(38);
+    expect(psnr(plain.data, frame.data)).toBeLessThan(psnr(plain.data, asPhoto.data));
+  });
+
+  it("P30: is on chips of 6 pixels or more, and reads back from a screenshot of one frame at half size", () => {
+    expect(decodeMark(frame)?.chip).toBeGreaterThanOrEqual(VIDEO_CHIP - 0.5);
+    expect(idOf(decodeMark(jpegY(resize(frame, 0.5), 70)))).toEqual([...ID]);
+    expect(idOf(decodeMark(jpegY(resize(frame, 0.7), 60)))).toEqual([...ID]);
   });
 });

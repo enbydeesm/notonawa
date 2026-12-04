@@ -2115,7 +2115,7 @@ and exports. One more:
 - **Tests:** `walkthrough account.mjs`, `api/backup.test.js`,
   `api/escrow.test.js`, `unit/privacy-text.test.js`.
 
-**P30. A recipient screenshots a shared photo and passes it on.**
+**P30. A recipient screenshots a shared photo or video and passes it on.**
 - **Category:** Data disclosure.
 - **Actor:** A4, A5.
 - **Data subject:** DS1, DS3.
@@ -2130,13 +2130,21 @@ and exports. One more:
 - **Mitigation:** the crypto Worker puts an invisible mark (DE55) into
   each shared photo it opens, and logs its record (DE56) first. The mark
   survives a screenshot, scaling to between about 0.4 and 1.3 times,
-  cropping and JPEG at quality 60. With UC42 the operator learns which
-  account opened the photo. This deters, and it traces. It does not stop
-  a leak:
+  cropping and JPEG at quality 60. A video added to a journal gets the
+  same mark in every frame, stronger and on larger chips. The reader adds
+  the frames together, so the mark survives H.264 at 1.2 Mbps in a copy
+  of the file or a screen recording.
+  With UC42 the operator learns which account opened the photo or video.
+  This deters, and it traces. It does not stop a leak:
   - A changed client can skip the mark, and strong edits (blur, rotation,
     a photo of a screen) can break it.
   - A thumbnail screenshot at half size or smaller rarely reads.
-  - A video's own frames get no mark yet.
+  - A video copy encoded again at a low bitrate (below about 0.6 Mbps)
+    loses the mark. The `/open` preview shows only a video's thumbnail.
+  - A screenshot of one video frame holds the mark only by chance. The
+    H.264 encode removes most of it from each frame, most where the
+    picture moves. Two real phone videos read from the mean of 30 frames
+    (z = 8.4 and 13.2), but only 2 of 12 single frames read.
   - Production and dev have no mark key yet, so they mark nothing.
 - **Status:** Partly mitigated.
 - **Tests:** `walkthrough share-items.mjs`, `unit/mark-embed.test.js`,
@@ -2451,9 +2459,9 @@ And for the privacy threats:
   connection routes go), P27, and P29 once the new policy is released.
 - **Accepted:** P28: an escrowed journal can be ordered open. The user
   can turn operator recovery off.
-- **Partly mitigated:** P30: the mark deters and traces a passed-on photo,
-  but cannot stop one. Worth doing next: marks in videos' frames, and the
-  mark keys for production and dev.
+- **Partly mitigated:** P30: the mark deters and traces a passed-on photo
+  or video, but cannot stop one. Worth doing next: the mark keys for
+  production and dev.
 - **Accepted:** P31: the mark log's records, sealed to the offline key,
   link a passed-on photo to an account for 730 days.
 - **Accepted:** P1–P4, P6–P11, P13–P15, P17, P19 and P25: inherent to sharing or

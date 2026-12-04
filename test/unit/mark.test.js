@@ -99,20 +99,25 @@ describe("the photo's type", () => {
 describe("marking the shared photos the crypto Worker opens", () => {
   const SHARE = "share-1";
   const THUMB = new Uint8Array(20).fill(1), FULL = new Uint8Array(300).fill(2);
+  /** A WebP's first bytes, then anything. */
+  const WEBP = new Uint8Array([...new TextEncoder().encode("RIFF\0\0\0\0WEBP"), ...FULL]);
 
   /**
    * A Worker with one shared photo or video, and a mark log that answers
    * with the statuses given, then 201.
-   * @param {{ statuses?: number[], kind?: "photo" | "video", noKey?: boolean }} [options]
+   * The fake mark makes a photo JPEG, as the real one does.
+   * @param {{ statuses?: number[], kind?: "photo" | "video", noKey?: boolean, full?: Uint8Array }} [options]
    */
-  async function setUp({ statuses = [], kind = "photo", noKey = false } = {}) {
+  async function setUp({ statuses = [], kind = "photo", noKey = false, full = FULL } = {}) {
     const { key, seed } = await localhost();
     const linkKey = newShareKey();
-    const sealed = await sealShareFile({ shareId: SHARE, fileId: "f1", key: linkKey, video: kind === "video", thumb: THUMB.slice().buffer, full: FULL.slice().buffer });
+    const sealed = await sealShareFile({ shareId: SHARE, fileId: "f1", key: linkKey, video: kind === "video", thumb: THUMB.slice().buffer, full: full.slice().buffer });
     /** @type {{ id: string, sealed: string }[]} */
     const posted = [];
     /** @type {Uint8Array[]} */
     const painted = [];
+    /** @type {Uint8Array[]} */
+    const videos = [];
     const replies = [...statuses];
     const vault = new VaultCore(undefined, undefined,
       async (_share, _file, part) => (part === "thumb" ? sealed.body.slice(0, sealed.thumbBytes) : sealed.body.slice(sealed.thumbBytes)),
@@ -124,18 +129,23 @@ describe("marking the shared photos the crypto Worker opens", () => {
         },
         async paint(bytes, id) {
           painted.push(id);
-          return new Uint8Array([...new Uint8Array(bytes), 9]).buffer;
+          return new Uint8Array([0xff, 0xd8, ...new Uint8Array(bytes), 9]).buffer;
+        },
+        async paintVideo(bytes, id, onProgress) {
+          videos.push(id);
+          onProgress?.(0.5);
+          return new Uint8Array([...new Uint8Array(bytes), 8]).buffer;
         },
       });
     await vault.setup({ userId: "me", code: /** @type {string} */ (readRecoveryCode(newRecoveryCode())) });
     const args = { shareId: SHARE, key: toBase64url(linkKey), fileId: "f1", kind };
-    return { vault, args, posted, painted, seed };
+    return { vault, args, posted, painted, videos, seed };
   }
 
   it("P30: logs one mark for a file, and puts it in its thumbnail and its full size", async () => {
     const { vault, args, posted, painted, seed } = await setUp();
     const thumb = new Uint8Array(await vault.openShareThumb(args));
-    expect(thumb).toEqual(new Uint8Array([...THUMB, 9]));
+    expect(thumb).toEqual(new Uint8Array([0xff, 0xd8, ...THUMB, 9]));
     await vault.adoptShareFile({ ...args, mediaId: "m1" });
     expect(posted).toHaveLength(1);
     expect(painted).toHaveLength(3);
@@ -146,8 +156,8 @@ describe("marking the shared photos the crypto Worker opens", () => {
 
   it("P30: gives no photo out when the mark cannot be logged, and logs it on the next try", async () => {
     const { vault, args, posted } = await setUp({ statuses: [500] });
-    await expect(vault.openShareThumb(args)).rejects.toThrow("Couldn't open the shared photo");
-    expect(new Uint8Array(await vault.openShareThumb(args))).toEqual(new Uint8Array([...THUMB, 9]));
+    await expect(vault.openShareThumb(args)).rejects.toThrow("Couldn't open a shared photo or video");
+    expect(new Uint8Array(await vault.openShareThumb(args))).toEqual(new Uint8Array([0xff, 0xd8, ...THUMB, 9]));
     expect(posted).toHaveLength(2);
   });
 
@@ -159,10 +169,32 @@ describe("marking the shared photos the crypto Worker opens", () => {
     expect(markIdHex(painted[0])).toBe(posted[1].id);
   });
 
-  it("leaves a video's own frames as they are, and marks its thumbnail", async () => {
-    const { vault, args, painted } = await setUp({ kind: "video" });
-    await vault.adoptShareFile({ ...args, mediaId: "m1" });
-    expect(painted).toHaveLength(1);
+  it("P30: marks a video's thumbnail and each of its frames with one mark id, and says how far it is", async () => {
+    const { vault, args, posted, painted, videos } = await setUp({ kind: "video" });
+    /** @type {number[]} */
+    const steps = [];
+    await vault.adoptShareFile({ ...args, mediaId: "m1" }, (f) => steps.push(f));
+    await vault.adoptShareAsFile({ ...args, newFileId: "n1" }, (f) => steps.push(f));
+    expect(posted).toHaveLength(1);
+    expect([painted.length, videos.length]).toEqual([2, 2]);
+    for (const id of [...painted, ...videos]) expect(markIdHex(id)).toBe(posted[0].id);
+    expect(steps).toEqual([0.5, 0.5]);
+  });
+
+  it("T55: gives no video out when its mark cannot be logged", async () => {
+    const { vault, args, videos } = await setUp({ kind: "video", statuses: [500] });
+    await expect(vault.adoptShareFile({ ...args, mediaId: "m1" })).rejects.toThrow("Couldn't open a shared photo or video");
+    expect(videos).toHaveLength(0);
+  });
+
+  it("P30: gives an added copy the type of its bytes: a marked WebP photo is JPEG, a video MP4", async () => {
+    const photo = await setUp({ full: WEBP });
+    expect((await photo.vault.adoptShareFile({ ...photo.args, mediaId: "m1" })).mime).toBe("image/jpeg");
+    expect((await photo.vault.adoptShareAsFile({ ...photo.args, newFileId: "n1" })).mime).toBe("image/jpeg");
+    const video = await setUp({ kind: "video" });
+    expect((await video.vault.adoptShareFile({ ...video.args, mediaId: "m1" })).mime).toBe("video/mp4");
+    const unmarked = await setUp({ full: WEBP, noKey: true });
+    expect((await unmarked.vault.adoptShareAsFile({ ...unmarked.args, newFileId: "n1" })).mime).toBe("image/webp");
   });
 
   it("marks nothing where the site has no mark key", async () => {

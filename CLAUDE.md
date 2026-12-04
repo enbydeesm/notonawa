@@ -486,13 +486,23 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `crypto/mark-embed.js` (pure: the invisible mark, a 64-bit id and a
   CRC-16 in a rate 1/3 convolutional code, spread over tiles of 32 × 32
   chips in the luminance, a quarter of them sync; `embedMark` on
-  ImageData; its decoder is `scripts/mark/decode.mjs`, never shipped),
-  `crypto/mark-paint.js` (the crypto Worker's: a photo decoded on an
-  OffscreenCanvas, marked, encoded again in its type). The Worker's
-  `#openShared` marks every shared photo and video thumbnail it opens
-  (the `/open` preview, `adoptShareFile`, `adoptShareAsFile`), one mark
-  id per file while unlocked, logged with `POST /api/marks` first: the
-  photo does not open if the log refuses. No key for the site: no mark.
+  ImageData, with `{ video: true }` twice as strong on chips of
+  `VIDEO_CHIP`, 6 px, or more; its decoder is `scripts/mark/decode.mjs`,
+  never shipped), `crypto/mark-paint.js` (the crypto Worker's: a photo
+  decoded on an OffscreenCanvas, marked, encoded again as JPEG, as
+  Chrome's WebP removes the mark; the adopted copy's `mime` follows its
+  bytes),
+  `crypto/mark-video.js` (the crypto Worker's: `paintVideo`, a video's
+  every frame marked through mediabunny's `Conversion` and encoded again
+  as H.264 at `VIDEO_BITRATE`, the sound copied; no H.264 encoder: "This
+  browser cannot add shared videos."). The Worker's `#openShared` marks
+  every shared photo and video it opens (the `/open` preview,
+  `adoptShareFile`, `adoptShareAsFile`), one mark id per file while
+  unlocked, logged with `POST /api/marks` first: the photo or video does
+  not open if the log refuses. No key for the site: no mark. A video's
+  progress goes to the page (`call`'s `onProgress` in `vault.js`, the
+  Worker's `progress`, each whole percent), shown by `open-item.js` as
+  "Adding its visuals… 1 of 2 (40 %)": the screens never say why.
   `crypto/link.js` (pure: signing in on a new device: the binding, the
   public key's hash in the QR code, the 2-digit number (typed on the
   approving device, `readNumber`), `/link#<id>.<hash>`, the data key
@@ -1198,9 +1208,10 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   (`scripts/mark/localhost.enc` for tests). Production and dev have none
   yet, so their photos get no mark.
 - `node scripts/mark-open.mjs <picture> [--key <file>] [--remote | --dev]`
-  (or `--id <mark id>`): reads the mark from a passed-on photo or
-  screenshot (headless Chrome decodes it, `scripts/mark/pixels.mjs`; set
-  `CHROME_PATH`), finds its row, and with the mark key opens its record
+  (or `--id <mark id>`): reads the mark from a passed-on photo,
+  screenshot or video (headless Chrome decodes it, `scripts/mark/pixels.mjs`:
+  a video's frames with mediabunny, read as their mean, else one by one;
+  set `CHROME_PATH`), finds its row, and with the mark key opens its record
   (`MARK_PASSPHRASE` or asks), noting each one in `<key file>.log`.
 - `node scripts/backup-keys.mjs`: makes the daily backups' key pair once
   (the public half goes in `wrangler.jsonc` as `BACKUP_PUBLIC_KEY`).
