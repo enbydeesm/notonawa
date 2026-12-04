@@ -44,7 +44,7 @@ export function ropeHint({ erasing, layingKind, points, chosen, sliding, hardpoi
   if (chosen === "cinch") return "Shorten the cinch to pull the upline aside. Tap Cinch again when you're done.";
   if (chosen === "body cinch") return "Shorten the cinch to draw them together. Tap Cinch again when you're done.";
   if (chosen === "rope" && sliding) return "Tap Slide again when it's in place.";
-  if (chosen === "rope") return "Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the black ×.";
+  if (chosen === "rope") return "Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the white point, or the black × if none is chosen.";
   if (wrapping) return "Wrap: tap an arm, a leg or the body to lay a turn of rope round it there.";
   if (hardpoint === "hashira") return "Tap the body to lay a rope. Tap the hashira to tie to it, or a rope to choose it.";
   if (hardpoint) return `Tap the body to lay a rope. Tap the ${hardpoint} for an upline, or a rope to choose it.`;
@@ -66,8 +66,8 @@ export function hardpointLostNote(hardpoint, lost) {
 
 /**
  * What to say once a rope's point is taken out by its dot.
- * @param {number} others cinches and added ropes that went with it (their
- *   places along the rope are counted in its points)
+ * @param {number} others cinches and added ropes that went with it (only
+ *   when the rope itself went: otherwise they stay where they are on it)
  * @param {boolean} whole the rope itself went (it had two points)
  * @returns {string}
  */

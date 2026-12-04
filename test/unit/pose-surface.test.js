@@ -191,17 +191,80 @@ describe("a rope's points, moved and taken out", () => {
     expect(page.movePoint(pose, 5, 0, page.bonePoint("spine", [0, 0, 0]))).toBe(pose);
   });
 
-  it("takes a point out, and with it what was tied on that rope; a rope of two points goes altogether", () => {
+  it("takes a point out, what's tied on the rope staying where it was on it; a rope of two points goes altogether", () => {
     const pose = base();
+    // The first point: the added rope, tied on the second stretch, stays, on what's now the first.
     const fewer = page.removePoint(pose, 0, 0);
-    expect(fewer.ropes.length).toBe(1);
+    expect(fewer.ropes.length).toBe(2);
     expect(fewer.ropes[0].p).toEqual(pose.ropes[0].p.slice(1));
+    expect(fewer.ropes[1].p).toEqual([["rope", 0, 0, 500], ["l_elbow", 0, 0, 0]]);
     // Nothing tied on it: only the point goes.
     const alone = { ...pose, ropes: [pose.ropes[0]] };
     expect(page.removePoint(alone, 0, 2).ropes[0].p.length).toBe(3);
     const short = { ...page.newPose(), ropes: [rope([["chest", 0, 0, 100], ["chest", 100, 0, 0]])] };
     expect(page.removePoint(short, 0, 0).ropes).toEqual([]);
+    // A rope of two points going takes what's tied on it with it.
+    const tiedOnShort = { ...short, ropes: [...short.ropes, rope([page.ropeSpot(0, 0, 0.5), ["l_elbow", 0, 0, 0]])] };
+    expect(page.removePoint(tiedOnShort, 0, 1).ropes).toEqual([]);
     // The ring's point can't be taken out by a dot.
     expect(page.removePoint(pose, 0, 3)).toBe(pose);
+  });
+
+  it("taking out a point far from a rope tied on doesn't move it or take it off", () => {
+    // Five points; the added rope tied on the last stretch, the cinch on the first.
+    const long = { ...page.newPose(), ropes: [
+      rope([["chest", 0, 0, 100], ["chest", 100, 0, 0], ["chest", 0, 0, -100], ["chest", -100, 0, 0], ["chest", 0, 50, 100]]),
+      rope([page.ropeSpot(0, 3, 0.25), ["l_elbow", 0, 0, 0]]),
+      { ...rope([page.ropeSpot(0, 0, 0.5), ["r_elbow", 0, 0, 0]]), l: 10 },
+    ] };
+    const out = page.removePoint(long, 0, 2, 0.4);
+    expect(out.ropes.length).toBe(3);
+    // Past the point: one stretch earlier, the same way along.
+    expect(out.ropes[1].p[0]).toEqual(["rope", 0, 2, 250]);
+    // Before it: untouched.
+    expect(out.ropes[2].p[0]).toEqual(["rope", 0, 0, 500]);
+  });
+
+  it("joins the two stretches by a point taken out, by their share of the length", () => {
+    const long = { ...page.newPose(), ropes: [
+      rope([["chest", 0, 0, 100], ["chest", 100, 0, 0], ["chest", 0, 0, -100], ["chest", -100, 0, 0]]),
+      rope([page.ropeSpot(0, 0, 0.5), ["l_elbow", 0, 0, 0]]),
+      rope([page.ropeSpot(0, 1, 0.5), ["r_elbow", 0, 0, 0]]),
+    ] };
+    // The first stretch was 40% of the two: halfway along it is 20% of the
+    // joined one; halfway along the second, 40% + 30%.
+    const out = page.removePoint(long, 0, 1, 0.4);
+    expect(out.ropes[1].p[0]).toEqual(["rope", 0, 0, 200]);
+    expect(out.ropes[2].p[0]).toEqual(["rope", 0, 0, 700]);
+    // The last point taken out: one on the last stretch goes to the new end.
+    const onLast = { ...long, ropes: [...long.ropes, rope([page.ropeSpot(0, 2, 0.5), ["chest", 0, 0, 0]])] };
+    const end = page.removePoint(onLast, 0, 3);
+    expect(end.ropes.map((r) => r.p[0])).toEqual([["chest", 0, 0, 100], ["rope", 0, 0, 500], ["rope", 0, 1, 500], ["rope", 0, 1, 1000]]);
+  });
+
+  it("Cinch and Add rope from a point start exactly there", () => {
+    const pose = base();
+    expect(page.pointSpot(pose.ropes[0], 0, 0)).toEqual(["rope", 0, 0, 0]);
+    expect(page.pointSpot(pose.ropes[0], 0, 2)).toEqual(["rope", 0, 2, 0]);
+    expect(page.pointSpot(pose.ropes[0], 0, 3)).toEqual(["rope", 0, 2, 1000]);
+  });
+
+  it("moves where an added rope or cinch is tied on, only to a rope it can be tied to", () => {
+    const pose = { ...base(), ropes: [...base().ropes,
+      rope([["chest", 0, 0, 100], ["r_elbow", 0, 0, 0]]),
+      { ...rope([page.ropeSpot(0, 0, 0.5), ["chest", 0, 0, 0]]), l: 10 }] };
+    // Along the same rope.
+    const along = page.moveSpot(pose, 1, 0, page.ropeSpot(0, 2, 0.3));
+    expect(along.ropes[1].p).toEqual([["rope", 0, 2, 300], ["l_elbow", 0, 0, 0]]);
+    expect(along.ropes.filter((_, i) => i !== 1)).toEqual(pose.ropes.filter((_, i) => i !== 1));
+    // Onto a later rope, or itself: not for an added rope (it's tied to one before it).
+    expect(page.moveSpot(pose, 1, 0, page.ropeSpot(2, 0, 0.5))).toBe(pose);
+    expect(page.moveSpot(pose, 1, 0, page.ropeSpot(1, 0, 0.5))).toBe(pose);
+    // Only an added rope's first point; not a point on the body.
+    expect(page.moveSpot(pose, 1, 1, page.ropeSpot(0, 0, 0.5))).toBe(pose);
+    // A cinch's spot, onto another rope; not onto a cinch.
+    const cinch = page.moveSpot(pose, 3, 0, page.ropeSpot(2, 0, 0.5));
+    expect(cinch.ropes[3].p[0]).toEqual(["rope", 2, 0, 500]);
+    expect(page.moveSpot(pose, 1, 0, page.ropeSpot(3, 0, 0.5))).toBe(pose);
   });
 });

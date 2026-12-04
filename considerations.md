@@ -4617,3 +4617,25 @@ How long the journal stays unlocked without use is the account's choice:
   address is still that view (it is, as a lock keeps the address).
 - A form opened from another (a plan's linked tie) opens again on its own:
   saving it no longer reloads the one under it.
+
+## Poser: tie-on spots kept through Remove point, and moved by dragging (December 2026)
+
+- **Remove point keeps what's tied on the rope.** A cinch's or added rope's
+  spot is a stretch of the rope and a place along it, so a point taken out
+  used to drop everything tied on that rope, near the point or not
+  (`relink` drops what's on a rope whose points changed in number).
+  `removePoint` now moves the spots instead, as `insertPoint` already did:
+  the two stretches by the point become one, a spot on either put at its
+  place on it by their lengths as drawn (`fraction`, from the editor), and a
+  spot on a stretch past an end point taken out goes to the new end. Only
+  the whole rope going takes them with it.
+- **The tie-on spot has a dot** when its cinch or added rope is chosen,
+  dragged along the rope under the finger (`moveSpot`: another rope it can
+  be tied to too, an added rope only to one before it, a cinch not to a
+  cinch; nowhere else it stays put), one change for Undo.
+- **Cinch and Add rope start from the chosen point** (`pointSpot`, exactly
+  there) when one's chosen, or the × where the rope was tapped when none
+  is. Weighed: dropping the × and always starting from a point. Not done:
+  a stretch hanging in the air (an upline) has no points and can't have
+  any, as points sit on the body, and cinching uplines together or tying
+  a rope on one needs a spot along it.

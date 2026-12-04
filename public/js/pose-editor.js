@@ -61,8 +61,8 @@ import {
   PICK_COLORS as COLORS, WIDTHS, HARDPOINT_RANGES, SHIFT_RANGE, RING_POINT, newPose, readPose, setJoint, setBody, setLift, setShift,
   setCamera, panCamera, typedNumber, clamp, maxInset, hangs, onBody, layerOf, setLayer, withLayer, setSeeThrough, setLocked,
   hardpointOf, setHardpoint, moveHardpoint, hardpointPointsLost, bambooPoint, hashiraPoint,
-  bonePoint, addPoint, movePoint, removePoint, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
-  samePose, isCinch, isUpline, setRopeColor, setGroupColor, removeHarnesses, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, forSaving, moveAlongBamboo,
+  bonePoint, addPoint, movePoint, removePoint, moveSpot, pointSpot, carryOn, MAX_ROPE_POINTS, ROPE_RADIUS, finishRope, removeRope, cantAdd, withPosture, startHistory, change, look, undo, redo,
+  samePose, isCinch, isUpline, setRopeColor, setGroupColor, removeHarnesses, MAX_ROPES, hasLength, pullsUplines, canSeesaw, setSeesaw, cantCinch, cantCinchAt, cantAddTo, addCinch, setCinchLength, setSlack, SLACK_RANGE, ropeSpot, ROPE, forSaving, moveAlongBamboo,
 } from "./pose-format.js";
 import { poseView, poseImage } from "./pose-scene.js";
 import { SHAPE_RANGES, SHAPE_SLIDERS, DEFAULT_SHAPE, standingLift, sameShape } from "./figure-body.js";
@@ -1310,17 +1310,34 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       return ends.length ? ends[0] : rope.p.findIndex((p) => p[0] === "bamboo");
     }
 
-    /** The spot chosen on a rope (the dot), or a cinch's or added rope's first point while it's laid. @returns {RopePoint | null} */
+    /**
+     * The spot chosen on a rope (the ×), or a cinch's or added rope's first
+     * point while it's laid. None while a point is chosen: Cinch and Add
+     * rope start from it instead.
+     * @returns {RopePoint | null}
+     */
     function chosenSpot() {
       if (laying && layingKind !== "rope") return laying.p[0] ?? null;
-      if (!chosen) return null;
+      if (!chosen || chosenPoint() >= 0) return null;
       return isCinch(current().ropes[chosen.index]) ? null : ropeSpot(chosen.index, chosen.segment, chosen.along);
     }
 
-    /** "Add cinch": a cinch laid from the dot, point by point, tied when finished. */
+    /**
+     * Where Cinch and Add rope start: the point chosen (white), exactly, or
+     * else the × where the rope was tapped.
+     * @returns {RopePoint | null}
+     */
+    function startSpot() {
+      if (!chosen) return null;
+      const k = chosenPoint();
+      return k >= 0 ? pointSpot(history.pose.ropes[chosen.index], chosen.index, k) : ropeSpot(chosen.index, chosen.segment, chosen.along);
+    }
+
+    /** "Add cinch": a cinch laid from the chosen point or the ×, point by point, tied when finished. */
     function startCinch() {
-      if (!chosen) return;
-      laying = { c: color, w: width, p: [ropeSpot(chosen.index, chosen.segment, chosen.along)] };
+      const start = startSpot();
+      if (!chosen || !start) return;
+      laying = { c: color, w: width, p: [start] };
       layingKind = "cinch";
       chosen = null;
       sliding = null;
@@ -1328,15 +1345,16 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       drawAll();
     }
 
-    /** "Add rope": a new rope tied on at the dot, laid as any rope is. */
+    /** "Add rope": a new rope tied on at the chosen point or the ×, laid as any rope is. */
     function startAdded() {
-      if (!chosen) return;
+      const start = startSpot();
+      if (!chosen || !start) return;
       const problem = cantAddTo(history.pose, chosen.index);
       if (problem) {
         sayRope(problem, true);
         return;
       }
-      laying = { c: color, w: width, p: [ropeSpot(chosen.index, chosen.segment, chosen.along)] };
+      laying = { c: color, w: width, p: [start] };
       layingKind = "added";
       chosen = null;
       sliding = null;
@@ -1820,6 +1838,22 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         return;
       }
       if (held) {
+        const point = history.pose.ropes[held.index]?.p[held.k];
+        if (point?.[0] === ROPE) {
+          // Where a cinch or added rope is tied on: it slides along the
+          // rope under the finger, its own or another it can be tied to.
+          const hit = view.pick(x, y, { ropes: true, skip: held.index });
+          if (hit?.kind === "rope") {
+            posed(measuring, history.pose);
+            const { segment, along } = spotOn(measuring, history.pose, hit.index, hit.point);
+            const next = moveSpot(history.pose, held.index, held.k, ropeSpot(hit.index, segment, along));
+            if (next !== history.pose) {
+              draft = next;
+              drawSoon();
+            }
+          }
+          return;
+        }
         // The point follows the finger over the skin; off the body, it stays where it last was.
         const hit = view.pick(x, y);
         if (hit?.kind === "body") {
@@ -1871,15 +1905,22 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     };
 
     /**
-     * Takes a point out of the chosen rope (its dot tapped). What was tied
-     * on that rope goes with it, as their places along it are counted in
-     * its points, and it says so; Undo brings it all back.
+     * Takes a point out of the chosen rope (Remove point). What's tied on
+     * that rope stays where it is on it (the two stretches by the point
+     * joined, by their lengths as drawn), unless the whole rope goes; Undo
+     * brings it all back.
      * @param {number} index the rope's @param {number} k the point's
      */
     function takeOutPoint(index, k) {
       const before = history.pose.ropes;
       const whole = before[index].p.length <= 2;
-      const next = removePoint(history.pose, index, k);
+      let fraction = 0.5;
+      if (!whole && k > 0 && k < before[index].p.length - 1) {
+        posed(measuring, history.pose);
+        const a = segmentLength(measuring, history.pose, index, k - 1), b = segmentLength(measuring, history.pose, index, k);
+        if (a + b > 0) fraction = a / (a + b);
+      }
+      const next = removePoint(history.pose, index, k, fraction);
       // Still there: the rope stays chosen, on a stretch it still has, no point chosen.
       chosen = whole || !chosen ? null : { index: chosen.index, along: chosen.along, segment: Math.min(chosen.segment, next.ropes[index].p.length - 2) };
       commit(next);

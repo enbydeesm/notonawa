@@ -751,7 +751,11 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   before or after along the rope; Remove point; while laying, the last
   point laid's, its layer changed there) and one setting's box; on the
   view, the chosen rope's points are small dark dots, the one chosen
-  white, moving a point when dragged and choosing it when tapped, and
+  white, moving a point when dragged and choosing it when tapped (a
+  cinch's or added rope's tie-on spot has one too, sliding it along a
+  rope it can be tied to, `moveSpot`; Cinch and Add rope start from the
+  chosen point, `pointSpot`, or the × where the rope was tapped; Remove
+  point leaves what's tied on the rope where it was), and
   Wrap, under undo and redo, lays turns)
   and `pose-hints.js` (pure: the view's hint and the Rope tab's help);
   `pose-popover.js` (the color's and thickness's one-row popovers, over

@@ -448,13 +448,15 @@ function addedFits(ropes, rope, index) {
 /**
  * Ropes after some are changed or taken out: `next[i]` is rope i as it is
  * now, or null if it's gone. A cinch goes with a rope it's on, or one
- * whose points changed in number (its segments have); the rest are
+ * whose points changed in number (its segments have), unless the spots on
+ * it were moved to match (`remapped`, removePoint); the rest are
  * renumbered, and a rope that can't be a see-saw any more isn't one.
  * @param {Rope[]} ropes
  * @param {(Rope | null)[]} next
+ * @param {number} [remapped] a rope whose points changed in number, the spots on it already moved
  * @returns {Rope[]}
  */
-function relink(ropes, next) {
+function relink(ropes, next, remapped = -1) {
   // A cinch or added rope goes with what it's on, which can be one going
   // too: dropped until none more go.
   let kept = next;
@@ -462,7 +464,7 @@ function relink(ropes, next) {
     const now = kept;
     kept = now.map((rope, i) => {
       if (!rope || !(isCinch(rope) || isAdded(rope))) return rope;
-      const same = rope.p.every((p) => p[0] !== ROPE || now[p[1]]?.p.length === ropes[p[1]]?.p.length);
+      const same = rope.p.every((p) => p[0] !== ROPE || p[1] === remapped || now[p[1]]?.p.length === ropes[p[1]]?.p.length);
       return same && (isCinch(rope) ? cinchFits(now, rope) : addedFits(now, rope, i)) ? rope : null;
     });
     changed = kept.some((rope, i) => rope !== now[i]);
@@ -593,6 +595,40 @@ export function moveAlongBamboo(pose, index, point, cm) {
  * @returns {RopePoint}
  */
 export const ropeSpot = (rope, segment, along) => [ROPE, rope, segment, clamp(along * 1000, [20, 980])];
+
+/**
+ * A spot on a rope anywhere along a segment, ends included: where one
+ * already tied on is moved to as points come and go.
+ * @param {number} rope @param {number} segment @param {number} along 0 to 1
+ * @returns {RopePoint}
+ */
+const spotAt = (rope, segment, along) => [ROPE, rope, segment, clamp(along * 1000, [0, 1000])];
+
+/**
+ * The spot exactly at one of a rope's points, for Cinch and Add rope from
+ * the point chosen: the start of the segment after it, or the end of the
+ * last one.
+ * @param {Rope} rope @param {number} index the rope's @param {number} k the point's
+ * @returns {RopePoint}
+ */
+export const pointSpot = (rope, index, k) => (k < rope.p.length - 1 ? spotAt(index, k, 0) : spotAt(index, k - 1, 1));
+
+/**
+ * A cinch's or added rope's spot on a rope moved (its dot dragged along a
+ * rope, or onto another it can be tied to). As it was if it can't go there.
+ * @param {Pose} pose @param {number} index the cinch's or added rope's @param {number} k the spot's place in it
+ * @param {RopePoint} spot where it goes
+ * @returns {Pose}
+ */
+export function moveSpot(pose, index, k, spot) {
+  const rope = pose.ropes[index];
+  if (!rope || rope.p[k]?.[0] !== ROPE || spot[0] !== ROPE || spot[1] === index) return pose;
+  if (!isCinch(rope) && k !== 0) return pose;
+  const moved = { ...rope, p: rope.p.map((p, n) => (n === k ? spot : p)) };
+  const ropes = pose.ropes.map((r, i) => (i === index ? moved : r));
+  const fits = isCinch(moved) ? !cantCinchAt(pose, spot) && cinchFits(ropes, moved) : addedFits(ropes, moved, index);
+  return fits ? { ...pose, ropes } : pose;
+}
 
 /**
  * A point on the hashira, mm from the foot of the post in its own
@@ -796,7 +832,7 @@ export function insertPoint(pose, index, j, point, fraction) {
     if (p[0] !== ROPE || p[1] !== index || p[2] < split) return p;
     if (p[2] > split) return [ROPE, index, p[2] + 1, p[3]];
     const along = p[3] / 1000;
-    return along < f ? ropeSpot(index, split, along / f) : ropeSpot(index, split + 1, (along - f) / (1 - f));
+    return along < f ? spotAt(index, split, along / f) : spotAt(index, split + 1, (along - f) / (1 - f));
   };
   return {
     ...pose, ropes: pose.ropes.map((r, i) => (i === index ? { ...r, p: [...r.p.slice(0, j), point, ...r.p.slice(j)] } : { ...r, p: r.p.map(moved) })),
@@ -804,17 +840,35 @@ export function insertPoint(pose, index, j, point, fraction) {
 }
 
 /**
- * A rope's point taken out. Cinches and ropes added on that rope go with
- * it (their places along it are counted in its points: relink); a rope
- * left with one point goes altogether.
+ * A rope's point taken out. Cinches and ropes tied on that rope stay where
+ * they are on it: the two stretches either side of the point become one,
+ * a spot on either moved to its place on that one (`fraction`: how much of
+ * it the first was), and a spot on the stretch past an end point taken out
+ * moves to the new end. A rope left with one point goes altogether, and
+ * what's tied on it with it.
  * @param {Pose} pose @param {number} index the rope's @param {number} k the point's
+ * @param {number} [fraction] the stretch before the point's share of the two (0 to 1), as drawn
  * @returns {Pose}
  */
-export function removePoint(pose, index, k) {
+export function removePoint(pose, index, k, fraction = 0.5) {
   const rope = pose.ropes[index];
   if (!rope || !onBody(rope, k)) return pose;
   if (rope.p.length <= 2) return removeRope(pose, index);
-  return { ...pose, ropes: relink(pose.ropes, pose.ropes.map((r, i) => (i === index ? { ...r, p: r.p.filter((_, n) => n !== k) } : r))) };
+  const last = rope.p.length - 1;
+  const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0.5;
+  /** @param {RopePoint} p @returns {RopePoint} */
+  const moved = (p) => {
+    if (p[0] !== ROPE || p[1] !== index) return p;
+    const segment = p[2], along = p[3] / 1000;
+    if (k === 0) return segment === 0 ? spotAt(index, 0, 0) : spotAt(index, segment - 1, along);
+    if (k === last) return segment === last - 1 ? spotAt(index, last - 2, 1) : p;
+    if (segment < k - 1) return p;
+    if (segment === k - 1) return spotAt(index, k - 1, along * f);
+    if (segment === k) return spotAt(index, k - 1, f + along * (1 - f));
+    return spotAt(index, segment - 1, along);
+  };
+  const next = pose.ropes.map((r, i) => (i === index ? { ...r, p: r.p.filter((_, n) => n !== k) } : { ...r, p: r.p.map(moved) }));
+  return { ...pose, ropes: relink(pose.ropes, next, index) };
 }
 
 /**

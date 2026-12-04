@@ -589,7 +589,7 @@ export default async function () {
   ["Delete this pose?", 1, 1]);
   await run(`${topDialog}.querySelector(".dialog-cancel, [aria-label=Close]").click(); await calm(300);`);
 
-  await ropes({ tap, slide, topDialog });
+  await ropes({ tap, slide, drag, topDialog });
   await bodyCinch({ tap, topDialog });
   await collisions({ tap, slide, topDialog });
   await hanging({ topDialog });
@@ -831,7 +831,7 @@ async function wrapping({ tap, drag, topDialog }) {
   await tap(0.5, 0.42);
   check("chosen, the help says what its dots do, and Wrap is put away", await run(`
     return [$("#pose-rope-hint").textContent, $("#pose-wrap").closest(".pose-wrap-row").hidden];`),
-  ["Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the black ×.", true]);
+  ["Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the white point, or the black × if none is chosen.", true]);
   check("with no point chosen, the point row is there, greyed out: a tap on one of its buttons says to select a point first, and does nothing else", await run(`
     const row = $("#pose-point-row");
     const greyed = ["back", "forward", "before", "prev", "next", "after", "remove"].map((b) => $("#pose-point-" + b).getAttribute("aria-disabled"));
@@ -1081,7 +1081,7 @@ async function standalone({ topDialog }) {
  * ring, a see-saw from wrist to wrist over it, and uplines from each elbow.
  * @param {{ tap: (fx: number, fy: number) => Promise<void>, slide: (id: string, value: number) => string, topDialog: string }} helpers
  */
-async function ropes({ tap, slide, topDialog }) {
+async function ropes({ tap, slide, drag, topDialog }) {
   // Fixed waits here, not calm(): a tap on a rope picks from the view as
   // last drawn, and the waits give headless Chrome's slow 3D drawing time
   // to catch up (with calm() these steps sometimes tapped the old view).
@@ -1116,6 +1116,23 @@ async function ropes({ tap, slide, topDialog }) {
     const skeleton = makeSkeleton(); posed(skeleton, data);
     const line = ropeLine(skeleton, data, ${rope});
     const point = line[${segment}].clone().lerp(line[${segment + 1}], ${t});
+    const r = $("#pose-view").getBoundingClientRect();
+    const camera = new three.PerspectiveCamera(38, r.width / r.height, 5, 5000);
+    const [yaw, pitch, distance, height, tx, tz] = data.camera;
+    const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+    camera.position.set(tx + Math.sin(y) * Math.cos(p) * distance, height + Math.sin(p) * distance, tz + Math.cos(y) * Math.cos(p) * distance);
+    camera.lookAt(tx, height, tz);
+    camera.updateMatrixWorld();
+    const at = point.project(camera);
+    return [(at.x + 1) / 2, (1 - at.y) / 2];`);
+  /** Where a spot on a rope is drawn, as fractions of the view (a tie-on dot's place). */
+  const tiedSpot = async (data, point) => run(`
+    const three = await import("/js/vendor/three.js");
+    const { makeSkeleton, posed } = await import("/js/pose-skeleton.js");
+    const { spotPoint } = await import("/js/pose-cinch.js");
+    const data = ${JSON.stringify(data)};
+    const skeleton = makeSkeleton(); posed(skeleton, data);
+    const point = spotPoint(skeleton, data, ${JSON.stringify(point)});
     const r = $("#pose-view").getBoundingClientRect();
     const camera = new three.PerspectiveCamera(38, r.width / r.height, 5, 5000);
     const [yaw, pitch, distance, height, tx, tz] = data.camera;
@@ -1162,7 +1179,7 @@ async function ropes({ tap, slide, topDialog }) {
       $("label[for=pose-seesaw-start]")?.textContent, Number($("#pose-seesaw-start")?.min) > 0, leakyFields()];`),
   ["Selected rope", true, ["pose-rope-color", "pose-chosen-title", "pose-rope-lock", "pose-rope-see-through", "pose-rope-delete", "pose-rope-letgo"], true, true, true, "Runs free",
     "Runs free over the ring: pulling one end moves the other", "Cinch", "Add rope", false, true, true,
-    "Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the black ×.", "Tap anywhere else to let it go", false,
+    "Drag a dot to move its point, or tap it to choose it (it turns white; ‹ › choose the next). Cinch and Add rope start from the white point, or the black × if none is chosen.", "Tap anywhere else to let it go", false,
     "Start ◀ ▶ End", true, []]);
   check("the lock, left of the eye: open and plain on a rope saved without it; tapped, shut and yellow; again, open; Runs free stays as it was", await run(`
     const lock = () => $("#pose-rope-lock");
@@ -1281,6 +1298,21 @@ async function ropes({ tap, slide, topDialog }) {
     const slack = saved.ropes[2].k ?? 0;
     return [saved.ropes.length, saved.ropes[5].p[0].slice(0, 2), saved.ropes[5].p.length, slack > 0 && slack < 30, JSON.stringify(saved.joints) !== before];`),
   [6, ["rope", 2], 2, true, true]);
+
+  // Where the added rope is tied on has a dot when it's chosen: dragged
+  // along the upline, it slides there, as one change.
+  const tied = await run(`return (await ${tiePose}).data;`);
+  await run(`${editPose} $("#pose-mode-rope").click(); await wait(300);`);
+  await tapRope(tied, 5, 0, 0.6);
+  const [ax, ay] = await tiedSpot(tied, tied.ropes[5].p[0]);
+  const from = tied.ropes[5].p[0][3], to = from < 500 ? from + 400 : from - 400;
+  const [bx, by] = await tiedSpot(tied, ["rope", 2, 0, to]);
+  await drag(ax, bx, ay, by);
+  check("the added rope's tie-on dot dragged along the upline slides it there, still tied on, saved with the pose", await run(`
+    ${savePose}
+    const saved = (await ${tiePose}).data;
+    return [saved.ropes.length, saved.ropes[5].p[0][0], saved.ropes[5].p[0][1], Math.abs(saved.ropes[5].p[0][3] - ${from}) > 200];`),
+  [6, "rope", 2, true]);
 
   // On a bamboo in place of the ring (the uplines move to its middle).
   const onBamboo = setHardpoint(readPose(await run(`return (await ${tiePose}).data;`)), "bamboo");

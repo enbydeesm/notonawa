@@ -428,7 +428,9 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
     const placed = (/** @type {RopePoint} */ p) => (p[0] === ROPE && pose.ropes[p[1]] ? spotPoint(skeleton, pose, p, bent) : ropePoint(skeleton, p, pose));
     handles = [];
     pose.ropes.forEach((r, i) => {
-      if (i === rope) handles = r.p.flatMap((p, k) => (onBody(r, k) ? [{ k, point: placed(p) }] : []));
+      // The chosen rope's dots: its points on the body, and where a cinch
+      // or added rope is tied on to another rope (dragged along it).
+      if (i === rope) handles = r.p.flatMap((p, k) => (onBody(r, k) || p[0] === ROPE ? [{ k, point: placed(p) }] : []));
       addRope(r, ropeRuns(skeleton, pose, i, bent, skin), i, i === rope, i === rope ? handles.map((h) => h.point) : [], handleInk,
         i === rope ? handles.findIndex((h) => h.k === point) : -1);
     });
@@ -489,9 +491,10 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
    * @param {number} x
    * @param {number} y
    * @param {number} behind how far from the camera what's under the point is (cm), Infinity for nothing
+   * @param {number} [skip] a rope left out (one whose tie-on spot is being dragged)
    * @returns {{ kind: "rope", index: number, point: Vector3 } | null}
    */
-  function nearestRope(x, y, behind) {
+  function nearestRope(x, y, behind, skip = -1) {
     const box = canvas.getBoundingClientRect();
     /** @param {Vector3} v @returns {[number, number] | null} on the screen, or null if behind the camera */
     const onScreen = (v) => {
@@ -521,7 +524,8 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
     // A solid rope within reach is taken before a see-through one, over it
     // or not, so the ropes under a see-through one can still be chosen; a
     // see-through one is chosen where there's no solid one.
-    const best = nearest(ropeLines.filter((l) => !l.clear)) ?? nearest(ropeLines.filter((l) => l.clear));
+    const lines = ropeLines.filter((l) => l.index !== skip);
+    const best = nearest(lines.filter((l) => !l.clear)) ?? nearest(lines.filter((l) => l.clear));
     return best && { kind: "rope", index: best.index, point: best.point };
   }
 
@@ -606,11 +610,12 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
    * What's under a point on the canvas (in CSS pixels from its corner).
    * @param {number} x
    * @param {number} y
-   * @param {{ ropes?: boolean }} [options] ropes: a rope within a finger's
-   *   reach comes first (to choose or erase one); otherwise ropes are looked through
+   * @param {{ ropes?: boolean, skip?: number }} [options] ropes: a rope within a finger's
+   *   reach comes first (to choose or erase one); otherwise ropes are looked through;
+   *   skip: a rope that isn't found (one whose tie-on spot is being dragged)
    * @returns {Hit | null}
    */
-  function pick(x, y, { ropes: withRopes = false } = {}) {
+  function pick(x, y, { ropes: withRopes = false, skip = -1 } = {}) {
     aim(x, y);
     // Where the skin is now, for the ray to find it.
     figure.computeBoundingSphere();
@@ -621,7 +626,7 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
     if (hashira.visible) targets.push(post);
     const [hit] = raycaster.intersectObjects(targets, false);
     if (withRopes) {
-      const rope = nearestRope(x, y, hit ? hit.distance : Infinity);
+      const rope = nearestRope(x, y, hit ? hit.distance : Infinity, skip);
       if (rope) return rope;
     }
     if (!hit || !shown) return null;
