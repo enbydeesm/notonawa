@@ -15,6 +15,7 @@ import { qrCode } from "../share-code.js";
 import { navigate } from "../navigate.js";
 import { pendingShare } from "../pending-share.js";
 import { pendingLink } from "../pending-link.js";
+import { dropDrafts } from "../form-drafts.js";
 import { APP_VERSION } from "../releases.js";
 import { reloadIfOutdated, watchVersion } from "../version-check.js";
 
@@ -31,6 +32,8 @@ const CHECK_EVERY_MS = 3000; // asking whether the other device has approved
 
 /** @param {HTMLElement} _root @param {{ signal: AbortSignal }} context */
 export async function mount(_root, { signal }) {
+  // Signed out (or the session ended): forms kept at a lock are no one's now.
+  dropDrafts();
   const VIEWS = ["choose", "signup", "recover", "add-passkey", "link-wait", "link-passkey"];
   // A deploy while the page was open: reload into the new version (see
   // version-check.js), and once more before signing in.

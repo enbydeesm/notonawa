@@ -12,7 +12,7 @@ import { tabIcon } from "./nav.js";
 /**
  * @param {{ idPrefix: string, onError: (text: string) => void }} options
  *   idPrefix: "tie" or "plan", for the ids inside the form's dialog
- * @returns {{ element: HTMLElement, set: (id: string | null, title?: string) => void }}
+ * @returns {{ element: HTMLElement, set: (id: string | null, title?: string) => void, get: () => { id: string, title: string } | null }}
  */
 export function workshopLink({ idPrefix, onError }) {
   const input = privateField(h("input", { type: "hidden", name: "workshop_id", id: `${idPrefix}-workshop_id`, value: "" }));
@@ -48,5 +48,8 @@ export function workshopLink({ idPrefix, onError }) {
     }
   }
 
-  return { element, set };
+  /** The workshop linked, if any (kept with a form's draft). */
+  const get = () => (input.value ? { id: input.value, title: name.textContent ?? "" } : null);
+
+  return { element, set, get };
 }

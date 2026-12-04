@@ -13,7 +13,7 @@
 <body>
   <main class="policy">
 <h1 id="ntonawa-privacy-policy">nōtonawa Privacy Policy</h1>
-<p><strong>Last updated:</strong> November 18, 2026</p>
+<p><strong>Last updated:</strong> December 3, 2026</p>
 <h2 id="the-short-version">The short version</h2>
 <ul>
   <li>nōtonawa is a private journal for rope practice. <strong>Everything you put in your journal is encrypted on your device before it leaves it</strong>: your ties, plans, workshops, people, locations, tags, notes, photos, videos, drawings and poses. We can't read any of it, and neither can anyone who gets hold of our servers.</li>
@@ -43,7 +43,7 @@
   <li><strong>Your recovery code, scrambled.</strong> The code is made on your device and we never receive it, only a scrambled value made from it.</li>
   <li><strong>Your recovery email, scrambled, if you add one.</strong> Your device scrambles it before sending it, so we can't read it or email you. We use it only to check that someone asking us to recover an account is its owner.</li>
   <li><strong>Your encryption key, locked</strong>, so we can't use it (see <a href="#how-encryption-works">How encryption works</a>), and a public key other accounts use to connect with you.</li>
-  <li><strong>A few settings</strong>: light or dark mode, the last release notes you saw, and whether you've hidden the welcome. They're readable by our server.</li>
+  <li><strong>A few settings</strong>: light or dark mode, the last release notes you saw, whether you've hidden the welcome, and how long the app stays unlocked. They're readable by our server.</li>
   <li><strong>Your agreement</strong> to this policy, which version, and when; and that you joined with an invite (not who it was from).</li>
   <li><strong>Messages from us</strong> you've dismissed, and any meant only for you.</li>
   <li><strong>Bug reports and ideas you send us</strong>, as you wrote them. <strong>These aren't encrypted</strong> (we need to read them), so please leave journal details out.</li>
@@ -63,7 +63,7 @@
 <ul>
   <li><strong>Nothing decrypted is stored on your device.</strong> Your device keeps a copy of your journal still sealed, so the app opens quickly, and decrypts it in memory only while the app is unlocked. Signing out, or deleting your account, removes that copy.</li>
   <li><strong>Searching and sorting happen on your device.</strong> What you search for is never sent to us.</li>
-  <li><strong>The app locks itself</strong> after 15 minutes without use, after 5 minutes in the background, and when you close or reload it, forgetting your key and everything it decrypted.</li>
+  <li><strong>The app locks itself</strong> after the time you choose in Settings without use (10 minutes, 1 hour, 8 hours or 1 day; 1 hour unless you change it), and when you close or reload it, forgetting your key and everything it decrypted. A form or the poser you left open when it locked by time is kept encrypted, in the page's memory only, so it opens again as you left it when you unlock; closing or reloading the page, or signing out, forgets it.</li>
   <li><strong>Decryption happens in a walled-off part of the browser</strong>, and only our own code can run in the app.</li>
 </ul>
 <p>Your operating system may copy memory to disk, and browser extensions you allow on this site can see what's on screen, so use full-disk encryption and be careful which extensions you allow.</p>
@@ -97,7 +97,7 @@
 <p><strong>Notifications, if you turn them on</strong> for a device, go through the push service of that device's browser (Apple's for Safari, Google's for Chrome and most others, Mozilla's for Firefox, Microsoft's for Edge on Windows). Each one is encrypted to your device, so the push service can't read it; it sees that a notification went to that device, and when. A connection's notification says only that you have something new, as our server can't tell what or who it's from.</p>
 <p>When you paste a short Google Maps link (maps.app.goo.gl) into a location, our server asks Google where it points, to fill in its coordinates. Google sees our server, not you, and only the link. Full Google Maps links are read on your device.</p>
 <h2 id="cookies-and-browser-storage">Cookies and browser storage</h2>
-<p>We use one cookie, to keep you signed in. It can't be read by scripts, is sent only to nōtonawa over secure connections, and expires after 30 days (7 without use). Your browser also keeps the app's own code, the sealed copy of your journal (see <a href="#on-your-device">On your device</a>), and the word &quot;light&quot; or &quot;dark&quot; so pages show the right colors before you sign in. It also notes whether you've answered the offers to install the app and to turn on notifications, and, once you turn them on, keeps a small background script that only shows notifications. Nothing is used for tracking.</p>
+<p>We use one cookie, to keep you signed in. It can't be read by scripts, is sent only to nōtonawa over secure connections, and expires after 30 days (7 without use). Your browser also keeps the app's own code, the sealed copy of your journal (see <a href="#on-your-device">On your device</a>), and the word &quot;light&quot; or &quot;dark&quot; so pages show the right colors before you sign in. It also notes whether you've answered the offers to install the app and to turn on notifications, when you last used the app (so tabs open at once lock together), and, once you turn them on, keeps a small background script that only shows notifications. Nothing is used for tracking.</p>
 <h2 id="how-long-we-keep-your-data">How long we keep your data</h2>
 <ul>
   <li><strong>What you store</strong> is kept until you delete it. Deleting removes it from our live database and storage straight away.</li>

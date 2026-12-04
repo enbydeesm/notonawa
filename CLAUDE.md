@@ -148,9 +148,11 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   and light/dark mode (migration 0013), `seen_release`, the last release
   notes shown (migration 0014), and `hide_welcome`, whether I've finished
   or skipped the welcome tour (migration 0015, for the welcome it replaced;
-  migration 0033 set it back to 0 for everyone), and `default_shape`, the poser's
-  "Save as default" body for new poses (migration 0028, JSON); `settings.js`
-  (pure) parses them).
+  migration 0033 set it back to 0 for everyone), `default_shape`, the poser's
+  "Save as default" body for new poses (migration 0028, JSON), and
+  `unlock_minutes`, how long the journal stays unlocked without use (10,
+  60, 480 or 1440; migration 0038, null for accounts from before it, read
+  as 60 and asked once); `settings.js` (pure) parses them).
 - `src/data/`: "Your data". `shape.js` (pure: the export document) and
   `db.js` for `GET /api/data/export`; import in `import-parse.js` (pure),
   `import-plan.js` (pure: matching names, new ids, JSON chunks) and
@@ -798,7 +800,16 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `scripts/vendor.mjs`, never edited; their `.d.ts` beside them; three.js
   is bundled there from only the parts in `scripts/vendor/three-entry.mjs`,
   with our own types, `scripts/vendor/three.d.ts`), `lock-rules.js` (pure) and `lock.js`
-  (locking by itself), `api.js`, `store/` (every journal read and write
+  (locking by itself, after the account's "Stay unlocked for" without use
+  in any tab (`setUnlockMinutes`, from `settings.js`; the last use shared
+  in localStorage), and on `pagehide`), `unlock-prompt.js` (asking once
+  how long, for an account from before the setting), `form-drafts.js`
+  (forms open at a lock by time kept, sealed in the Worker by
+  `crypto/drafts.js`, in memory only, and opened again after the next
+  unlock: `registerDraft` from each form and the poser, `keepDrafts`,
+  `restoreDrafts` from app.js, `onDraft` for People's and Locations'
+  dialogs) and `draft-rules.js` (pure: in what order, a poser over its
+  form), `api.js`, `store/` (every journal read and write
   goes through `store/index.js`, never `api()` directly (an ESLint rule
   refuses a journal route, or `/api/` and a variable, outside it): plain text in,
   opened rows out, sealing, opening and the keyword search done inside;

@@ -160,11 +160,24 @@ export function poseKind(ctx) {
   }
 
   /**
+   * Where the poser's pose goes, kept with the form's draft if the journal
+   * locks while it's open (form-drafts.js): a new pose, or the pose at
+   * this id (saved) or place among the ones waiting for a new item.
+   * @typedef {{ entry: "new" } | { entry: "saved", id: string } | { entry: "waiting", index: number }} PoserTarget
+   */
+
+  /** @param {Entry} entry @returns {PoserTarget} */
+  const targetOf = (entry) => (entry.id ? { entry: "saved", id: entry.id }
+    : { entry: "waiting", index: poses.filter((d) => !d.id).indexOf(entry) });
+
+  /**
    * Opens the poser, if this browser can draw 3D.
    * @param {Pose | null} start
+   * @param {PoserTarget} target
+   * @param {boolean} [restored] opened again after a lock, on a pose not saved yet
    * @returns {Promise<Pose | null>}
    */
-  async function poser(start) {
+  async function poser(start, target, restored = false) {
     try {
       const { canDraw3d } = await scene();
       if (!canDraw3d()) {
@@ -172,15 +185,16 @@ export function poseKind(ctx) {
         return null;
       }
       const { editPose } = await import("./pose-editor.js");
-      return await editPose(start, { addToVisuals: addPicture });
+      return await editPose(start, { addToVisuals: addPicture, keepAs: { target }, restored });
     } catch (err) {
       ctx.say("Couldn't open the poser: " + errorMessage(err), true);
       return null;
     }
   }
 
-  async function add() {
-    const data = await poser(null);
+  /** @param {Pose | null} [start] a pose not saved yet, opened again after a lock */
+  async function add(start = null) {
+    const data = await poser(start, { entry: "new" }, !!start);
     if (!data) return;
     await ctx.busy(async () => {
       try {
@@ -193,8 +207,11 @@ export function poseKind(ctx) {
     });
   }
 
-  /** @param {Entry} entry */
-  function view(entry) {
+  /**
+   * @param {Entry} entry
+   * @param {Pose} [reopen] a change to it not saved yet, opened again in the poser after a lock
+   */
+  function view(entry, reopen) {
     /** The viewer's own picture, revoked when it closes. @type {string | null} */
     let fullUrl = null;
     const message = h("p", { className: "message", id: `${idPrefix}-pose-viewer-message`, "aria-live": "polite" });
@@ -214,7 +231,7 @@ export function poseKind(ctx) {
       },
     });
     const duplicateButton = iconButton("duplicate", { id: `${idPrefix}-pose-duplicate`, label: "Duplicate", onclick: duplicate });
-    const editButton = iconButton("rename", { id: `${idPrefix}-pose-edit`, label: "Edit pose", onclick: edit });
+    const editButton = iconButton("rename", { id: `${idPrefix}-pose-edit`, label: "Edit pose", onclick: () => edit() });
     editButton.classList.add("accent");
 
     const dialog = h("dialog", { className: "form-dialog photo-viewer", "aria-label": "Pose" },
@@ -252,8 +269,9 @@ export function poseKind(ctx) {
       duplicateButton.disabled = poses.length >= MAX_POSES;
     }
 
-    async function edit() {
-      const data = await poser(entry.data);
+    /** @param {Pose} [start] */
+    async function edit(start) {
+      const data = await poser(start ?? entry.data, targetOf(entry), !!start);
       if (!data) {
         refresh();
         return;
@@ -320,6 +338,20 @@ export function poseKind(ctx) {
     parts.show(dialog);
     refresh();
     showFull();
+    if (reopen) edit(reopen);
+  }
+
+  /**
+   * After a lock: the poser opened again where it was, on the pose as it
+   * was left.
+   * @param {{ target: PoserTarget, pose: Pose }} state
+   */
+  function reopen({ target, pose }) {
+    const waiting = poses.filter((d) => !d.id);
+    const entry = target.entry === "saved" ? poses.find((d) => d.id === target.id)
+      : target.entry === "waiting" ? waiting[target.index] : null;
+    if (entry) view(entry, pose);
+    else add(pose);
   }
 
   return {
@@ -335,9 +367,12 @@ export function poseKind(ctx) {
     forget: forgetPicture,
     /**
      * A pose made in the poser on its own (the nav's button), put on a new
-     * tie, plan or workshop: added last, waiting for it to be saved.
+     * tie, plan or workshop, or one waiting when the journal locked: added
+     * last, waiting for it to be saved.
      * @param {Pose} data
+     * @param {string | null} [caption]
      */
-    adopt: (data) => append(data, null),
+    adopt: (data, caption = null) => append(data, caption),
+    reopen,
   };
 }

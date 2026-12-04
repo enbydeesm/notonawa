@@ -3,7 +3,8 @@
 // release whose notes I've seen (migration 0014), and whether to stop
 // showing the welcome (migration 0015), and the body new poses start with
 // (migration 0028), and how scene names and location nicknames show
-// (migration 0037). Pure, so it's easy to test. The page's side is
+// (migration 0037), and how long the journal stays unlocked after it was
+// last used (migration 0038). Pure, so it's easy to test. The page's side is
 // public/js/roles.js, theme.js, whats-new.js, welcome.js and pose-editor.js.
 //
 // A role name is stored only when it differs from the role itself, so an
@@ -20,6 +21,8 @@ export const THEMES = ["light", "dark"];
 export const SCENE_NAMES = ["first", "last", "only"];
 /** What a tie's or workshop's card calls a location: its name or its nickname. */
 export const LOCATION_CARDS = ["name", "nickname"];
+/** How long the journal stays unlocked after it was last used, in minutes (migration 0038; public/js/lock-rules.js). */
+export const UNLOCK_MINUTES = [10, 60, 480, 1440];
 export const MAX_ROLE_NAME = 24;
 /** Words a role name can't be, as they'd be confused with another role. */
 // Audit is a workshop role (migration 0029): top and bottom can't be called that either.
@@ -29,7 +32,7 @@ const OTHER_ROLES = ["self tie", "spotter", "photographer", "audit"];
  * @typedef {{
  *   top_label: string | null, bottom_label: string | null, theme: string | null, seen_release: string | null,
  *   hide_welcome: boolean, default_shape: number[] | null,
- *   scene_names: string | null, location_cards: string | null,
+ *   scene_names: string | null, location_cards: string | null, unlock_minutes: number | null,
  * }} Settings
  * @typedef {Partial<Settings>} SettingsChange only the settings sent
  */
@@ -39,7 +42,8 @@ const OTHER_ROLES = ["self tie", "spotter", "photographer", "audit"];
  * (a word, or empty for the default), theme ("light" or "dark") and
  * seen_release (a version, e.g. 2026.10.19.001) and hide_welcome (true or
  * false) and default_shape (a pose's body shape, [gender, muscle, weight,
- * height], or null for the in-between body).
+ * height], or null for the in-between body) and unlock_minutes (one of
+ * UNLOCK_MINUTES).
  * Checked against `current` so the two role names never end up the same.
  * @param {Record<string, unknown>} body
  * @param {Settings} current
@@ -67,6 +71,12 @@ export function parseSettings(body, current) {
   if (body.default_shape !== undefined) change.default_shape = defaultShape(body.default_shape);
   if (body.scene_names !== undefined) change.scene_names = choiceOrNull(body.scene_names, SCENE_NAMES, "Choose first, last or only.");
   if (body.location_cards !== undefined) change.location_cards = choiceOrNull(body.location_cards, LOCATION_CARDS, "Choose name or nickname.");
+  if (body.unlock_minutes !== undefined) {
+    if (typeof body.unlock_minutes !== "number" || !UNLOCK_MINUTES.includes(body.unlock_minutes)) {
+      throw new BadInput("Choose 10 minutes, 1 hour, 8 hours or 1 day.");
+    }
+    change.unlock_minutes = body.unlock_minutes;
+  }
   if (!Object.keys(change).length) throw new BadInput("Nothing to change.");
 
   const top = shown("top", "top_label" in change ? change.top_label : current.top_label);

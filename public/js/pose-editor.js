@@ -86,6 +86,7 @@ import { scenePanel } from "./pose-scene-panel.js";
 import { chosenRopeView, chosenRopeChecks, pointRow } from "./pose-rope-panel.js";
 import { viewHint, ropeHint, hardpointLostNote, pointGoneNote } from "./pose-hints.js";
 import { saveFile } from "./download.js";
+import { registerDraft } from "./form-drafts.js";
 /** The joints the Hips sliders turn: the pelvis, and the hips that keep the legs where they were. */
 const HIPS_MOVE = Object.freeze(["hips", "l_hip", "r_hip", "spine"]);
 
@@ -154,14 +155,19 @@ let allowCollisions = true;
  *   addToVisuals?: (picture: Blob) => Promise<void>,
  *   standalone?: boolean,
  *   place?: (placing: { pose: Pose } | { picture: Blob }, busy: () => void) => Promise<{ text: string, saved: boolean } | null>,
+ *   keepAs?: { target: unknown },
+ *   restored?: boolean,
  * }} [options] addToVisuals:
  *   puts a picture of the pose (a PNG) into the item's visuals (the button's left out without it);
  *   standalone: opened on its own (the nav's button), not from an item: Cancel is Close, and
  *   Save pose and Add to visuals ask place where to put the pose or its picture
  *   (standalone-poser.js; it calls busy once it's chosen, while it saves), staying open after
+ *   keepAs: where the pose goes, kept with the form's draft if the journal locks itself while
+ *   the poser is open (form-drafts.js; standalone, kept on its own);
+ *   restored: opened again after such a lock, so closing asks first even before any change
  * @returns {Promise<Pose | null>} the new pose, or null if cancelled (always null standalone)
  */
-export async function editPose(start, { addToVisuals, standalone = false, place } = {}) {
+export async function editPose(start, { addToVisuals, standalone = false, place, keepAs, restored = false } = {}) {
   /** The body new poses start with (null: the in-between one). @type {Shape | null} */
   let defaultShape = (await loadSettings().catch(() => null))?.default_shape ?? null;
   const fresh = () => (defaultShape ? withShape(makeSkeleton(), newPose(), defaultShape) : newPose());
@@ -614,7 +620,11 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
       event.preventDefault();
       cancel();
     });
+    // Kept if the journal locks itself while it's open, to open again at
+    // the next unlock (pencil marks and a rope being laid aren't).
+    const forgetDraft = registerDraft("poser", () => ({ standalone, target: keepAs?.target ?? null, pose: forSaving(history.pose) }));
     dialog.addEventListener("close", () => {
+      forgetDraft();
       letSleep();
       resized.disconnect();
       view.dispose();
@@ -1959,7 +1969,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place 
     // --- leaving -----------------------------------------------------------------
 
     async function cancel() {
-      const unchanged = standalone ? history.pose === placedPose || (!placedPose && history.past.length === 0) : history.past.length === 0;
+      const unchanged = standalone ? history.pose === placedPose || (!placedPose && history.past.length === 0 && !restored)
+        : history.past.length === 0 && !restored;
       if (!unchanged || laying?.p.length) {
         const choice = await choose(standalone ? {
           title: "Close the poser?",

@@ -481,12 +481,13 @@ it signs in without unlocking), or the recovery code.
   then create, then maybe `prfOutputFor`); new recovery code 1; recovery
   sign-in 1–2. A passkey without a wrap unlocks with the code once, which
   wraps the key for it if it gives PRF output.
-- **Locking** (`lock-rules.js`, `lock.js`): 15 minutes without taps, keys or
-  scrolling; 5 minutes hidden (checked on return too, as background timers
-  are slowed); `pagehide`; sign-out; the session ending (api.js). Routes
-  have `needsKey`; while locked, app.js shows the Unlock view in their
-  place at the same address, and redraws when the journal locks. Anything
-  typed and not saved is lost on a lock.
+- **Locking** (`lock-rules.js`, `lock.js`): the account's "Stay unlocked
+  for" without taps, keys or scrolling in any of its tabs (see "Stay
+  unlocked for, and forms kept at a lock" below; it was 15 minutes, and 5
+  hidden, until December 2026), checked on return too, as background
+  timers are slowed; `pagehide`; sign-out; the session ending (api.js).
+  Routes have `needsKey`; while locked, app.js shows the Unlock view in
+  their place at the same address, and redraws when the journal locks.
 - **Unlock view states:** locked (passkey or code), the recovery code
   (why: the passkey can't unlock, or can't yet), set up encryption (an
   account from before encryption: the first key and a new recovery code),
@@ -4571,3 +4572,48 @@ Rope tab's Upper and Lower pickers, as Arms and Body put on a position.
   only mine, and Save new preset (it was Save as preset, by the heading)
   is at the row's right. Mine follow a divider of the same words.
 
+## Stay unlocked for, and forms kept at a lock (December 2026)
+
+How long the journal stays unlocked without use is the account's choice:
+10 minutes, 1 hour, 8 hours or 1 day (`users.unlock_minutes`, migration
+0038; Settings' "Stay unlocked for").
+
+- **The same on every device**, on the server with the other plain
+  settings (either format: format 2's settings record holds only what's
+  private). New accounts start on 60; existing ones are NULL, read as an
+  hour, and asked once after their next unlock (`unlock-prompt.js`, before
+  the tour and What's new), with the drop-down on 1 hour. However that
+  dialog closes, what it shows is saved, so it isn't asked again.
+- **One limit, in view or not.** The 5 minutes in the background went:
+  with a day chosen, putting the phone down for ten minutes shouldn't
+  lock it. Closing or reloading still locks at once (`pagehide`).
+- **Tabs count each other's use**: the time of the last tap, key or
+  scroll is shared in localStorage (`notonawa-last-use`, written at most
+  every 15 seconds; a time in the future counts as now). Without it, a
+  tab left in the background locked every tab (format 2 tabs lock
+  together) while another was in use. It's a time only, nothing of the
+  journal.
+- **Forms open at a lock by time open again** (`form-drafts.js`,
+  `draft-rules.js`). Each open form (tie, plan, workshop, person,
+  location) and the poser registers a snapshot of itself. Before a timed
+  lock (and when another tab's lock arrives), the snapshots are sealed in
+  the crypto Worker (`crypto/drafts.js`: AES-GCM with the data key, bound
+  to the account and to being a draft, so the operation opens nothing
+  else) and the ciphertext is kept in the page's memory only. After the
+  next unlock they're opened and each form opens again, over the view,
+  counting as changed (Save on, ✕ asks); a poser opened from a form opens
+  again over it, on the pose it was editing (a new one, a saved one by
+  id, or one waiting by its place). Closing or reloading the page loses
+  them, as does signing out (the sign-in view drops them) or another
+  account unlocking (they won't open). Weighed and not done: keeping them
+  in sessionStorage to survive a reload (nothing decrypted, but a sealed
+  copy left in the browser for longer than the page, against "nothing
+  stored"; and the key is gone at a reload anyway, so it adds little).
+- **What isn't kept**: photos and videos added to a new item but not yet
+  saved (prepared, not sealed; the form says to add them again), the
+  poser's pencil marks and a rope being laid, the drawing pad, and dialogs
+  over a form (Edit tags, a confirmation). People's and Locations'
+  dialogs are part of their view, so they open again only when the
+  address is still that view (it is, as a lock keeps the address).
+- A form opened from another (a plan's linked tie) opens again on its own:
+  saving it no longer reloads the one under it.

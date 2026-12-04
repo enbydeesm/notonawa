@@ -24,10 +24,13 @@ import { TIE_SAVED, PLAN_SAVED, WORKSHOP_SAVED } from "./nav.js";
 /** The event each kind's view reloads on. */
 const SAVED_EVENTS = /** @type {const} */ ({ tie: TIE_SAVED, plan: PLAN_SAVED, workshop: WORKSHOP_SAVED });
 
-/** Opens the poser on its own. */
-export async function openStandalonePoser() {
+/**
+ * Opens the poser on its own.
+ * @param {Pose | null} [start] a pose not saved yet, opened again after the journal locked itself (form-drafts.js)
+ */
+export async function openStandalonePoser(start = null) {
   const { editPose } = await import("./pose-editor.js");
-  await editPose(null, { standalone: true, place });
+  await editPose(start, { standalone: true, place, restored: !!start });
 }
 
 /**

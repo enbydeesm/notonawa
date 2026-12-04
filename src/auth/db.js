@@ -93,9 +93,10 @@ export function newUserStatements(db, userId, inviteHash, recoveryHash, format =
   return [
     db.prepare(
       // New accounts start in dark mode (users.theme; see src/account/settings.js),
-      // and as having seen this version's release notes: they're new to all of it.
-      `INSERT INTO users (id, email, recovery_secret_hash, accepted_at, terms_version, theme, seen_release, format)
-       VALUES (?, ?, ?, ${NOW}, ?, 'dark', ?, ?)`
+      // as having seen this version's release notes (they're new to all of it),
+      // and unlocked for an hour after they were last used, not asked (migration 0038).
+      `INSERT INTO users (id, email, recovery_secret_hash, accepted_at, terms_version, theme, seen_release, format, unlock_minutes)
+       VALUES (?, ?, ?, ${NOW}, ?, 'dark', ?, ?, 60)`
     ).bind(userId, userId, recoveryHash, POLICY_VERSION, APP_VERSION, format),
     db.prepare(`UPDATE invites SET used_at = ${NOW}, used_by = ? WHERE code_hash = ?`).bind(userId, inviteHash),
     // Every format 1 journal starts with its owner's own profile, renamable

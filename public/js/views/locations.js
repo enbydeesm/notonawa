@@ -88,6 +88,9 @@ export function mount(_root, { signal }) {
     onEdit: (loc) => { editingId = loc?.id ?? null; showDefaultFlag(); aliasList.fill(readAliases(loc?.aliases)); },
     // The nickname first of the aliases; the country as its two-letter code, or refused (places.js).
     prepare: (data) => ({ ...data, aliases: aliasesText(aliasList.collect()), country: countryField(data.country, true) }),
+    // Kept with the dialog if the journal locks itself (form-drafts.js).
+    keep: () => ({ aliases: aliasList.collect() }),
+    putBack: (kept) => aliasList.fill(Array.isArray(kept?.aliases) ? kept.aliases : []),
 
     // The name (which opens the dialog), with a notes icon at the right if
     // it has notes (they're in the dialog only); then where it is (not its

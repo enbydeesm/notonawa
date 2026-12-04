@@ -91,6 +91,7 @@ export function exportDocument(rows, exportedAt) {
         seen_release: rows.user.seen_release ?? null, hide_welcome: !!rows.user.hide_welcome,
         default_shape: typeof rows.user.default_shape === "string" ? JSON.parse(rows.user.default_shape) : null,
         scene_names: rows.user.scene_names ?? null, location_cards: rows.user.location_cards ?? null,
+        unlock_minutes: rows.user.unlock_minutes ?? null,
       },
       passkeys: rows.passkeys.map((p) => ({ name: p.name, created_at: p.created_at, last_used_at: p.last_used_at })),
       // Messages from us just for me, and ones for everyone I dismissed

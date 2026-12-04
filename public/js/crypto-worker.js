@@ -99,6 +99,9 @@ const OPERATIONS = {
   status: async () => ({ unlocked: vault.unlocked }),
   seal: (args) => vault.seal(args),
   open: (args) => vault.open(args),
+  // Forms left open as it locked itself (form-drafts.js).
+  sealDraft: (args) => vault.sealDraft(args),
+  openDraft: (args) => vault.openDraft(args),
   searchTies: (args) => vault.searchTies(args),
   forgetSearch: async () => { vault.forgetSearch(); return null; },
   sealPhoto: (args) => vault.sealPhoto(args),

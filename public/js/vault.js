@@ -211,6 +211,25 @@ export function open(kind, records) {
 }
 
 /**
+ * The forms left open as the journal locks itself, sealed (crypto/drafts.js),
+ * for the page to keep until the next unlock.
+ * @param {unknown} drafts
+ * @returns {Promise<string>}
+ */
+export function sealDraft(drafts) {
+  return call("sealDraft", { drafts });
+}
+
+/**
+ * Drafts sealed by sealDraft, opened once unlocked again.
+ * @param {string} sealed
+ * @returns {Promise<unknown>}
+ */
+export function openDraft(sealed) {
+  return call("openDraft", { sealed });
+}
+
+/**
  * The ids of the ties a keyword matches. Searched in the Worker, which
  * fetches and opens the ties' notes itself.
  * @param {string} q

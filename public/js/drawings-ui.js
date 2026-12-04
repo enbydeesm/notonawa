@@ -215,5 +215,11 @@ export function drawingKind(ctx) {
     /** @param {Entry} entry @param {Item} target */
     savePending: async (entry, target) => { entry.id = await saveDrawing(target, entry); },
     forget: () => {},
+    /**
+     * A drawing waiting for a new item when the journal locked, added again
+     * last, still waiting (form-drafts.js).
+     * @param {any} data @param {string | null} caption
+     */
+    adopt: (data, caption) => append(data, caption),
   };
 }

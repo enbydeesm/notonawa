@@ -139,8 +139,9 @@ export function visualSection({ item, idPrefix, hint = true }) {
 
   const photos = photoKind(ctx);
   const poses = poseKind(ctx);
+  const drawings = drawingKind(ctx);
   /** @type {Record<VisualKind, VisualKindModule>} */
-  const kinds = { media: photos, drawing: drawingKind(ctx), pose: poses };
+  const kinds = { media: photos, drawing: drawings, pose: poses };
 
   const addButton = h("button", {
     type: "button", className: "label-add", id: `${idPrefix}-add-visual`, "aria-label": "Add visual", title: "Add visual", onclick: choose,
@@ -265,12 +266,57 @@ export function visualSection({ item, idPrefix, hint = true }) {
     visuals = [];
   }
 
-  load();
+  /**
+   * The visuals waiting for a new item, kept with its form's draft when the
+   * journal locks (form-drafts.js): drawings and poses as they are; photos
+   * and videos, prepared but not sealed, can't be, so only counted.
+   * @returns {{ kept: { kind: "drawing" | "pose", data: any, caption: string | null }[], dropped: number }}
+   */
+  function draft() {
+    /** @type {{ kind: "drawing" | "pose", data: any, caption: string | null }[]} */
+    const kept = [];
+    let dropped = 0;
+    for (const { kind, ref } of visuals) {
+      if (!kinds[kind].waiting(ref)) continue;
+      if (kind === "media") dropped++;
+      else kept.push({ kind, data: ref.data, caption: ref.caption ?? null });
+    }
+    return { kept, dropped };
+  }
+
+  /**
+   * A draft's waiting drawings and poses, added again, in order. The
+   * poser, if it was open, opens again after them (reopenPose).
+   * @param {{ kept?: { kind: string, data: any, caption: string | null }[] } | null | undefined} kept
+   */
+  function restoreDraft(kept) {
+    ready = ready.then(async () => {
+      for (const visual of kept?.kept ?? []) {
+        if (visual.kind === "pose") await poses.adopt(visual.data, visual.caption);
+        else if (visual.kind === "drawing") await drawings.adopt(visual.data, visual.caption);
+      }
+    }).catch((err) => say("Couldn't add the visuals again: " + errorMessage(err), true));
+  }
+
+  /**
+   * The poser opened again where it was when the journal locked, once the
+   * visuals are there.
+   * @param {any} state its draft
+   */
+  function reopenPose(state) {
+    ready = ready.then(() => { if (!closed) poses.reopen(state); });
+  }
+
+  /** Loaded, and any draft's visuals added again. */
+  let ready = load();
   return {
     element,
     savePending,
     startWith,
     close,
+    draft,
+    restoreDraft,
+    reopenPose,
     /** Whether visuals are still being prepared or saved. */
     get busy() { return busyCount > 0; },
     /** Whether a visual was added or deleted since it opened. */

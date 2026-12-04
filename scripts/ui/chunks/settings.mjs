@@ -148,9 +148,9 @@ export default async function () {
   await go("/");
   check("…and not again", await run(`await calm(500); return $("dialog.whats-new") === null;`), true);
   check("a new account is dark, on a light device too, and saved as dark", await run(themeState), [DARK_BG, "dark", "dark", "dark"]);
-  check("Settings replaces the menu with its dialog: the dark mode switch, then the role names, empty with muted defaults",
+  check("Settings replaces the menu with its dialog: the dark mode switch, how long it stays unlocked, then the role names, empty with muted defaults",
     await run(`${openSettings} ${settingsState}`),
-    [true, "Settings", "true", ["Dark mode", "Person tying is called:", "Person being tied is called:"], ["", "top", "", "bottom"]]);
+    [true, "Settings", "true", ["Dark mode", "Stay unlocked for", "Person tying is called:", "Person being tied is called:"], ["", "top", "", "bottom"]]);
   check("the switch changes the mode at once, and saves it to the account", await run(`
     $("#settings-dark").click(); await calm(800);
     return [$("#settings-dark").getAttribute("aria-checked"), ...(await (async () => { ${themeState} })())];`),
@@ -183,7 +183,7 @@ export default async function () {
     const tieRoles = [...(document.querySelector("dialog[open] .role")?.options ?? [])].map((o) => o.textContent);
     await closeDiscarding("#tie-close"); await calm(300);
     return [saved, tieRoles];`),
-    [[true, { top_label: "rigger", bottom_label: "Rope bunny", theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null }],
+    [[true, { top_label: "rigger", bottom_label: "Rope bunny", theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null, unlock_minutes: 60 }],
       ["Choose Role", "Rigger", "Rope bunny", "Self tie", "Spotter", "Photographer"]]);
   await go("/analytics");
   check("…the Analytics role filter and numbers", await run(`
@@ -192,7 +192,7 @@ export default async function () {
   check("blank names go back to top and bottom", await run(`
     ${openSettings} $("#settings-top").value = ""; $("#settings-bottom").value = ""; $("#settings-save").click(); await calm(1200);
     return [await store.getSettings(), [...$("#role").options].map((o) => o.text).slice(1, 3)];`),
-    [{ top_label: null, bottom_label: null, theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null }, ["As top", "As bottom"]]);
+    [{ top_label: null, bottom_label: null, theme: "light", seen_release: APP_VERSION, hide_welcome: true, default_shape: null, scene_names: null, location_cards: null, unlock_minutes: 60 }, ["As top", "As bottom"]]);
   check("People and Locations each have a row of choices for how names show, saved as soon as one's tapped, with what it shows under it", await run(`
     ${openSettings}
     const bar = (id) => [...document.querySelectorAll("#" + id + " .setting-choice")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : ""));

@@ -2,9 +2,18 @@ import { describe, it, expect } from "vitest";
 import { parseSettings, MAX_ROLE_NAME } from "../../src/account/settings.js";
 
 const DEFAULTS = { top_label: null, bottom_label: null, theme: null, seen_release: null, hide_welcome: false, default_shape: null,
-  scene_names: null, location_cards: null };
+  scene_names: null, location_cards: null, unlock_minutes: null };
 
 describe("parseSettings", () => {
+  it("takes how long the journal stays unlocked: 10 minutes, 1 hour, 8 hours or 1 day", () => {
+    for (const minutes of [10, 60, 480, 1440]) {
+      expect(parseSettings({ unlock_minutes: minutes }, DEFAULTS)).toEqual({ unlock_minutes: minutes });
+    }
+    for (const wrong of [0, 5, 30, 2880, "60", null]) {
+      expect(() => parseSettings({ unlock_minutes: wrong }, DEFAULTS)).toThrow("10 minutes, 1 hour, 8 hours or 1 day");
+    }
+  });
+
   it("takes how scene names and location nicknames show, or null for the default", () => {
     expect(parseSettings({ scene_names: "only", location_cards: "nickname" }, DEFAULTS)).toEqual({ scene_names: "only", location_cards: "nickname" });
     expect(parseSettings({ scene_names: null }, DEFAULTS)).toEqual({ scene_names: null });

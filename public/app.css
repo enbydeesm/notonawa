@@ -812,6 +812,9 @@ dialog .menu-title { margin: 4px 0 16px; text-align: center; }
 /* Settings: the light/dark switch on its own row, then the role names. */
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-row label { margin: 0; color: var(--text); font-size: 1rem; }
+/* "Stay unlocked for" and its drop-down, on one row. */
+.settings-row select { width: auto; flex: none; margin: 0; }
+.settings-row + .settings-row { margin-top: 12px; }
 .settings-heading { margin: 20px 0 0; font-size: 1rem; }
 /* How scene names and location nicknames show (settings-dialog.js): a row
    of choices like the poser's mode switch, the chosen one filled, and what

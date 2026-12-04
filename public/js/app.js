@@ -30,6 +30,8 @@ import { loadSettings, SETTINGS_SAVED } from "./settings.js";
 import { startJournal, accountFormat, conversionWantedNow } from "./store/v2/journal.js";
 import { showRecentReleases, showUnseenReleases } from "./whats-new.js";
 import { showTourOnce } from "./tour.js";
+import { askUnlockTimeOnce } from "./unlock-prompt.js";
+import { restoreDrafts } from "./form-drafts.js";
 import { takeShareLink } from "./pending-share.js";
 import { takeLinkFragment } from "./pending-link.js";
 
@@ -148,18 +150,25 @@ async function show({ fresh, scroll, focus }) {
       .then((saved) => { if (saved) document.dispatchEvent(new CustomEvent(SETTINGS_SAVED)); })
       .catch((err) => console.error("Couldn't update older places:", err));
   }
-  // Then, once per unlock, the welcome tour (until I've finished or skipped
-  // it) and the release notes I haven't seen, one after the other (not
-  // over the privacy policy agreement, which comes first and doesn't need
-  // the key). Right after the tour, the recent notes as the menu shows
-  // them, so a new account sees what's been added lately.
+  // Then, once per unlock: an account from before "Stay unlocked for" is
+  // asked how long, once (unlock-prompt.js); the welcome tour (until I've
+  // finished or skipped it) and the release notes I haven't seen, one
+  // after the other (not over the privacy policy agreement, which comes
+  // first and doesn't need the key). Right after the tour, the recent
+  // notes as the menu shows them, so a new account sees what's been added
+  // lately. Last, the forms left open when it locked itself open again
+  // (form-drafts.js), over the view.
   if (route.needsKey && !releasesChecked) {
     releasesChecked = true;
     // Unreachable for now: either is shown after the next unlock instead.
-    showTourOnce()
+    askUnlockTimeOnce()
+      .catch(() => false)
+      .then(() => showTourOnce())
       .catch(() => false)
       .then((toured) => (toured ? showRecentReleases() : showUnseenReleases()))
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => restoreDrafts())
+      .catch((err) => console.error("Couldn't open the forms again:", err));
   }
 
   // And once per page, the other views' code and the menu's logo.

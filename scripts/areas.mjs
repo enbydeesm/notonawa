@@ -122,8 +122,11 @@ export const AREAS = [
   },
   {
     name: "lock",
-    files: ["public/js/lock.js", "public/js/lock-rules.js"],
-    ui: ["lock", "photos"],
+    // With the forms kept at a lock and opened again (form-drafts.js), and
+    // the one-time "Stay unlocked for" question.
+    files: ["public/js/lock.js", "public/js/lock-rules.js", "public/js/form-drafts.js", "public/js/draft-rules.js",
+      "public/js/crypto/drafts.js", "public/js/unlock-prompt.js"],
+    ui: ["lock", "photos", "settings"],
   },
   {
     name: "tour",

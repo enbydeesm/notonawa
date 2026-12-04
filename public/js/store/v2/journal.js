@@ -13,6 +13,7 @@
 import * as vault from "../../vault.js";
 import { api, ApiError } from "../../api.js";
 import { openTabs } from "../../cache/tabs.js";
+import { keepDrafts } from "../../form-drafts.js";
 import { mergeEdit } from "../../cache/sync-rules.js";
 import { orphanFiles } from "../../cache/orphans.js";
 import { conversionWanted } from "../../convert/offer.js";
@@ -116,7 +117,8 @@ async function open(s) {
   for (const entry of await vault.readCache()) s.records.set(entry.id, entry);
   s.tabs = openTabs(s.userId, {
     onChanged: (changed, removed) => { reread(s, changed, removed).catch(() => {}); },
-    onLock: () => vault.lock(),
+    // Another tab locked by time: this one's open forms are kept too.
+    onLock: () => { keepDrafts().catch(() => {}).finally(() => vault.lock()); },
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && state === s) sync().catch(() => {});

@@ -196,6 +196,12 @@ export function mount(_root, { signal }) {
       }
     },
     canRemove: (person) => !person.is_self,
+    // Kept with the dialog if the journal locks itself (form-drafts.js).
+    keep: () => ({ aliases: aliasList.collect(), is_default: isDefault.checked }),
+    putBack: (kept) => {
+      aliasList.fill(Array.isArray(kept?.aliases) ? kept.aliases : []);
+      isDefault.checked = !!kept?.is_default;
+    },
     // Share my profile, on my own: an invite to add what's saved, not
     // what's being typed.
     extraActions: (person) => (person.is_self

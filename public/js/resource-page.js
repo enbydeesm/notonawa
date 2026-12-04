@@ -10,6 +10,7 @@ import { listTools } from "./list-tools.js";
 import { orderList } from "./list-order.js";
 import { dialogIcon, iconButton } from "./dialog-icons.js";
 import { watchChanges, guardClose } from "./form-changes.js";
+import { registerDraft, onDraft } from "./form-drafts.js";
 
 // What one of each resource is called. (Plans have a form of their own,
 // plan-form.js.)
@@ -39,6 +40,8 @@ const KINDS = { people: "person", locations: "location" };
  *   changeState?: () => unknown,
  *   itemClass?: string,
  *   filter?: (items: Item[]) => Item[],
+ *   keep?: () => any,
+ *   putBack?: (kept: any) => void,
  *   signal?: AbortSignal,
  * }} ResourcePageConfig
  *
@@ -74,6 +77,9 @@ const KINDS = { people: "person", locations: "location" };
  * changeState: what else counts as a change, beside the form's fields.
  * itemClass: the rows' class, in place of "item".
  * filter: what a page's own search finds; redraw() after it changes.
+ * keep, putBack: with a dialog, the form's state beyond its named fields
+ *   (aliases, Default), kept if the journal locks itself while it's open
+ *   and put back when it opens again (form-drafts.js).
  */
 
 /**
@@ -96,6 +102,12 @@ export function setupResourcePage(config) {
   const editHeading = dialog ? `Edit ${KINDS[resource]}` : "Edit";
   /** @type {string | null} */
   let editingId = null;
+  /** The item being edited, as it was opened. @type {Item | null} */
+  let editingItem = null;
+  /** Opened again after a lock: counts as changed whatever's in it. */
+  let restored = false;
+  /** Stops keeping the dialog's draft (form-drafts.js), once it closes. */
+  let forgetDraft = () => {};
   /** @type {Item[]} */
   let items = [];
   const tools = config.searchable ? listTools({ noun: config.searchable.noun, onChange: draw }) : null;
@@ -107,12 +119,14 @@ export function setupResourcePage(config) {
   const changes = watchChanges({
     form, button: submit, editing: () => editingId !== null, signal: config.signal,
     extra: () => [config.changeState?.()],
+    unsaved: () => restored,
   });
   const close = dialog ? guardClose(dialog, changes.changed) : null;
 
   /** @param {Item | null} item */
   function setEditing(item) {
     editingId = item ? item.id : null;
+    editingItem = item;
     heading.textContent = item ? editHeading : addHeading;
     submit.textContent = item ? "Save changes" : addLabel;
     // In a dialog, Cancel closes it, adding or editing.
@@ -141,15 +155,42 @@ export function setupResourcePage(config) {
    * @param {Item | null} item
    */
   function openForm(item) {
+    restored = false;
     setEditing(item);
     changes.reset();
     if (dialog && !dialog.open) {
+      // Kept if the journal locks itself while it's open (form-drafts.js).
+      forgetDraft();
+      forgetDraft = registerDraft(KINDS[resource] === "person" ? "person" : "location", snapshot);
       dialog.showModal();
       dialog.scrollTop = 0;
       // A saved item opens on its heading, not a text box (which would
       // open the keyboard); a new one, on its name or title.
       (item ? heading : /** @type {HTMLElement} */ ($("[name=name], [name=title]", form))).focus();
     }
+  }
+
+  /** The dialog as it is, to open again after a lock. */
+  function snapshot() {
+    return { item: editingItem, fields: formData(), kept: config.keep?.() ?? null };
+  }
+
+  /**
+   * The dialog, open again after the journal locked itself, as it was left.
+   * @param {{ item: Item | null, fields: Record<string, string | boolean>, kept: any }} draft
+   */
+  function restoreForm(draft) {
+    openForm(draft.item ?? null);
+    if (draft.kept != null) config.putBack?.(draft.kept);
+    const values = draft.fields ?? {};
+    for (const el of fields()) {
+      if (!(el.name in values)) continue;
+      if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = !!values[el.name];
+      else el.value = String(values[el.name] ?? "");
+    }
+    restored = true;
+    changes.reset();
+    return {};
   }
 
   /** The form's named inputs, selects and textareas. */
@@ -300,7 +341,11 @@ export function setupResourcePage(config) {
   // Closed (saved, Cancel or Esc): it opens fresh next time.
   dialog?.addEventListener("close", () => {
     editingId = null;
+    editingItem = null;
+    restored = false;
+    forgetDraft();
   });
+  if (dialog && config.signal) onDraft(KINDS[resource] === "person" ? "person" : "location", restoreForm, config.signal);
   archivedToggle.addEventListener("change", load);
 
   setEditing(null);

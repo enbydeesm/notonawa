@@ -28,6 +28,9 @@ import { PLAN_TYPE_NAMES, variationsOf } from "./plans-view.js";
 import { workshopLink } from "./workshop-link.js";
 import { plusIcon } from "./plus-icon.js";
 import { labelWithOpenLink } from "./open-link.js";
+import { registerDraft } from "./form-drafts.js";
+import { droppedVisualsText, ratingOrNull } from "./draft-rules.js";
+import { PLAN_SAVED } from "./nav.js";
 
 /** @typedef {import("./plans-view.js").LinkedTie} LinkedTie */
 
@@ -41,29 +44,57 @@ let openDialog = null;
  * one of its linked ties was edited. Opening it again while it's open
  * returns the same promise.
  * @param {Record<string, any> | null} [plan]
- * @param {{ start?: import("./new-entry-start.js").EntryStart, fromWorkshop?: { workshop_id: string, workshop_title: string, title?: string } }} [options]
+ * @param {{ start?: import("./new-entry-start.js").EntryStart, fromWorkshop?: { workshop_id: string, workshop_title: string, title?: string },
+ *   draft?: PlanDraft, opened?: (restored: import("./form-drafts.js").Restored) => void }} [options]
+ *   draft: the form as it was left when the journal locked itself
+ *   (form-drafts.js), and opened: told once it's open again
  *   start: a new plan made from the poser on its own, with its pose;
  *   fromWorkshop: a new plan started from a workshop, linked to it
  * @returns {Promise<boolean>}
  */
-export function openPlanForm(plan = null, { start, fromWorkshop } = {}) {
-  openDialog ??= showPlanForm(plan, start ?? null, fromWorkshop ?? null).finally(() => { openDialog = null; });
+export function openPlanForm(plan = null, { start, fromWorkshop, draft, opened } = {}) {
+  openDialog ??= showPlanForm(plan, start ?? null, fromWorkshop ?? null, draft ?? null, opened).finally(() => { openDialog = null; });
   return openDialog;
 }
+
+/**
+ * The plan form, open again after the journal locked itself, as it was
+ * left (form-drafts.js). The list behind it reloads once it's saved.
+ * @param {PlanDraft} draft
+ * @returns {import("./form-drafts.js").Restored | null}
+ */
+export function restorePlanForm(draft) {
+  /** @type {import("./form-drafts.js").Restored | null} */
+  let restored = null;
+  openPlanForm(draft.plan ?? null, { draft, opened: (r) => { restored = r; } })
+    .then((changed) => { if (changed) document.dispatchEvent(new CustomEvent(PLAN_SAVED)); });
+  return restored;
+}
+
+/**
+ * The form as it was left (form-drafts.js): the plan it was editing, if
+ * any, its named fields' values, the tags, and the visuals waiting for a
+ * new plan.
+ * @typedef {{ plan: Record<string, any> | null, savedId: string | null, fields: Record<string, string>,
+ *   workshop: { id: string, title: string } | null, tags: string[],
+ *   visuals: ReturnType<ReturnType<typeof visualSection>["draft"]> }} PlanDraft
+ */
 
 /**
  * @param {Record<string, any> | null} plan
  * @param {import("./new-entry-start.js").EntryStart | null} start
  * @param {{ workshop_id: string, workshop_title: string, title?: string } | null} fromWorkshop a new plan started
  *   from a workshop's "Ties and plans", linked to it
+ * @param {PlanDraft | null} draft
+ * @param {((restored: import("./form-drafts.js").Restored) => void) | undefined} opened
  * @returns {Promise<boolean>}
  */
-function showPlanForm(plan, start, fromWorkshop) {
+function showPlanForm(plan, start, fromWorkshop, draft, opened) {
   return new Promise((resolve) => {
     let changed = false;
     // The plan's id once it's saved: a new plan whose visuals didn't all
     // save stays open, and saving again edits it rather than adding another.
-    let savedId = plan?.id ?? null;
+    let savedId = draft?.savedId ?? plan?.id ?? null;
     /** @type {string[]} tag names; new ones are created when it's saved */
     let tags = [...(plan?.tags ?? [])];
 
@@ -157,10 +188,14 @@ function showPlanForm(plan, start, fromWorkshop) {
     const changes = watchChanges({
       form, button: saveButton, editing: () => !!plan, ignore: visuals.element,
       extra: () => [tags, visuals.waiting],
-      unsaved: () => !!fromPoser?.unsaved(),
+      // Opened again after a lock: changed from the start, whatever's in it.
+      unsaved: () => !!fromPoser?.unsaved() || !!draft,
     });
     const close = guardClose(dialog, changes.changed, () => fromPoser?.discard() ?? null);
+    // Kept if the journal locks itself while it's open (form-drafts.js).
+    const forgetDraft = registerDraft("plan", snapshot);
     dialog.addEventListener("close", () => {
+      forgetDraft();
       visuals.close();
       dialog.remove();
       resolve(changed || visuals.touched);
@@ -251,7 +286,7 @@ function showPlanForm(plan, start, fromWorkshop) {
         showVariations(all);
         const active = all.filter((/** @type {any} */ p) => !p.archived_at);
         const untouched = !changes.changed();
-        const chosen = variationSelect.value || plan?.variation_of || "";
+        const chosen = variationSelect.value || draft?.fields?.variation_of || plan?.variation_of || "";
         variationSelect.replaceChildren(h("option", { value: "" }, "N/A"),
           ...active.filter((/** @type {any} */ p) => p.id !== savedId).map((/** @type {any} */ p) => h("option", { value: p.id }, p.title)));
         if (chosen && !active.some((/** @type {any} */ p) => p.id === chosen)) {
@@ -274,6 +309,30 @@ function showPlanForm(plan, start, fromWorkshop) {
       difficulty.set(p.est_difficulty ?? null);
       workshop.set(p.workshop_id ?? null, p.workshop_title);
       showLinkedTies(p.linked_ties ?? []);
+    }
+
+    /**
+     * The form as it is, to open again after a lock.
+     * @returns {PlanDraft}
+     */
+    function snapshot() {
+      return {
+        plan, savedId, fields: Object.fromEntries(fields().map((el) => [el.name, el.value])),
+        workshop: workshop.get(), tags, visuals: visuals.draft(),
+      };
+    }
+
+    /** Puts a draft back in the form. @param {PlanDraft} d */
+    function fillDraft(d) {
+      const values = d.fields ?? {};
+      for (const el of fields()) {
+        if (el.name in values && el.name !== "variation_of" && el.name !== "workshop_id") el.value = values[el.name] ?? "";
+      }
+      albumLabel.show(plan?.album_url ?? null);
+      difficulty.set(ratingOrNull(values.est_difficulty));
+      workshop.set(d.workshop?.id ?? null, d.workshop?.title);
+      showLinkedTies(plan?.linked_ties ?? []);
+      tags = Array.isArray(d.tags) ? d.tags.filter((t) => typeof t === "string") : [];
     }
 
     /** The form's named fields. */
@@ -370,7 +429,12 @@ function showPlanForm(plan, start, fromWorkshop) {
       }
     }
 
-    if (plan) fill(plan);
+    if (draft) {
+      fillDraft(draft);
+      visuals.restoreDraft(draft.visuals);
+      const dropped = droppedVisualsText(draft.visuals?.dropped ?? 0);
+      if (dropped) say(dropped, true);
+    } else if (plan) fill(plan);
     else if (fromWorkshop) {
       workshop.set(fromWorkshop.workshop_id, fromWorkshop.workshop_title);
       /** @type {HTMLInputElement} */ ($("#plan-title", form)).value = fromWorkshop.title ?? "";
@@ -385,7 +449,8 @@ function showPlanForm(plan, start, fromWorkshop) {
     dialog.scrollTop = 0;
     // A saved plan opens on its heading, not a text box (which would open
     // the keyboard); a new one, on its title.
-    (plan ? heading : /** @type {HTMLElement} */ ($("#plan-title", form))).focus();
+    (plan || draft ? heading : /** @type {HTMLElement} */ ($("#plan-title", form))).focus();
     loadVariations();
+    opened?.({ reopenPoser: (state) => visuals.reopenPose(state) });
   });
 }

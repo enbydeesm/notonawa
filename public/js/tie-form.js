@@ -11,7 +11,7 @@ import { TIE_TYPES, planLabel } from "./ties-view.js";
 import { searchPicker } from "./search-picker.js";
 import { personRows } from "./person-rows.js";
 import { pickerSource } from "./search-choices.js";
-import { ratingPicker } from "./rope-rating.js";
+import { ratingField } from "./rope-rating.js";
 import { WEB_LINK_PATTERN, webLinkOrNull } from "./links.js";
 import { saveTie, deleteTie, recentOnTies, listItems } from "./store/index.js";
 import { visualSection } from "./visuals-ui.js";
@@ -22,6 +22,9 @@ import { startEntry } from "./new-entry-start.js";
 import { workshopLink } from "./workshop-link.js";
 import { plusIcon } from "./plus-icon.js";
 import { labelWithOpenLink } from "./open-link.js";
+import { registerDraft } from "./form-drafts.js";
+import { droppedVisualsText, ratingOrNull } from "./draft-rules.js";
+import { TIE_SAVED } from "./nav.js";
 
 /** @type {Promise<boolean> | null} */
 let openDialog = null;
@@ -32,16 +35,40 @@ let openDialog = null;
  * or deleted (the dialog closes itself), or false if it's closed without
  * either. Opening it again while it's open returns the same promise.
  * @param {Record<string, any> | null} [tie]
- * @param {{ start?: import("./new-entry-start.js").EntryStart, fromWorkshop?: FromWorkshop }} [options]
+ * @param {{ start?: import("./new-entry-start.js").EntryStart, fromWorkshop?: FromWorkshop, draft?: TieDraft,
+ *   opened?: (restored: import("./form-drafts.js").Restored) => void }} [options]
  *   start: a new tie made from the poser on its own, with its pose;
  *   fromWorkshop: a new tie started from a workshop's "Ties and plans",
- *   linked to it, with its date, location and people (workshops-view.js)
+ *   linked to it, with its date, location and people (workshops-view.js);
+ *   draft: the form as it was left when the journal locked itself
+ *   (form-drafts.js), and opened: told once it's open again
  * @returns {Promise<boolean>}
  */
-export function openTieForm(tie = null, { start, fromWorkshop } = {}) {
-  openDialog ??= showTieForm(tie, start ?? null, fromWorkshop ?? null).finally(() => { openDialog = null; });
+export function openTieForm(tie = null, { start, fromWorkshop, draft, opened } = {}) {
+  openDialog ??= showTieForm(tie, start ?? null, fromWorkshop ?? null, draft ?? null, opened).finally(() => { openDialog = null; });
   return openDialog;
 }
+
+/**
+ * The tie form, open again after the journal locked itself, as it was left
+ * (form-drafts.js). The list behind it reloads once it's saved.
+ * @param {TieDraft} draft
+ * @returns {import("./form-drafts.js").Restored | null}
+ */
+export function restoreTieForm(draft) {
+  /** @type {import("./form-drafts.js").Restored | null} */
+  let restored = null;
+  openTieForm(draft.tie ?? null, { draft, opened: (r) => { restored = r; } })
+    .then((saved) => { if (saved) document.dispatchEvent(new CustomEvent(TIE_SAVED)); });
+  return restored;
+}
+
+/**
+ * The form as it was left (form-drafts.js): the tie it was editing, if
+ * any, and every field, in the shapes fill() and the rows take.
+ * @typedef {{ tie: Record<string, any> | null, savedId: string | null, fields: Record<string, any>,
+ *   visuals: ReturnType<ReturnType<typeof visualSection>["draft"]> }} TieDraft
+ */
 
 /** @typedef {ReturnType<typeof import("./workshops-view.js").tieFromWorkshop> & { title?: string }} FromWorkshop */
 
@@ -49,14 +76,16 @@ export function openTieForm(tie = null, { start, fromWorkshop } = {}) {
  * @param {Record<string, any> | null} tie
  * @param {import("./new-entry-start.js").EntryStart | null} start
  * @param {FromWorkshop | null} fromWorkshop
+ * @param {TieDraft | null} draft
+ * @param {((restored: import("./form-drafts.js").Restored) => void) | undefined} opened
  * @returns {Promise<boolean>}
  */
-function showTieForm(tie, start, fromWorkshop) {
+function showTieForm(tie, start, fromWorkshop, draft, opened) {
   return new Promise((resolve) => {
     let saved = false;
     // The tie's id once it's saved: a new tie whose photos didn't all
     // upload stays open, and saving again edits it rather than adding another.
-    let savedId = tie?.id ?? null;
+    let savedId = draft?.savedId ?? tie?.id ?? null;
     // Each kind's items, shared by its pickers (so one added in one row is
     // offered in the others). Filled in once loaded.
     const sources = {
@@ -80,6 +109,10 @@ function showTieForm(tie, start, fromWorkshop) {
     });
     const workshop = workshopLink({ idPrefix: "tie", onError });
     const planRows = h("div", { id: "tie-plans" });
+    /** Each plan row's picker, and each "(plan deleted)" row's link, for a draft. */
+    const planPickers = new WeakMap();
+    const keptPlans = new WeakMap();
+    const rating = ratingField({ name: "success_rating", labelledBy: "tie-rating-label", value: tie?.success_rating ?? null });
     // The location box is hidden until the + after its label is tapped.
     const location = searchPicker({
       kind: "locations", id: "tie-location", label: { labelledBy: "tie-location-label" },
@@ -131,7 +164,7 @@ function showTieForm(tie, start, fromWorkshop) {
       participants.element,
       h("div", { className: "label-row" },
         h("label", { id: "tie-rating-label" }, "How did it go?"),
-        ratingPicker({ name: "success_rating", labelledBy: "tie-rating-label", value: tie?.success_rating ?? null })),
+        rating.element),
       h("label", { htmlFor: "tie-notes" }, "Notes"),
       privateField(h("textarea", { id: "tie-notes", name: "notes", placeholder: "What happened, what changed, what to try next" })),
       // Encrypted like the notes (crypto/fields.js).
@@ -167,10 +200,14 @@ function showTieForm(tie, start, fromWorkshop) {
     const changes = watchChanges({
       form, button: saveButton, editing: () => !!tie, ignore: visuals.element,
       extra: () => [tags, [...form.querySelectorAll(".kept-deleted:not([hidden])")].length, visuals.waiting],
-      unsaved: () => !!fromPoser?.unsaved(),
+      // Opened again after a lock: changed from the start, whatever's in it.
+      unsaved: () => !!fromPoser?.unsaved() || !!draft,
     });
+    // Kept if the journal locks itself while it's open (form-drafts.js).
+    const forgetDraft = registerDraft("tie", snapshot);
     const close = guardClose(dialog, changes.changed, () => fromPoser?.discard() ?? null);
     dialog.addEventListener("close", () => {
+      forgetDraft();
       visuals.close();
       dialog.remove();
       resolve(saved || visuals.touched);
@@ -221,15 +258,19 @@ function showTieForm(tie, start, fromWorkshop) {
       const row = h("div", { className: "picker-row removable kept-deleted", "data-link-id": linkId }, h("span", {}, text));
       row.append(removeButton(row));
       rows.append(row);
+      return row;
     }
 
     // Plan rows: a search box whose hidden input has the class .plan,
     // which collectTie reads. Editing a tie, they start with its plans in
     // them. (People rows are person-rows.js.)
-    /** @param {any} [existing] one of the tie's plans */
-    function addPlanRow(existing) {
+    /**
+     * @param {any} [existing] one of the tie's plans
+     * @param {boolean} [focus] an empty one takes the focus
+     */
+    function addPlanRow(existing, focus = true) {
       if (existing && !existing.plan_id) {
-        addDeletedRow(planRows, existing.id, h("span", { className: "deleted" }, planLabel(existing).text));
+        keptPlans.set(addDeletedRow(planRows, existing.id, h("span", { className: "deleted" }, planLabel(existing).text)), existing);
         return;
       }
       const row = h("div", { className: "picker-row removable" });
@@ -242,8 +283,9 @@ function showTieForm(tie, start, fromWorkshop) {
       const hidden = /** @type {HTMLInputElement} */ ($(".plan", plan.element));
       row.append(plan.element, removeButton(row));
       planRows.append(row);
+      planPickers.set(row, plan);
       if (existing) plan.pick(linked(existing.plan_id, existing.plan_title));
-      else plan.focus();
+      else if (focus) plan.focus();
     }
 
     function chosenPlans() {
@@ -275,7 +317,7 @@ function showTieForm(tie, start, fromWorkshop) {
         kinds.forEach((kind, i) => Object.assign(sources[kind], pickerSource(...loaded[i])));
         // Once loaded, so each person's usual role can fill in a role ties
         // don't have (audit).
-        if (fromWorkshop && !savedId) {
+        if (fromWorkshop && !savedId && !draft) {
           const untouched = !changes.changed();
           for (const p of fromWorkshop.people) participants.add(p);
           if (untouched) changes.reset();
@@ -291,7 +333,7 @@ function showTieForm(tie, start, fromWorkshop) {
     // first, then one other), each in their usual role, unless someone was
     // chosen while they loaded. Not a change, as for the location.
     function startWithDefaultPeople() {
-      if (tie || savedId || fromWorkshop) return;
+      if (tie || savedId || fromWorkshop || draft) return;
       const untouched = !changes.changed();
       participants.addDefaults();
       if (untouched) changes.reset();
@@ -300,7 +342,7 @@ function showTieForm(tie, start, fromWorkshop) {
     // A new tie starts at my default location (Locations), unless a
     // location was chosen while they loaded. Editing a tie leaves its own.
     function startAtDefaultLocation() {
-      if (tie || savedId || fromWorkshop || !locationRow.hidden) return;
+      if (tie || savedId || fromWorkshop || draft || !locationRow.hidden) return;
       const home = sources.locations.active.find((item) => item.isDefault);
       if (!home) return;
       // Where a new tie starts, not a change (unless something else was).
@@ -394,6 +436,62 @@ function showTieForm(tie, start, fromWorkshop) {
       showTags();
     }
 
+    /**
+     * The form as it is, to open again after a lock: every field, the rows
+     * in the shapes fill() takes, and the visuals waiting for a new tie.
+     * @returns {TieDraft}
+     */
+    function snapshot() {
+      /** @param {string} id */
+      const value = (id) => /** @type {HTMLInputElement} */ ($(`#${id}`, form)).value;
+      const plans = [...planRows.children].map((row) => {
+        const kept = keptPlans.get(row);
+        if (kept) return kept;
+        const item = planPickers.get(row)?.chosen();
+        return item ? { plan_id: item.id, plan_title: item.name } : { empty: true };
+      });
+      const where = location.chosen();
+      return {
+        tie, savedId,
+        fields: {
+          title: value("tie-title"), tie_date: value("tie-tie_date"), tie_type: value("tie-tie_type"),
+          duration_minutes: value("tie-duration_minutes"), notes: value("tie-notes"), album_url: value("tie-album_url"),
+          success_rating: ratingOrNull(new FormData(form).get("success_rating")),
+          location: !locationRow.hidden && where ? { id: where.id, name: where.name } : null,
+          location_open: !locationRow.hidden, location_deleted: !deletedLocationRow.hidden,
+          participants: participants.draft(), plans, workshop: workshop.get(), tags,
+        },
+        visuals: visuals.draft(),
+      };
+    }
+
+    /** Puts a draft back in the form (snapshot's fields). @param {Record<string, any>} d */
+    function fillDraft(d) {
+      /** @param {string} id @param {unknown} value */
+      const set = (id, value) => { /** @type {HTMLInputElement} */ ($(`#${id}`, form)).value = value == null ? "" : String(value); };
+      set("tie-title", d.title);
+      set("tie-tie_date", d.tie_date);
+      set("tie-tie_type", d.tie_type);
+      set("tie-duration_minutes", d.duration_minutes);
+      set("tie-notes", d.notes);
+      set("tie-album_url", d.album_url);
+      albumLabel.show(tie?.album_url ?? null);
+      rating.set(ratingOrNull(d.success_rating));
+      if (d.location) location.pick(linked(d.location.id, d.location.name));
+      if (d.location_open) {
+        locationRow.hidden = false;
+        showLocationButton.hidden = true;
+      } else if (d.location_deleted) {
+        deletedLocationRow.hidden = false;
+        showLocationButton.hidden = true;
+      }
+      participants.restore(Array.isArray(d.participants) ? d.participants : []);
+      for (const p of Array.isArray(d.plans) ? d.plans : []) addPlanRow(p.empty ? undefined : p, false);
+      if (d.workshop?.id) workshop.set(d.workshop.id, d.workshop.title);
+      tags = Array.isArray(d.tags) ? d.tags.filter((t) => typeof t === "string") : [];
+      showTags();
+    }
+
     /** A new tie from a workshop: linked to it, its date and location (its people come once loaded). @param {FromWorkshop} w */
     function startFrom(w) {
       workshop.set(w.workshop_id, w.workshop_title);
@@ -435,7 +533,12 @@ function showTieForm(tie, start, fromWorkshop) {
       }
     }
 
-    if (tie) fill(tie);
+    if (draft) {
+      fillDraft(draft.fields ?? {});
+      visuals.restoreDraft(draft.visuals);
+      const dropped = droppedVisualsText(draft.visuals?.dropped ?? 0);
+      if (dropped) showMessage(message, dropped, true);
+    } else if (tie) fill(tie);
     else if (fromWorkshop) startFrom(fromWorkshop);
     changes.reset();
     if (!tie && start) {
@@ -447,7 +550,8 @@ function showTieForm(tie, start, fromWorkshop) {
     dialog.showModal();
     // A saved tie opens on its heading, not a text box (which would open
     // the keyboard); a new one, on its title.
-    (tie ? heading : /** @type {HTMLElement} */ ($("#tie-title", form))).focus();
+    (tie || draft ? heading : /** @type {HTMLElement} */ ($("#tie-title", form))).focus();
     loadPickers();
+    opened?.({ reopenPoser: (state) => visuals.reopenPose(state) });
   });
 }

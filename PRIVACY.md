@@ -1,6 +1,6 @@
 # nōtonawa Privacy Policy
 
-**Last updated:** November 18, 2026
+**Last updated:** December 3, 2026
 
 ## The short version
 
@@ -64,8 +64,9 @@ nothing of what it was) so your other devices know to remove it too.
 - **Your encryption key, locked**, so we can't use it (see
   [How encryption works](#how-encryption-works)), and a public key other
   accounts use to connect with you.
-- **A few settings**: light or dark mode, the last release notes you saw, and
-  whether you've hidden the welcome. They're readable by our server.
+- **A few settings**: light or dark mode, the last release notes you saw,
+  whether you've hidden the welcome, and how long the app stays unlocked.
+  They're readable by our server.
 - **Your agreement** to this policy, which version, and when; and that you
   joined with an invite (not who it was from).
 - **Messages from us** you've dismissed, and any meant only for you.
@@ -118,9 +119,12 @@ entry, only its kind and size.
   account, removes that copy.
 - **Searching and sorting happen on your device.** What you search for is
   never sent to us.
-- **The app locks itself** after 15 minutes without use, after 5 minutes in
-  the background, and when you close or reload it, forgetting your key and
-  everything it decrypted.
+- **The app locks itself** after the time you choose in Settings without use
+  (10 minutes, 1 hour, 8 hours or 1 day; 1 hour unless you change it), and
+  when you close or reload it, forgetting your key and everything it
+  decrypted. A form or the poser you left open when it locked by time is kept
+  encrypted, in the page's memory only, so it opens again as you left it when
+  you unlock; closing or reloading the page, or signing out, forgets it.
 - **Decryption happens in a walled-off part of the browser**, and only our own
   code can run in the app.
 
@@ -208,7 +212,8 @@ use). Your browser also keeps the app's own code, the sealed copy of your
 journal (see [On your device](#on-your-device)), and the word "light" or
 "dark" so pages show the right colors before you sign in. It also notes
 whether you've answered the offers to install the app and to turn on
-notifications, and, once you turn them on, keeps a small background script
+notifications, when you last used the app (so tabs open at once lock
+together), and, once you turn them on, keeps a small background script
 that only shows notifications. Nothing is used for tracking.
 
 ## How long we keep your data

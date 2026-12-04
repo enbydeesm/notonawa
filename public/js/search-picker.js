@@ -254,6 +254,8 @@ export function searchPicker({
     focus: () => box.focus(),
     /** Picks an item without opening the list, as if it was tapped. */
     pick,
+    /** The item chosen, if any (kept with a form's draft, form-drafts.js). */
+    chosen: () => chosen,
     /** Empties the box (e.g. when its row is removed). */
     clear: () => { choose(null); close(); },
   };

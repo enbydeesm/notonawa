@@ -13,6 +13,7 @@
 
 import { newDataKey, wrapDataKey, unwrapDataKey, unwrapKeyMaterial, recoveryKeyMaterial, keyMaterialOf } from "./keys.js";
 import { sealRecord, openRecord, CantOpen } from "./fields.js";
+import { sealDraft, openDraft } from "./drafts.js";
 import { matchingTies } from "../search-match.js";
 import { sealPhoto, sealVideo, openPart, openPieces, sealCaption, openCaption, sealObject, mediaBinding } from "./media.js";
 import { newShareKey, sealSnapshot, openSnapshot, sealShareFile, openShareFile } from "./share.js";
@@ -297,6 +298,28 @@ export class VaultCore {
   async seal({ kind, records }) {
     const [key, userId] = this.#unlocked();
     return Promise.all(records.map((record) => sealRecord(key, userId, kind, record)));
+  }
+
+  /**
+   * The forms left open as the journal locks itself, sealed to open again
+   * at the next unlock (crypto/drafts.js: bound to being a draft, so this
+   * opens nothing but drafts).
+   * @param {{ drafts: unknown }} args
+   * @returns {Promise<string>}
+   */
+  async sealDraft({ drafts }) {
+    const [key, userId] = this.#unlocked();
+    return sealDraft(key, userId, drafts);
+  }
+
+  /**
+   * Drafts sealed by sealDraft, opened.
+   * @param {{ sealed: string }} args
+   * @returns {Promise<unknown>}
+   */
+  async openDraft({ sealed }) {
+    const [key, userId] = this.#unlocked();
+    return openDraft(key, userId, sealed);
   }
 
   /**

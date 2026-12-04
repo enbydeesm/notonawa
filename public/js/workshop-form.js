@@ -12,7 +12,7 @@ import { pickTags } from "./tag-picker.js";
 import { searchPicker } from "./search-picker.js";
 import { pickerSource } from "./search-choices.js";
 import { personRows } from "./person-rows.js";
-import { ratingPicker, ratingField } from "./rope-rating.js";
+import { ratingField } from "./rope-rating.js";
 import { CURRENCIES, costText, readCost, lastCurrency } from "./currency.js";
 import { amountLabel, tieFromWorkshop } from "./workshops-view.js";
 import { chooseAddTarget, kindIcon } from "./add-to-picker.js";
@@ -32,6 +32,9 @@ import {
 } from "./store/index.js";
 import { plusIcon } from "./plus-icon.js";
 import { labelWithOpenLink } from "./open-link.js";
+import { registerDraft } from "./form-drafts.js";
+import { droppedVisualsText, ratingOrNull } from "./draft-rules.js";
+import { WORKSHOP_SAVED } from "./nav.js";
 
 /** @type {Promise<boolean> | null} */
 let openDialog = null;
@@ -42,14 +45,38 @@ let openDialog = null;
  * it's saved or deleted, false if it's closed without either. Opening it
  * again while it's open returns the same promise.
  * @param {Record<string, any> | null} [workshop]
- * @param {{ start?: import("./new-entry-start.js").EntryStart }} [options]
- *   start: a new workshop made from the poser on its own, with its pose
+ * @param {{ start?: import("./new-entry-start.js").EntryStart, draft?: WorkshopDraft,
+ *   opened?: (restored: import("./form-drafts.js").Restored) => void }} [options]
+ *   start: a new workshop made from the poser on its own, with its pose;
+ *   draft: the form as it was left when the journal locked itself
+ *   (form-drafts.js), and opened: told once it's open again
  * @returns {Promise<boolean>}
  */
-export function openWorkshopForm(workshop = null, { start } = {}) {
-  openDialog ??= showWorkshopForm(workshop, start ?? null).finally(() => { openDialog = null; });
+export function openWorkshopForm(workshop = null, { start, draft, opened } = {}) {
+  openDialog ??= showWorkshopForm(workshop, start ?? null, draft ?? null, opened).finally(() => { openDialog = null; });
   return openDialog;
 }
+
+/**
+ * The workshop form, open again after the journal locked itself, as it was
+ * left (form-drafts.js). The list behind it reloads once it's saved.
+ * @param {WorkshopDraft} draft
+ * @returns {import("./form-drafts.js").Restored | null}
+ */
+export function restoreWorkshopForm(draft) {
+  /** @type {import("./form-drafts.js").Restored | null} */
+  let restored = null;
+  openWorkshopForm(draft.workshop ?? null, { draft, opened: (r) => { restored = r; } })
+    .then((saved) => { if (saved) document.dispatchEvent(new CustomEvent(WORKSHOP_SAVED)); });
+  return restored;
+}
+
+/**
+ * The form as it was left (form-drafts.js): the workshop it was editing,
+ * if any, and every field.
+ * @typedef {{ workshop: Record<string, any> | null, savedId: string | null, fields: Record<string, any>,
+ *   visuals: ReturnType<ReturnType<typeof visualSection>["draft"]> }} WorkshopDraft
+ */
 
 /**
  * Opens one of my workshops in the form (its notes opened on the device
@@ -66,14 +93,16 @@ export async function editWorkshop(id) {
 /**
  * @param {Record<string, any> | null} workshop
  * @param {import("./new-entry-start.js").EntryStart | null} start
+ * @param {WorkshopDraft | null} draft
+ * @param {((restored: import("./form-drafts.js").Restored) => void) | undefined} opened
  * @returns {Promise<boolean>}
  */
-function showWorkshopForm(workshop, start) {
+function showWorkshopForm(workshop, start, draft, opened) {
   return new Promise((resolve) => {
     let saved = false;
     // Its id once saved: a new one whose photos didn't all upload stays
     // open, and saving again edits it rather than adding another.
-    let savedId = workshop?.id ?? null;
+    let savedId = draft?.savedId ?? workshop?.id ?? null;
     /** My "this is me" profile's id, once loaded. @type {string | null} */
     let selfId = null;
     /** The workshop as last saved (for a new tie's location and people). @type {Record<string, any> | null} */
@@ -158,6 +187,8 @@ function showWorkshopForm(workshop, start) {
     const extraRatings = ["content", "teaching", "value"].map((key) => ({
       key, field: ratingField({ name: `rating_${key}`, labelledBy: `workshop-rating_${key}-label` }),
     }));
+    const rating = ratingField({ name: "rating", labelledBy: "workshop-rating-label", value: workshop?.rating ?? null });
+    const difficulty = ratingField({ name: "difficulty", labelledBy: "workshop-difficulty-label", value: workshop?.difficulty ?? null });
     const moreRatings = h("details", { className: "fold more-ratings", id: "workshop-more-ratings" },
       h("summary", {}, "More ratings"),
       extraRatings.map(({ key, field }) => h("div", { className: "label-row rating-row" },
@@ -207,10 +238,10 @@ function showWorkshopForm(workshop, start) {
       })),
       h("div", { className: "label-row rating-row" },
         h("label", { id: "workshop-rating-label" }, "How was it?"),
-        ratingPicker({ name: "rating", labelledBy: "workshop-rating-label", value: workshop?.rating ?? null })),
+        rating.element),
       h("div", { className: "label-row rating-row" },
         h("label", { id: "workshop-difficulty-label" }, "Difficulty"),
-        ratingPicker({ name: "difficulty", labelledBy: "workshop-difficulty-label", value: workshop?.difficulty ?? null })),
+        difficulty.element),
       moreRatings,
       h("label", { htmlFor: "workshop-notes" }, "Notes"),
       privateField(h("textarea", { id: "workshop-notes", name: "notes", placeholder: "Your takeaways, how it went" })),
@@ -248,10 +279,14 @@ function showWorkshopForm(workshop, start) {
     const changes = watchChanges({
       form, button: saveButton, editing: () => !!workshop, ignore: visuals.element,
       extra: () => [tags, [...form.querySelectorAll(".kept-deleted:not([hidden])")].length, visuals.waiting],
-      unsaved: () => !!fromPoser?.unsaved(),
+      // Opened again after a lock: changed from the start, whatever's in it.
+      unsaved: () => !!fromPoser?.unsaved() || !!draft,
     });
     const close = guardClose(dialog, changes.changed, () => fromPoser?.discard() ?? null);
+    // Kept if the journal locks itself while it's open (form-drafts.js).
+    const forgetDraft = registerDraft("workshop", snapshot);
     dialog.addEventListener("close", () => {
+      forgetDraft();
       visuals.close();
       dialog.remove();
       resolve(saved || linksChanged || visuals.touched);
@@ -411,7 +446,7 @@ function showWorkshopForm(workshop, start) {
 
     // A new workshop's People start with my default people, as a new tie's do.
     function startWithDefaultPeople() {
-      if (workshop || savedId) return;
+      if (workshop || savedId || draft) return;
       const untouched = !changes.changed();
       participants.addDefaults();
       if (untouched) changes.reset();
@@ -419,7 +454,7 @@ function showWorkshopForm(workshop, start) {
 
     // A new workshop starts at my default location, as a new tie does.
     function startAtDefaultLocation() {
-      if (workshop || savedId || /** @type {HTMLInputElement} */ ($("input[name=location_id]", locationRow)).value) return;
+      if (workshop || savedId || draft || /** @type {HTMLInputElement} */ ($("input[name=location_id]", locationRow)).value) return;
       const home = sources.locations.active.find((item) => item.isDefault);
       if (!home) return;
       // Where a new workshop starts, not a change (unless something else was).
@@ -430,7 +465,7 @@ function showWorkshopForm(workshop, start) {
 
     /** @param {Record<string, any>[]} mine my workshops, opened */
     function startOnLastCurrency(mine) {
-      if (workshop || savedId || costInput.value) return;
+      if (workshop || savedId || draft || costInput.value) return;
       const untouched = !changes.changed();
       currencySelect.value = lastCurrency(mine);
       if (untouched) changes.reset();
@@ -480,6 +515,55 @@ function showWorkshopForm(workshop, start) {
       } catch (err) {
         showMessage(message, "Couldn't delete: " + errorMessage(err), true);
       }
+    }
+
+    /** The text fields kept with a draft, by id. */
+    const DRAFT_FIELDS = ["title", "start_date", "end_date", "attendee_count", "description", "notes", "album_url", "event_url",
+      "cost_currency", "cost_amount"];
+
+    /**
+     * The form as it is, to open again after a lock.
+     * @returns {WorkshopDraft}
+     */
+    function snapshot() {
+      const data = new FormData(form);
+      const where = location.chosen();
+      return {
+        workshop, savedId,
+        fields: {
+          ...Object.fromEntries(DRAFT_FIELDS.map((name) => [name, /** @type {HTMLInputElement} */ ($(`#workshop-${name}`, form)).value])),
+          rating: ratingOrNull(data.get("rating")), difficulty: ratingOrNull(data.get("difficulty")),
+          ...Object.fromEntries(extraRatings.map(({ key }) => [`rating_${key}`, ratingOrNull(data.get(`rating_${key}`))])),
+          more_ratings: moreRatings.open,
+          location: !locationRow.hidden && where ? { id: where.id, name: where.name } : null,
+          location_deleted: !deletedLocationRow.hidden,
+          educators: educators.draft(), participants: participants.draft(), tags,
+        },
+        visuals: visuals.draft(),
+      };
+    }
+
+    /** Puts a draft back in the form (snapshot's fields). @param {Record<string, any>} d */
+    function fillDraft(d) {
+      for (const name of DRAFT_FIELDS) {
+        /** @type {HTMLInputElement} */ ($(`#workshop-${name}`, form)).value = d[name] == null ? "" : String(d[name]);
+      }
+      if (d.start_date) endInput.min = d.start_date;
+      albumLabel.show(workshop?.album_url ?? null);
+      eventLabel.show(workshop?.event_url ?? null);
+      rating.set(ratingOrNull(d.rating));
+      difficulty.set(ratingOrNull(d.difficulty));
+      for (const { key, field } of extraRatings) field.set(ratingOrNull(d[`rating_${key}`]));
+      moreRatings.open = !!d.more_ratings;
+      if (d.location) location.pick({ id: d.location.id, name: d.location.name, created_at: "" });
+      if (d.location_deleted) {
+        deletedLocationRow.hidden = false;
+        locationRow.hidden = true;
+      }
+      educators.restore(Array.isArray(d.educators) ? d.educators : []);
+      participants.restore(Array.isArray(d.participants) ? d.participants : []);
+      tags = Array.isArray(d.tags) ? d.tags.filter((t) => typeof t === "string") : [];
+      showTags();
     }
 
     /** Puts the workshop being edited into the form. @param {Record<string, any>} w */
@@ -547,7 +631,12 @@ function showWorkshopForm(workshop, start) {
       }
     }
 
-    if (workshop) fill(workshop);
+    if (draft) {
+      fillDraft(draft.fields ?? {});
+      visuals.restoreDraft(draft.visuals);
+      const dropped = droppedVisualsText(draft.visuals?.dropped ?? 0);
+      if (dropped) showMessage(message, dropped, true);
+    } else if (workshop) fill(workshop);
     // One educator row to start, as nearly every workshop has one; left empty, it isn't saved.
     if (!educators.element.querySelector(".person-row")) educators.add();
     showLinked(workshop?.linked ?? []);
@@ -565,7 +654,8 @@ function showWorkshopForm(workshop, start) {
     dialog.showModal();
     // A saved workshop opens on its heading, not a text box (which would
     // open the keyboard); a new one, on its title.
-    (workshop ? heading : /** @type {HTMLElement} */ ($("#workshop-title", form))).focus();
+    (workshop || draft ? heading : /** @type {HTMLElement} */ ($("#workshop-title", form))).focus();
     loadPickers();
+    opened?.({ reopenPoser: (state) => visuals.reopenPose(state) });
   });
 }

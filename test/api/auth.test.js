@@ -108,11 +108,12 @@ describe("signing up", () => {
     expect(account.passkeys).toMatchObject([{ id: passkey.id, name: "My phone", prf_capable: 1 }]);
 
     const user = await sql("SELECT * FROM users WHERE id = (SELECT user_id FROM passkeys WHERE id = ?)", passkey.id).first();
-    // New accounts start in dark mode, on the default role names, and as
-    // having seen this version's release notes.
+    // New accounts start in dark mode, on the default role names, as
+    // having seen this version's release notes, and staying unlocked an
+    // hour (so they aren't asked how long: unlock-prompt.js).
     expect(user).toMatchObject({
       terms_version: POLICY_VERSION, recovery_secret_hash: await sha256Hex(await secretFor(code)),
-      theme: "dark", top_label: null, bottom_label: null, seen_release: APP_VERSION,
+      theme: "dark", top_label: null, bottom_label: null, seen_release: APP_VERSION, unlock_minutes: 60,
     });
     expect(user?.email).toBe(user?.id);
     expect(user?.accepted_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);

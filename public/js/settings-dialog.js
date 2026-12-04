@@ -1,13 +1,17 @@
 // The Settings dialog, opened from the menu: light/dark mode, this device's
-// notifications (push-settings.js), how people's scene names and locations'
+// notifications (push-settings.js), how long the journal stays unlocked
+// (lock.js), how people's scene names and locations'
 // nicknames show (name-display.js), and the words used for the top and
 // bottom roles (see settings.js and roles.js).
-// The mode and the name choices change as soon as they're tapped; the role
+// The mode, the unlock time and the name choices change as soon as they're tapped; the role
 // names wait for Save. Ids are prefixed settings- so they don't clash with
 // the view.
 
 import { h, privateField, showMessage } from "./dom.js";
-import { loadSettings, saveRoleNames, saveTheme, currentTheme, saveNameSettings, SETTINGS_SAVED } from "./settings.js";
+import {
+  loadSettings, saveRoleNames, saveTheme, currentTheme, saveNameSettings, saveUnlockMinutes, SETTINGS_SAVED,
+} from "./settings.js";
+import { UNLOCK_MINUTES, DEFAULT_UNLOCK_MINUTES, unlockLabel } from "./lock-rules.js";
 import { currentSceneMode, currentLocationMode } from "./name-display.js";
 
 /** What each choice shows, in lists and search results and on cards. */
@@ -63,11 +67,17 @@ export async function openSettings() {
   const top = privateField(h("input", { id: "settings-top", type: "text", maxLength: 24, placeholder: DEFAULT_NAMES.top }));
   const bottom = privateField(h("input", { id: "settings-bottom", type: "text", maxLength: 24, placeholder: DEFAULT_NAMES.bottom }));
   const save = h("button", { type: "submit", className: "primary", id: "settings-save" }, "Save");
+  // How long the journal stays unlocked without use (lock.js), saved as
+  // soon as it's chosen.
+  const unlockTime = h("select", { id: "settings-unlock", disabled: true, onchange: saveUnlockTime },
+    UNLOCK_MINUTES.map((m) => h("option", { value: String(m) }, unlockLabel(m))));
 
   const form = h("form", { className: "settings-form", onsubmit: submit },
     h("div", { className: "settings-row" },
       h("label", { htmlFor: "settings-dark", id: "settings-dark-label" }, "Dark mode"), darkSwitch),
     pushSettings(),
+    h("div", { className: "settings-row" },
+      h("label", { htmlFor: "settings-unlock" }, "Stay unlocked for"), unlockTime),
     h("h3", { className: "settings-heading" }, "Customize role names"),
     h("label", { htmlFor: "settings-top" }, "Person tying is called:"), top,
     h("label", { htmlFor: "settings-bottom" }, "Person being tied is called:"), bottom,
@@ -105,11 +115,22 @@ export async function openSettings() {
   save.disabled = true;
   try {
     const settings = await loadSettings();
+    unlockTime.value = String(settings.unlock_minutes ?? DEFAULT_UNLOCK_MINUTES);
+    unlockTime.disabled = false;
     top.value = settings.top_label ?? "";
     bottom.value = settings.bottom_label ?? "";
     save.disabled = false;
   } catch (err) {
     showMessage(message, "Couldn't load your settings: " + errorMessage(err), true);
+  }
+
+  async function saveUnlockTime() {
+    showMessage(message, "");
+    try {
+      await saveUnlockMinutes(Number(unlockTime.value));
+    } catch (err) {
+      showMessage(message, "Couldn't save how long it stays unlocked: " + errorMessage(err), true);
+    }
   }
 
   async function toggleTheme() {

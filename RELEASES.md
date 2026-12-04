@@ -29,6 +29,8 @@ Harnesses in the poser
 - While laying a rope, the point row changes the layer of the point you just placed, so you can tie frictions over and under as you go.
 - Send backward now goes below 0, to −1 and −2, pressing a point into the body: frictions sit snug under the rope they hold, instead of stacked far out.
 - Rope between its points lies on the skin, without bowing away from it or kinking at each point, and smooths out when you take a point out.
+- Choose how long your journal stays unlocked without use: 10 minutes, 1 hour, 8 hours or 1 day, in Settings (Stay unlocked for). It's 1 hour unless you change it, the same on all your devices, and you'll be asked once after you next unlock.
+- If the journal locks while you're partway through a tie, plan, workshop, person, location or pose, it opens again as you left it when you unlock. Photos and videos added to something not yet saved need adding again.
 
 ## 2026.11.29.0908
 People, Location, and icon updates

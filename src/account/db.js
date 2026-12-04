@@ -133,7 +133,8 @@ export async function deleteAccount(db, userId) {
  * @returns {Promise<import("./settings.js").Settings>}
  */
 export async function getSettings(db, userId) {
-  const row = await db.prepare(`SELECT top_label, bottom_label, theme, seen_release, hide_welcome, default_shape, scene_names, location_cards
+  const row = await db.prepare(`SELECT top_label, bottom_label, theme, seen_release, hide_welcome, default_shape, scene_names, location_cards,
+                                        unlock_minutes
                                    FROM users WHERE id = ?`)
     .bind(userId).first();
   return {
@@ -145,6 +146,7 @@ export async function getSettings(db, userId) {
     default_shape: typeof row?.default_shape === "string" ? JSON.parse(row.default_shape) : null,
     scene_names: /** @type {string | null} */ (row?.scene_names ?? null),
     location_cards: /** @type {string | null} */ (row?.location_cards ?? null),
+    unlock_minutes: /** @type {number | null} */ (row?.unlock_minutes ?? null),
   };
 }
 
@@ -156,7 +158,8 @@ export async function getSettings(db, userId) {
  * @param {import("./settings.js").SettingsChange} change
  */
 export async function updateSettings(db, userId, change) {
-  const columns = /** @type {const} */ (["top_label", "bottom_label", "theme", "seen_release", "hide_welcome", "default_shape", "scene_names", "location_cards"])
+  const columns = /** @type {const} */ (["top_label", "bottom_label", "theme", "seen_release", "hide_welcome", "default_shape", "scene_names", "location_cards",
+    "unlock_minutes"])
     .filter((c) => c in change);
   // hide_welcome is stored as 1 or 0, default_shape as JSON.
   const value = (/** @type {typeof columns[number]} */ c) => {

@@ -38,6 +38,10 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
   let addedPerson = !startWithMe;
   /** Each row's picker's pick, for addDefaults. @type {WeakMap<Element, (item: any) => void>} */
   const picks = new WeakMap();
+  /** Each "(person deleted)" row's link, as it came. @type {WeakMap<Element, any>} */
+  const keptRows = new WeakMap();
+  /** Each person row's choice, for a draft. @type {WeakMap<Element, () => any>} */
+  const rowState = new WeakMap();
 
   /** @param {HTMLElement} row */
   const removeButton = (row) => removeX("Remove", () => row.remove());
@@ -54,6 +58,7 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
         h("span", {}, h("span", { className: "deleted" }, name.text), ` (${roleName(role)})`));
       row.append(removeButton(row));
       element.append(row);
+      keptRows.set(row, existing);
       return;
     }
     const row = h("div", { className: "picker-row removable person-row" });
@@ -78,6 +83,10 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
     row.append(person.element, role, removeButton(row));
     element.append(row);
     picks.set(row, (/** @type {import("./search-choices.js").PickerItem} */ item) => person.pick(item));
+    rowState.set(row, () => {
+      const item = person.chosen();
+      return { person_id: item?.id ?? null, person_name: item?.name ?? "", role: role.value, empty: !item };
+    });
 
     if (existing) {
       // Without a role (one from a workshop that ties don't have, audit),
@@ -149,5 +158,31 @@ export function personRows({ id, idPrefix, source, onError, startWithMe = false,
     return [...element.querySelectorAll(".kept-deleted")].map((row) => /** @type {string} */ (/** @type {HTMLElement} */ (row).dataset.linkId));
   }
 
-  return { element, add, addDefaults, collect, chosenIds, kept };
+  /**
+   * Every row as it is, in order, as add() takes them again: a form's
+   * draft (form-drafts.js). An empty row is kept empty, with its role.
+   * @returns {any[]}
+   */
+  function draft() {
+    return [...element.children].map((row) => keptRows.get(row) ?? rowState.get(row)?.()).filter(Boolean);
+  }
+
+  /**
+   * The rows of a draft, added again.
+   * @param {any[]} rows as draft() gave them
+   */
+  function restore(rows) {
+    addedPerson = true; // no "Me" in an empty row: it was left empty
+    for (const row of rows) {
+      if (row.empty) {
+        add(undefined, false);
+        const role = /** @type {HTMLSelectElement | null} */ (element.lastElementChild?.querySelector(".role") ?? null);
+        if (role) role.value = row.role ?? "";
+      } else {
+        add(row, false);
+      }
+    }
+  }
+
+  return { element, add, addDefaults, collect, chosenIds, kept, draft, restore };
 }
