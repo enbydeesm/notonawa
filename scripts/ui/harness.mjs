@@ -454,7 +454,14 @@ const PAGE_HELPERS = `
   };
   // People's and Locations' cards: each name is a button that opens its dialog.
   const personNames = () => [...document.querySelectorAll(".name-button")].map((b) => b.textContent);
-  const openPerson = async (name) => { [...document.querySelectorAll(".name-button")].find((b) => b.textContent === name).click(); await calm(500); };
+  // The list may still be loading on a busy machine: wait for the row, at most 30 seconds.
+  const openPerson = async (name) => {
+    const find = () => [...document.querySelectorAll(".name-button")].find((b) => b.textContent === name);
+    for (let i = 0; i < 300 && !find(); i++) await wait(100);
+    const button = find();
+    if (!button) throw new Error("No " + name + " in People: " + personNames().join(", ") + " (" + location.pathname + ") " + JSON.stringify(($("#view")?.innerText ?? "").slice(0, 300)) + " " + document.title);
+    button.click(); await calm(500);
+  };
   const openItem = openPerson;
   // A person's card: name, pronouns, role tag, educator's cap, the rows under the name, and how many buttons.
   const personCard = (name) => {
@@ -519,13 +526,15 @@ export async function go(pagePath, { unlock = true } = {}) {
   await loadPage(pagePath);
   await run("await calm(1200);");
   if (!unlock) return;
-  // Steps through Unlock until it's gone (up to 10 seconds), rather than
-  // guessing how long a sign-in takes.
+  // Steps through Unlock until it's gone (up to 20 seconds), rather than
+  // guessing how long a sign-in takes. A busy machine can still have an
+  // empty view here, with Unlock yet to come: done only once a view shows.
   const state = await run(`
     let usedPasskey = false, usedCode = false;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       const choose = $("#unlock-choose"), code = $("#unlock-code");
-      if (!choose) return "done";
+      if (!choose && $("#view")?.childElementCount) return "done";
+      if (!choose) { await wait(100); continue; }
       if (!choose.hidden && !usedPasskey) { usedPasskey = true; $("#unlock-passkey").click(); }
       if (!code.hidden && !usedCode) {
         usedCode = true; $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click();

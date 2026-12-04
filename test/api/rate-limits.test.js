@@ -4,7 +4,7 @@
 // as Cloudflare does, with wrangler.jsonc's limits.
 import { describe, it, expect } from "vitest";
 import { SELF } from "cloudflare:test";
-import { ORIGIN, call, createOtherUser, sessionCookieFor } from "../helpers.js";
+import { ORIGIN, call, createOtherUser, inOneRateWindow, sessionCookieFor } from "../helpers.js";
 
 /**
  * POSTs n times from one address and gives back the statuses.
@@ -25,8 +25,9 @@ async function postFrom(path, ip, n) {
   return statuses;
 }
 
-describe("rate limits", () => {
+describe("rate limits", { timeout: 60_000 }, () => {
   it("T3, T36: limit link requests to 60 a minute from one address", async () => {
+    await inOneRateWindow();
     const statuses = await postFrom("/api/link", "192.0.2.10", 61);
     expect(statuses.slice(0, 60)).not.toContain(429);
     expect(statuses.at(-1)).toBe(429);
@@ -34,6 +35,7 @@ describe("rate limits", () => {
   });
 
   it("T3, T36: limit mailbox messages to 60 a minute from one address", async () => {
+    await inOneRateWindow();
     const path = `/api/mailboxes/${"A".repeat(22)}/messages`;
     const statuses = await postFrom(path, "192.0.2.20", 61);
     expect(statuses.slice(0, 60)).not.toContain(429);
@@ -42,6 +44,7 @@ describe("rate limits", () => {
   });
 
   it("T22, T36: limit opening shares to 30 a minute for one account", async () => {
+    await inOneRateWindow();
     const cookie = await sessionCookieFor(await createOtherUser());
     const other = await sessionCookieFor(await createOtherUser());
     const open = (/** @type {string} */ c) => call("/api/shares/open", { method: "POST", cookie: c, body: { id: "B".repeat(22) } });

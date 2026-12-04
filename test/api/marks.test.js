@@ -1,7 +1,7 @@
 // The mark log (src/marks/): POST /api/marks and the daily clean-up.
 import { describe, it, expect } from "vitest";
 import { env } from "cloudflare:test";
-import { call, createOtherUser, sessionCookieFor, signedInUser, sql } from "../helpers.js";
+import { call, createOtherUser, inOneRateWindow, sessionCookieFor, signedInUser, sql } from "../helpers.js";
 import { cleanUpMarks } from "../../src/marks/db.js";
 import { MARK_DAYS, SEALED_CHARS } from "../../src/marks/parse.js";
 
@@ -38,7 +38,8 @@ describe("POST /api/marks", () => {
     }
   });
 
-  it("T56: limits marks to 120 a minute for one account", async () => {
+  it("T56: limits marks to 120 a minute for one account", { timeout: 60_000 }, async () => {
+    await inOneRateWindow();
     const cookie = await sessionCookieFor(await createOtherUser());
     const statuses = [];
     for (let i = 0; i < 121; i++) statuses.push((await call("/api/marks", { method: "POST", cookie, body: { id: newId(), sealed: SEALED } })).status);

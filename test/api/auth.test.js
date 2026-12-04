@@ -2,7 +2,7 @@
 // account routes. Uses a software passkey (test/fake-passkey.js).
 import { describe, it, expect } from "vitest";
 import { SELF } from "cloudflare:test";
-import { ORIGIN, call, sql, sessionCookieFor, createOtherUser, fakeWrap, fakeEscrow } from "../helpers.js";
+import { ORIGIN, call, sql, sessionCookieFor, createOtherUser, fakeWrap, fakeEscrow, inOneRateWindow } from "../helpers.js";
 import { newFakePasskey } from "../fake-passkey.js";
 import { sha256Hex, isoAt } from "../../src/auth/session.js";
 import { POLICY_VERSION } from "../../src/policy-version.js";
@@ -264,7 +264,8 @@ describe("signing in", () => {
     expect(await sql("SELECT 1 FROM passkeys WHERE id = ?", passkey.id).first()).toBeNull();
   });
 
-  it("T3, T22, T36: limits attempts from one address", async () => {
+  it("T3, T22, T36: limits attempts from one address", { timeout: 60_000 }, async () => {
+    await inOneRateWindow();
     const statuses = [];
     for (let i = 0; i < 22; i++) statuses.push((await post("/api/auth/login/options", {}, { ip: "192.0.2.1" })).status);
     expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);

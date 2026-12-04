@@ -152,7 +152,8 @@ describe("photos in shares", () => {
     return { vault, part };
   }
 
-  it("go from one journal to another through the share, opened only in the Workers", async () => {
+  // Sets up two journals: about 2 s alone, more while the whole suite runs.
+  it("go from one journal to another through the share, opened only in the Workers", { timeout: 30_000 }, async () => {
     for (const kind of /** @type {const} */ (["photo", "video"])) {
       const mine = new Map();
       const sender = await vaultWith(USER, mine);

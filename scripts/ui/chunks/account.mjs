@@ -207,7 +207,10 @@ export default async function () {
   const newKeyCode = await run(`
     $("#unlock-choose").hidden = true; $("#unlock-cant").hidden = false;
     $("#unlock-new-key").click(); await calm(300); await clickDialog("Start a new key"); await calm(3000);
-    const code = recoveryDialog()[0]; await finishRecoveryDialog(); await calm(2500); return code;`);
+    const code = recoveryDialog()[0]; await finishRecoveryDialog(); await calm(2500);
+    // The journal starts again: slower on a busy machine. At most 15 seconds.
+    for (let i = 0; i < 150 && !$("#tie-count")?.textContent; i++) await wait(100);
+    return code;`);
   check("T40, T52: a new key gives a new code, keeps operator recovery on with the new key, and starts the journal again", [
     /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(newKeyCode ?? ""), ...await run(`
     const { ESCROW_KEYS } = await import("/js/crypto/escrow-key.js");
