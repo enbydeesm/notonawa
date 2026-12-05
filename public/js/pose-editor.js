@@ -53,7 +53,7 @@ import {
 import { canReach } from "./joint-limits.js";
 import { pickPreset, pickTurn, pickHarness } from "./preset-picker.js";
 import { askHarness } from "./harness-save-dialog.js";
-import { applyHarness, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine, harnessesOn, groupNamed, setWords } from "./harness.js";
+import { applyHarness, bodySetOn, roomFor, ropeLabel, harnessNamed, sourceOf, positionLine, harnessesOn, groupNamed, setWords } from "./harness.js";
 import { popover } from "./pose-popover.js";
 import { savedPresets, savePreset } from "./pose-presets.js";
 import { canSaveHarnesses } from "./store/index.js";
@@ -1279,7 +1279,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
         group,
         picture: (harness) => {
           const base = pictureBase(withShape(measuring, newPose(), history.pose.shape));
-          return twoPictures(keptLowest(measuring, base, applyHarness(base, harness, "picture")), harness.group === "upper");
+          return twoPictures(harnessOn(base, harness, "picture"), harness.group === "upper");
         },
         apply: putHarness,
         saveNew: saveHarness,
@@ -1287,8 +1287,24 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
     }
 
     /**
+     * A harness put on a pose: one that puts the whole body in a position
+     * (a built-in's body preset, a saved one's position) at that position's
+     * height, moved up or down from the shape it's for to the pose's, as the
+     * Body… picker does; one that sets only some parts, with the body's
+     * lowest point kept where it was.
+     * @param {Pose} before @param {import("./harness.js").Harness} harness @param {string} source
+     * @returns {Pose}
+     */
+    function harnessOn(before, harness, source) {
+      posed(measuring, before);
+      const after = applyHarness(before, harness, source);
+      const shape = bodySetOn(harness);
+      return shape ? withShape(measuring, { ...after, shape }, before.shape) : keptLowest(measuring, before, after);
+    }
+
+    /**
      * Puts a harness on, as one change (Undo takes it all off): the parts
-     * its ropes are on set to its position, the body's lowest point kept.
+     * its ropes are on set to its position (harnessOn).
      * @param {import("./harness.js").Harness} harness @param {string} source @param {string} name
      */
     async function putHarness(harness, source, name) {
@@ -1316,9 +1332,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       endRope();
       chosen = null;
       sliding = null;
-      const before = start;
-      posed(measuring, before);
-      commit(keptLowest(measuring, before, applyHarness(before, harness, source)), true);
+      commit(harnessOn(start, harness, source), true);
       sayRopeUndo(`${name} added.${setWords(positionLine(harness, myPresets))}`);
     }
 
@@ -1339,7 +1353,8 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       }
       return askHarness({
         pose: history.pose, group, harnessName, positions: myPresets,
-        picture: (pose) => poseImage(framed(pictureBase(pose, true), BACK_YAW), PREVIEW),
+        // From the view as it is (so the ropes in question are likely in it), the joints kept in yellow.
+        picture: (pose, highlight) => poseImage(pictureBase(pose, true), { ...PREVIEW, highlight }),
         save: async (name, harness) => {
           await savePreset("harness", name, harness);
           myPresets = await savedPresets();

@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import * as harness from "../../public/js/harness.js";
 import * as page from "../../public/js/pose-format.js";
 import * as server from "../../src/poses/parse.js";
+import * as figureRig from "../../public/js/figure-rig.js";
 import { ARMS_PRESETS, BODY_PRESETS } from "../../public/js/figure-rig.js";
 import { DEFAULT_SHAPE } from "../../public/js/figure-body.js";
 
@@ -161,11 +162,72 @@ describe("harnessFrom", () => {
     expect(made.ropes).toHaveLength(3);
     expect(made.ropes[2].p).toEqual([["rope", 0, 0, 500], ["rope", 1, 0, 500]]);
     expect(made.ropes.some((r) => r.g)).toBe(false);
-    // On an arm, so it keeps the arms' position.
-    expect(made.joints.l_elbow).toEqual([90, 0]);
-    expect(Object.keys(made.joints)).not.toContain("l_hip");
+    // By default, only the joints moving the parts with rope: the chest's and the left shoulder's.
+    expect(Object.keys(made.joints).sort()).toEqual(["chest", "l_shoulder"]);
+    expect(made.posture).toBeUndefined();
     expect(() => harness.checkHarness(made)).not.toThrow();
-    expect(harness.positionLine(made)).toBe("Arms: as saved");
+    expect(harness.positionLine(made)).toBe("Chest and left shoulder as saved");
+    // Arms only: the arms' position, named by its preset or as saved.
+    const arms = harness.harnessFrom(pose, [0, 1, 2], { name: "Mine", group: "upper", positions: "arms" });
+    expect(arms.joints.l_elbow).toEqual([90, 0]);
+    expect(Object.keys(arms.joints)).not.toContain("l_hip");
+    expect(harness.positionLine(arms)).toBe("Arms: as saved");
+    expect(harness.setWords("Arms: as saved")).toBe(" Arms set as saved.");
+  });
+
+  it("with Body only and the orientation, keeps the body's position: every joint but the arms', its tip and height", () => {
+    const { withBodyPreset } = figureRig;
+    for (const name of ["Sitting, legs closed", "Chair pose"]) {
+      const preset = /** @type {any} */ (BODY_PRESETS.find((b) => b.name === name));
+      const posed = { ...page.newPose(), ...withBodyPreset(page.newPose(), preset), ropes: [rope([["pelvis", 0, 0, 0], ["l_hip", 1, 0, 0], ["r_hip", 1, 0, 0]])] };
+      // Tipped further than the preset: the position as it was, "adjusted".
+      const tipped = { ...posed, body: /** @type {[number, number, number]} */ ([posed.body[0] + 15, 0, 0]), lift: posed.lift + 4 };
+      for (const [pose, line] of /** @type {[any, string][]} */ ([[posed, `Body: ${name}`], [tipped, `Body: ${name}, adjusted`]])) {
+        const made = harness.harnessFrom(/** @type {any} */ (pose), [0], { name: "Basket", group: "lower", positions: "body", orientation: true });
+        expect(made.posture).toEqual({ body: pose.body, lift: pose.lift });
+        expect(made.joints.spine).toEqual(pose.joints.spine);
+        expect(made.joints.l_knee).toEqual(pose.joints.l_knee);
+        expect(Object.keys(made.joints)).not.toContain("l_elbow");
+        expect(harness.checkHarness(made).posture).toEqual(made.posture);
+        expect(harness.positionLine(made)).toBe(line);
+        expect(harness.bodySetOn(made)).toEqual(made.shape);
+        // Put on a standing figure: the body as it was, tip and height too.
+        const on = harness.applyHarness(page.newPose(), made, "mine");
+        expect([on.body, on.lift, on.joints.l_knee, on.joints.spine]).toEqual([pose.body, pose.lift, pose.joints.l_knee, pose.joints.spine]);
+      }
+      // Without the orientation: the joints only, put on where the body is.
+      const flat = harness.harnessFrom(/** @type {any} */ (posed), [0], { name: "Basket", group: "lower", positions: "body" });
+      expect(flat.posture).toBeUndefined();
+      expect(harness.bodySetOn(flat)).toBeNull();
+      expect(harness.positionLine(flat)).toBe(`Body: ${name}`);
+    }
+    expect(harness.setWords("Body: as saved")).toBe(" Position set as saved.");
+    expect(harness.setWords("Body: Chair pose, adjusted")).toBe(" Position set to Chair pose, adjusted.");
+    expect(harness.setWords("Body: Chair pose · Arms: Tengu")).toBe(" Position set to Chair pose, arms Tengu.");
+    expect(harness.setWords("Left hip and left knee as saved")).toBe(" Left hip and left knee set as saved.");
+    expect(harness.setWords("Rope areas as saved")).toBe(" Rope areas set as saved.");
+  });
+
+  it("says a position no preset matches as saved, and keeps older ones' words", () => {
+    const pose = { ...page.newPose(), joints: { ...page.newPose().joints, l_knee: [33, 0] }, ropes: [rope([["l_hip", 0, 0, 0], ["l_hip", 1, 0, 0]])] };
+    expect(harness.positionLine(harness.harnessFrom(pose, [0], { name: "Odd", group: "lower", positions: "body", orientation: true }))).toBe("Body: as saved");
+    expect(harness.positionLine(harness.harnessFrom(pose, [0], { name: "Odd", group: "lower", positions: "all" }))).toBe("Body: as saved · Arms: At sides");
+    const trunk = harness.harnessFrom({ ...pose, ropes: [rope([["pelvis", 0, 0, 0], ["spine", 1, 0, 0]])] }, [0], { name: "Hips", group: "lower" });
+    expect(trunk.posture).toBeUndefined();
+    expect(harness.bodySetOn(trunk)).toBeNull();
+    expect(harness.positionLine(trunk)).toBe("Hips and waist as saved");
+    expect(harness.positionLine({ ...trunk, joints: {} })).toBeNull();
+    // Saved before the choices: every leg joint and no orientation.
+    const legs = Object.fromEntries(["l_hip", "l_knee", "l_ankle", "l_toes", "r_hip", "r_knee", "r_ankle", "r_toes"].map((n) => [n, [0, 0]]));
+    expect(harness.positionLine(/** @type {any} */ ({ ...trunk, joints: legs }))).toBe("Legs: as saved");
+    // A built-in's body preset is for the default body.
+    expect(harness.bodySetOn(/** @type {any} */ ({ ...trunk, body: "Chair pose" }))).toEqual([...DEFAULT_SHAPE]);
+  });
+
+  it("is refused with a body position in the wrong shape", () => {
+    const made = harness.harnessFrom({ ...page.newPose(), ropes: [rope([["l_hip", 0, 0, 0], ["l_hip", 1, 0, 0]])] }, [0], { name: "Legs", group: "lower" });
+    expect(() => harness.checkHarness({ ...made, posture: { body: [1, 2], lift: 3 } })).toThrow();
+    expect(() => harness.checkHarness({ ...made, posture: { body: [1, 2, 3], lift: "high" } })).toThrow();
   });
 
   it("is refused in the wrong shape", () => {

@@ -213,21 +213,23 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
   }
 
   /**
-   * Colors the part being posed, and parts a move is pushing into each
-   * other (pose-contact.js).
+   * Colors the part being posed (or several: a harness's saved joints, in
+   * its picture), and parts a move is pushing into each other
+   * (pose-contact.js).
    * @param {string | null} part
    * @param {Set<string> | null} clash
    * @param {boolean} warn collisions are allowed: the clash shows orange, not red
+   * @param {string[]} [more] other parts shown as chosen
    */
-  function paint(part, clash, warn) {
-    const key = `${part}|${clash ? [...clash].sort().join() : ""}|${warn}`;
+  function paint(part, clash, warn, more = []) {
+    const key = `${part}|${clash ? [...clash].sort().join() : ""}|${warn}|${more.join()}`;
     if (key === painted) return;
     painted = key;
     const colors = /** @type {Float32Array} */ (tint.array);
-    const chosen = part === null ? -1 : posedParts.names.indexOf(part);
+    const chosen = new Set([part, ...more].filter((p) => p !== null).map((p) => posedParts.names.indexOf(/** @type {string} */ (p))));
     const clashing = new Set([...(clash ?? [])].map((p) => parts.names.indexOf(p)));
     for (let v = 0; v < parts.of.length; v++) {
-      const c = clashing.has(parts.of[v]) ? (warn ? warnColor : clashColor) : posedParts.of[v] === chosen ? selectedColor : skinColor;
+      const c = clashing.has(parts.of[v]) ? (warn ? warnColor : clashColor) : chosen.has(posedParts.of[v]) ? selectedColor : skinColor;
       colors[v * 3] = c.r;
       colors[v * 3 + 1] = c.g;
       colors[v * 3 + 2] = c.b;
@@ -385,15 +387,15 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
    * (where a cinch or an added rope goes) is only placed (`spotScreen`):
    * the poser marks it with a × over the view.
    * @param {Pose} pose
-   * @param {{ laying?: Rope | null, pair?: Rope | null, selected?: string | null, rope?: number, clash?: Set<string> | null, warn?: boolean,
+   * @param {{ laying?: Rope | null, pair?: Rope | null, highlight?: string[], selected?: string | null, rope?: number, clash?: Set<string> | null, warn?: boolean,
    *   spot?: RopePoint | null, point?: number }} [extras] point: the chosen rope's point chosen (its place in the rope);
-   *   pair: the second of two ropes laid at once, beside `laying`
+   *   pair: the second of two ropes laid at once, beside `laying`; highlight: more parts shown as chosen
    */
-  function show(pose, { laying = null, pair = null, selected = null, rope = -1, clash = null, warn = false, spot = null, point = -1 } = {}) {
+  function show(pose, { laying = null, pair = null, selected = null, rope = -1, clash = null, warn = false, spot = null, point = -1, highlight = [] } = {}) {
     shown = pose;
     posed(skeleton, pose);
     fitSkin();
-    paint(selected, clash, warn);
+    paint(selected, clash, warn, highlight);
 
     ring.visible = !!pose.ring;
     if (pose.ring) {
@@ -719,15 +721,16 @@ let painter = null;
 /**
  * A picture of a pose, from its own view.
  * @param {Pose} pose
- * @param {{ width: number, height: number, type?: string, quality?: number }} size
+ * @param {{ width: number, height: number, type?: string, quality?: number, highlight?: string[] }} size
+ *   highlight: parts shown as chosen (yellow), as a harness's saved joints are
  * @returns {Promise<Blob>}
  */
-export function poseImage(pose, { width, height, type = "image/png", quality }) {
+export function poseImage(pose, { width, height, type = "image/png", quality, highlight = [] }) {
   // Exactly width × height, whatever the screen.
   painter ??= poseView({ keepPicture: true, pixelRatio: 1 });
   const view = painter;
   view.setSize(width, height);
-  view.show(pose);
+  view.show(pose, { highlight });
   view.draw();
   return new Promise((resolve, reject) => {
     view.canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't make a picture of the pose."))), type, quality);

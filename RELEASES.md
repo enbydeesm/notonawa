@@ -34,6 +34,9 @@ Harnesses in the poser
 - Removing a point from a rope no longer removes the ropes and cinches tied onto it: they stay where they were.
 - Move where an added rope or cinch is tied on by dragging its dot along the rope. Cinch and Add rope now start from the chosen point, or from the × if no point is chosen.
 - Lay two ropes at once: the rope thickness choices have a second row of double lines. Each tap puts a point on both ropes, side by side a rope's width apart.
+- Saving a harness now asks which body position to keep with it: the areas with rope (the default: a futomomo keeps just its hip and knee), the arms only, the body only, or the entire body, each named for the position preset it matches. Tick "Include whole body orientation" to keep the body's tip and height too (it's ticked for you with Body only or Entire body). The picture, from the angle you were looking at, shows the parts kept in yellow.
+- The save harness screen is tidier: Upper and Lower sit beside "List it under", and the rope list is more compact.
+- Harnesses that set a body position (the booty baskets) now sit the figure on the floor, rather than lifting it to keep its hands where they were.
 
 ## 2026.11.29.0908
 People, Location, and icon updates

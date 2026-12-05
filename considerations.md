@@ -4658,3 +4658,32 @@ it's chosen), Cinch or Add rope, which lay one.
   server's checks and the export, and every rope tool would have to treat
   the pair as one. Two plain ropes need none of that; the cost is that
   editing one later doesn't move its partner.
+
+## Poser: saved harnesses keep the body's position (December 2026)
+
+A harness saved from ropes on the legs kept only the legs' angles, so a
+booty basket saved sitting or in a chair pose went on with the trunk
+upright and the body's tip and height wherever they were. We first made a
+harness tied on the legs keep the whole body's position automatically, but
+that guessed: a futomomo saved that way would have set the trunk too.
+Instead the save dialog asks (`harness-positions.js`): the areas with rope
+(the default: only the joints moving the parts its ropes are on, so a
+futomomo keeps its hip and knee), Arms only, Body only (every joint but the
+arms', as a body preset) or Entire body. The orientation (`posture`: the
+tip and height) is a separate tick, unticked by default since it moves the
+whole figure, and ticked for you on choosing Body only or Entire body (it
+can be unticked). Each choice is named for the preset it matches, by the
+joints alone ("Chair pose", ", adjusted" when the kept tip isn't the
+preset's); the areas with rope aren't named (they're rarely a whole
+preset), and say their parts, or "Rope areas as saved" past three. The
+picture is taken from the view as it was when Save new preset was tapped
+(the ropes in question are likely in it), with the joints kept in yellow.
+Older saved ones have no `posture` and still set what they kept; there's
+nothing to upgrade them from.
+
+Putting on one that sets the whole body (a built-in's preset or a saved
+position) now uses that position's height, moved from the shape it was
+made on to the pose's (as the Body… picker does), instead of keeping the
+lowest point where it was: from a standing figure, the hands hanging by
+its sides were the lowest point once sitting, which held the figure up
+off the floor.

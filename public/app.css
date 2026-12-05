@@ -1658,14 +1658,19 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
 
 /* Save ropes as a harness (harness-save-dialog.js): the ropes to tick, a
    picture of the figure with only those beside them. */
-.pose-harness-groups { display: flex; gap: 16px; margin: 10px 0; padding: 0; border: 0; }
-.pose-harness-groups legend { margin-bottom: 4px; font-size: 0.9rem; }
+/* "List it under", then Upper and Lower, on one row. */
+.pose-harness-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0; }
+.pose-harness-groups label { margin: 0; }
 .pose-harness-pick { display: flex; gap: 10px; align-items: flex-start; }
 .pose-harness-ropes { flex: 1; min-width: 0; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
-.pose-harness-rope { display: flex; align-items: center; gap: 6px; min-height: 36px; font-weight: normal; }
+.pose-harness-rope { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 0; padding: 2px 0; font-weight: normal; }
 .pose-harness-rope input { width: auto; margin: 0; }
 .pose-harness-rope.tied { color: var(--muted); }
 .pose-harness-rope .hint { margin: 0 0 0 auto; font-size: 0.75rem; }
-.pose-harness-rope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-harness-rope-name { min-width: 0; overflow-wrap: anywhere; }
+/* Body Position's choices and the orientation tick: one compact row each. */
+.pose-harness-choices { display: flex; flex-direction: column; }
+.pose-harness-choice { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0; font-weight: normal; }
+.pose-harness-choice input { width: auto; margin: 0; }
 .pose-harness-preview { flex: none; width: 90px; height: 120px; object-fit: cover; border-radius: 8px; background: var(--bg); }
 .pose-harness-preview:not([src]) { visibility: hidden; }

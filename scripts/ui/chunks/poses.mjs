@@ -692,7 +692,7 @@ async function harnesses({ tap, topDialog }) {
   "Futomomo, left leg added. Left knee folded. Undo", [true, "Futomomo, right leg added. Right knee folded. Undo"],
   "Remove Futomomo, left leg and Futomomo, right leg?", "Booty basket, standing added. Position set to Chair pose. Undo"]);
   check(FORMAT === 2
-    ? "Save new preset asks which ropes to keep (named as the poser names them: the Tengu's now), with a picture and where it's listed, and saves my harness, listed under My harnesses with the arms it's saved in"
+    ? "Save new preset asks which ropes to keep (named as the poser names them: the Tengu's now), with a picture and where it's listed, and which body position (the areas with rope by default, the orientation unticked); with Arms only, it saves my harness, listed under My harnesses with the arms it's saved in"
     : "Save new preset says saving harnesses needs the newer format", await run(`
     $("#pose-upper-harness").click(); await calm(300);
     $("#pose-upper-harnesses-save").click(); await calm(500);
@@ -704,7 +704,9 @@ async function harnesses({ tap, topDialog }) {
     }
     const ropes = [...document.querySelectorAll("#pose-harness-ropes .pose-harness-rope-name")].map((n) => n.textContent);
     const asked = [$("#pose-harness-title").textContent, ropes.length > 0, ropes.every((n) => n.startsWith("Tengu · ")),
-      $("#pose-harness-upper").checked, $("#pose-harness-position").textContent, leakyFields()];
+      $("#pose-harness-upper").checked, $("#pose-harness-pos-rope").checked, $("#pose-harness-orientation").checked, leakyFields()];
+    $("#pose-harness-pos-arms").click(); await calm(400);
+    asked.push($("#pose-harness-pos-arms").closest("label").textContent, $("#pose-harness-orientation").checked, Boolean($("#pose-harness-preview").getAttribute("src")));
     $("#pose-harness-name").value = "My boxtie";
     $("#pose-harness-save").click(); await calm(800);
     const rows = [...document.querySelectorAll("#pose-upper-harnesses .preset-list > *")].map((el) => el.querySelector(".preset-name-text")?.textContent ?? el.textContent);
@@ -713,9 +715,33 @@ async function harnesses({ tap, topDialog }) {
     $("#pose-upper-harnesses-close").click(); await calm(300);
     return [asked, rows.slice(-2), mine, saved];`),
   FORMAT === 2
-    ? [["Save ropes as a harness", true, true, true, "Saved with the arms in Tengu, so it always goes on in that position.", []],
+    ? [["Save ropes as a harness", true, true, true, true, false, [], "Arms only (Tengu)", false, true],
       ["My harnesses", "My boxtie"], "Arms: Tengu", [["My boxtie", "upper", true]]]
     : "Your journal needs updating first");
+  if (FORMAT === 2) {
+    check("a lower body harness saved from the booty basket in the chair pose with Body only (which ticks the orientation) keeps the body's position, tip and height, named for the pose; put on again, it sets it", await run(`
+      $("#pose-lower-harness").click(); await calm(300);
+      $("#pose-lower-harnesses-b4").click(); await calm(800);
+      $("#pose-lower-harness").click(); await calm(300);
+      $("#pose-lower-harnesses-save").click(); await calm(500);
+      for (const box of document.querySelectorAll("#pose-harness-ropes input[type=checkbox]")) {
+        box.checked = box.closest("label, div")?.textContent.includes("Booty basket"); box.dispatchEvent(new Event("change"));
+      }
+      $("#pose-harness-lower").checked = true; $("#pose-harness-lower").dispatchEvent(new Event("change"));
+      $("#pose-harness-pos-body").click(); await calm(400);
+      const said = [$("#pose-harness-pos-body").closest("label").textContent, $("#pose-harness-orientation").checked];
+      $("#pose-harness-name").value = "My basket";
+      $("#pose-harness-save").click(); await calm(800);
+      const sub = [...document.querySelectorAll("#pose-lower-harnesses .preset-row")].pop()?.querySelector(".preset-sub")?.textContent;
+      const saved = (await store.listPosePresets()).find((p) => p.name === "My basket")?.data;
+      $("#pose-lower-harnesses-close").click(); await calm(300);
+      $("#pose-undo").click(); await calm(400);
+      $("#pose-lower-harness").click(); await calm(300);
+      document.querySelector("#pose-lower-harnesses [id^=pose-lower-harnesses-s-]").click(); await calm(800);
+      return [said, sub, saved?.group, saved?.posture?.body, $("#pose-rope-note").textContent];`),
+    [["Body only (Chair pose)", true], "Body: Chair pose", "lower", [40, 0, 0],
+      "My basket added. Position set to Chair pose. Undo"]);
+  }
   await run(`$("#pose-cancel").click(); await calm(500); (${buttonIn})("Discard changes")?.click(); await calm(500);`);
 }
 
