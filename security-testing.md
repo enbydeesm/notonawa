@@ -29,10 +29,10 @@ more. It gives 200.
 Cloudflare dashboard, open each Worker (`notonawa` and `notonawa-dev`). Under
 Observability, Workers Logs and Traces are off. Under Logpush, there is no job.
 
-**CF3. No private key is on Cloudflare (T31, T47).** Run
+**CF3. No private key is on Cloudflare (T31, T47, T57).** Run
 `npx wrangler secret list` and `npx wrangler secret list --env dev`. The only
-secret is `VAPID_PRIVATE_KEY`. The backup private key and the escrow seeds
-are not there.
+secret is `VAPID_PRIVATE_KEY`. The backup private keys, the escrow seeds and
+the mark seeds are not there.
 
 **CF4. The deployed headers are the tested ones (T2, T18, T27, P25).** Run
 `curl -sI https://notonawa.app/` and `curl -sI https://notonawa.app/api/version`.
@@ -58,10 +58,21 @@ version in `npx wrangler deployments list` has a tag from
 `package.json` changes. Before you commit it, read its changelog and the diff of
 `public/js/vendor/`.
 
-**M3. Private keys stay offline (T31, T47, T54).** Both backup private keys
-(DE21, and DE57 for the older backups) and each escrow seed are on offline media only. Keep their passphrases apart from
-them. Nothing in the repo, on Cloudflare, or on the computer that deploys
-holds them.
+**M3. Private keys stay off Cloudflare and out of git (T31, T47, T54, T57).**
+- **The backup private keys** (DE21 in `backups/backup-private-key-v2.enc`,
+  and DE57 for the older backups in `backups/backup-private-key.enc`) are
+  on the operator's computer, where `restore-backup.mjs` looks for them.
+  Each file is sealed with its passphrase. Keep one more copy of each file
+  somewhere safe (for example, a password manager), and keep each
+  passphrase apart from its file. Run `git check-ignore backups/` (it
+  prints the folder) and `git log --all --oneline -- backups/` (it prints
+  nothing).
+- **The escrow seeds** (C22) and **the mark seeds** (C23) are on offline
+  media only, never on the computer that deploys. `escrow-keys.mjs` makes
+  both (the mark seed with `--purpose mark`) and refuses a path in the
+  repo. Keep the two kinds apart from each other, and keep each passphrase
+  apart from its file.
+- CF3 checks that no private key is a Cloudflare secret.
 
 **M4. The operator proves the recovery email before a recovery (T11, T49).**
 Before you run `scripts/recovery-code.mjs`, send a one-time code to the address.

@@ -1524,7 +1524,8 @@ field).
   - The records are useless without D1 or a backup.
   - The log keeps a record for 730 days only.
 - **Status:** Accepted.
-- **Tests:** `unit/mark.test.js`, `api/marks.test.js`.
+- **Tests:** `unit/mark.test.js`, `api/marks.test.js`. Manual: CF3, M3 in
+  [security-testing.md](security-testing.md).
 
 #### Denial of service
 

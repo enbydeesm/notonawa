@@ -274,7 +274,8 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
   escrow and mark key pairs (`escrow-keys.mjs`), and reading a mark from a
   passed-on photo or video (`mark-open.mjs`, UC42).
 - **Access:** the Cloudflare account (deploys, D1, secrets) and the backup
-  private keys (DE21 and DE57, PBKDF2-protected, never on Cloudflare).
+  private keys (DE21 and DE57, PBKDF2-protected in the git-ignored
+  `backups/`, never on Cloudflare).
 - **A local copy** (`npm run dev:local`, `scripts/dev-local.mjs`): the app
   on the operator's computer with wrangler's local D1, R2 and rate limits,
   and nothing on Cloudflare. Its accounts and journals exist only there
