@@ -4666,18 +4666,25 @@ booty basket saved sitting or in a chair pose went on with the trunk
 upright and the body's tip and height wherever they were. We first made a
 harness tied on the legs keep the whole body's position automatically, but
 that guessed: a futomomo saved that way would have set the trunk too.
-Instead the save dialog asks (`harness-positions.js`): the areas with rope
-(the default: only the joints moving the parts its ropes are on, so a
-futomomo keeps its hip and knee), Arms only, Body only (every joint but the
-arms', as a body preset) or Entire body. The orientation (`posture`: the
-tip and height) is a separate tick, unticked by default since it moves the
-whole figure, and ticked for you on choosing Body only or Entire body (it
-can be unticked). Each choice is named for the preset it matches, by the
-joints alone ("Chair pose", ", adjusted" when the kept tip isn't the
-preset's); the areas with rope aren't named (they're rarely a whole
-preset), and say their parts, or "Rope areas as saved" past three. The
-picture is taken from the view as it was when Save new preset was tapped
-(the ropes in question are likely in it), with the joints kept in yellow.
+Instead the save dialog asks (`harness-positions.js`). We first offered
+four choices (areas with rope, arms only, body only, entire body) as radio
+buttons, each named for the preset it matched, then settled on a checklist
+of every joint, folded away: quick buttons (Rope areas, the default, then
+Arms, Body, All and None) fill it, and one line says what's kept ("Head,
+left & right shoulder, elbow, and wrist, right hip"; "All except arms";
+"Entire body"), with Customize opening the ticks in its place. Any set can
+be kept (a futomomo's hip and knee and the chest, say), and the line
+matches the yellow parts in the picture. The preset names went from the
+choices, as a set ticked by hand rarely is one; the saved harness still
+says its preset in the pickers. The orientation (`posture`: the tip,
+height and turn) is a separate tick, "Keep whole body orientation",
+unticked by default since it moves the whole figure, and ticked for you by
+Body or All (it can be unticked). The picture is taken from the side the
+view was on when Save new preset was tapped, framed on the figure so the
+ropes are big enough to tell apart, with the joints kept in yellow. Uplines
+aren't listed at all, rather than greyed out. Each rope's lock (`f`) was
+already kept with it; the dialog shows it by each rope, as on the figure,
+to tap before saving.
 Older saved ones have no `posture` and still set what they kept; there's
 nothing to upgrade them from.
 

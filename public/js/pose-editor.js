@@ -267,10 +267,10 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
      * A pose seen from a side, framed on the figure as it is (kneeling,
      * seated or lying, not where a standing one's middle would be), from
      * the hips up when only the upper body matters.
-     * @param {Pose} pose @param {number} yaw @param {boolean} [upper]
+     * @param {Pose} pose @param {number} yaw @param {boolean} [upper] @param {number} [pitch]
      * @returns {Pose}
      */
-    const framed = (pose, yaw, upper = false) => {
+    const framed = (pose, yaw, upper = false, pitch = 6) => {
       posed(measuring, pose);
       const at = [...FRAME_JOINTS.map((j) => onBone(measuring, j)), onBone(measuring, "head", [0, 24, 0])];
       const hips = onBone(measuring, "l_hip").y;
@@ -283,7 +283,7 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       const xs = shown.map((p) => p.x), zs = shown.map((p) => p.z);
       // The picture is 3 wide for 4 high: far enough back for the taller of the two.
       const need = Math.max(high - low, wide * 4 / 3);
-      return setCamera(pose, [yaw, 6, need * 1.75, (low + high) / 2, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]);
+      return setCamera(pose, [yaw, pitch, need * 1.75, (low + high) / 2, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]);
     };
     /** A pose's two pictures, front and back. @param {Pose} pose @param {boolean} [upper] */
     const twoPictures = async (pose, upper = false) => [await poseImage(framed(pose, FRONT_YAW, upper), THUMB), await poseImage(framed(pose, BACK_YAW, upper), THUMB)];
@@ -1353,8 +1353,9 @@ export async function editPose(start, { addToVisuals, standalone = false, place,
       }
       return askHarness({
         pose: history.pose, group, harnessName, positions: myPresets,
-        // From the view as it is (so the ropes in question are likely in it), the joints kept in yellow.
-        picture: (pose, highlight) => poseImage(pictureBase(pose, true), { ...PREVIEW, highlight }),
+        // From the side the view was on (so the ropes in question are likely in it), framed on
+        // the figure so they're big enough to tell apart, the joints kept in yellow.
+        picture: (pose, highlight) => poseImage(framed(pictureBase(pose, true), pose.camera[0], false, pose.camera[1]), { ...PREVIEW, highlight }),
         save: async (name, harness) => {
           await savePreset("harness", name, harness);
           myPresets = await savedPresets();

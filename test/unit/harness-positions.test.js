@@ -22,6 +22,7 @@ describe("jointsFor", () => {
   });
 
   it("ticks the orientation only for Body only and Entire body", () => {
+    expect(positions.POSITION_CHOICES).toEqual(["rope", "arms", "body", "all", "none"]);
     expect(positions.POSITION_CHOICES.filter((c) => positions.ORIENTED.includes(c))).toEqual(["body", "all"]);
   });
 });
@@ -31,22 +32,29 @@ describe("the choices' words", () => {
   const posed = { ...newPose(), ...withBodyPreset(newPose(), chair) };
 
   it("name the body by a preset's joints, adjusted when the tip kept isn't its", () => {
-    expect(positions.choiceLabel("rope", posed.joints, null, [])).toBe("Areas with rope");
-    expect(positions.choiceLabel("body", posed.joints, null, [])).toBe("Body only (Chair pose)");
-    expect(positions.choiceLabel("body", posed.joints, [chair.body[0] + 20, 0, 0], [])).toBe("Body only (Chair pose, adjusted)");
-    expect(positions.choiceLabel("body", { ...posed.joints, l_knee: [33, 0] }, null, [])).toBe("Body only");
+    expect(positions.bodyName(posed.joints, null, [])).toBe("Chair pose");
+    expect(positions.bodyName(posed.joints, [chair.body[0] + 20, 0, 0], [])).toBe("Chair pose, adjusted");
+    expect(positions.bodyName({ ...posed.joints, l_knee: [33, 0] }, null, [])).toBeNull();
   });
 
-  it("name the arms by a built-in or saved preset, and both for the entire body", () => {
+  it("name the arms by a built-in or saved preset", () => {
     const arms = ARMS_PRESETS[0];
-    const joints = { ...posed.joints, ...arms.joints };
-    expect(positions.choiceLabel("arms", joints, null, [])).toBe(`Arms only (${arms.name})`);
-    expect(positions.choiceLabel("all", joints, null, [])).toBe(`Entire body (Chair pose; ${arms.name})`);
+    expect(positions.armsName({ ...posed.joints, ...arms.joints }, [])).toBe(arms.name);
     const odd = { ...restJoints(), l_elbow: [77, 0] };
-    expect(positions.choiceLabel("arms", odd, null, [])).toBe("Arms only");
+    expect(positions.armsName(odd, [])).toBeNull();
     const mine = [{ name: "My reach", kind: "arms", data: { joints: Object.fromEntries(ARM_JOINTS.map((n) => [n, odd[n]])) } }];
-    expect(positions.choiceLabel("arms", odd, null, mine)).toBe("Arms only (My reach)");
-    expect(positions.choiceLabel("all", { ...odd, l_knee: [33, 0] }, null, mine)).toBe("Entire body (as saved; My reach)");
+    expect(positions.armsName(odd, mine)).toBe("My reach");
+  });
+
+  it("sum up the parts kept in one line: the trunk, both sides with &, then each side", () => {
+    expect(positions.partsSummary(["head", "l_shoulder", "r_shoulder", "l_elbow", "r_elbow", "l_wrist", "r_wrist", "r_hip", "l_ankle"]))
+      .toBe("Head, left & right shoulder, elbow, and wrist, right hip, left ankle");
+    expect(positions.partsSummary(["l_knee", "l_hip"])).toBe("Left hip and knee");
+    expect(positions.partsSummary(["hips", "spine", "r_toes"])).toBe("Hips, waist, right toes");
+    expect(positions.partsSummary(positions.jointsFor("body", []))).toBe("All except arms");
+    expect(positions.partsSummary(positions.jointsFor("all", []))).toBe("Entire body");
+    expect(positions.partsSummary(positions.jointsFor("none", []))).toBe("None");
+    expect(positions.partsSummary(positions.jointsFor("arms", []))).toBe("Left & right shoulder, elbow, and wrist");
   });
 
   it("say the parts kept, or the rope areas past three", () => {

@@ -261,17 +261,18 @@ export function harnessRopes(pose, chosen) {
  * moving the parts its ropes are on), the body's orientation if chosen,
  * and the body's shape.
  * @param {Pose} pose @param {number[]} chosen
- * @param {{ name: string, group: Group, positions?: import("./harness-positions.js").PositionChoice, orientation?: boolean }} about
+ * @param {{ name: string, group: Group, positions?: import("./harness-positions.js").PositionChoice, joints?: string[], orientation?: boolean }} about
+ *   joints: the ones to keep, in place of a quick choice's (`positions`)
  * @returns {Harness}
  */
-export function harnessFrom(pose, chosen, { name, group, positions = "rope", orientation = false }) {
+export function harnessFrom(pose, chosen, { name, group, positions = "rope", joints, orientation = false }) {
   const kept = harnessRopes(pose, chosen);
   const at = new Map(kept.map((i, n) => [i, n]));
   const ropes = kept.map((i) => {
     const { g: _g, still: _still, ...r } = pose.ropes[i];
     return { ...r, p: r.p.map((p) => /** @type {RopePoint} */ (p[0] === ROPE ? [ROPE, /** @type {number} */ (at.get(p[1])), p[2], p[3]] : [...p])) };
   });
-  const names = jointsFor(positions, ropes);
+  const names = joints ?? jointsFor(positions, ropes);
   return {
     name, group, shape: /** @type {Shape} */ ([...pose.shape]),
     joints: Object.fromEntries(names.filter((n) => n in pose.joints).map((n) => [n, [...pose.joints[n]]])), ropes,

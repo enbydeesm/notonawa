@@ -1661,16 +1661,29 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
 /* "List it under", then Upper and Lower, on one row. */
 .pose-harness-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0; }
 .pose-harness-groups label { margin: 0; }
-.pose-harness-pick { display: flex; gap: 10px; align-items: flex-start; }
-.pose-harness-ropes { flex: 1; min-width: 0; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.pose-harness-pick { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; }
+.pose-harness-col { flex: 1; min-width: 0; }
+.pose-harness-heading { margin: 0 0 2px; font-size: 0.85rem; color: var(--muted); }
+.pose-harness-pick + .pose-harness-heading { margin-top: 10px; }
+.pose-harness-ropes { display: flex; flex-direction: column; max-height: 240px; overflow-y: auto; }
 .pose-harness-rope { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 0; padding: 2px 0; font-weight: normal; }
 .pose-harness-rope input { width: auto; margin: 0; }
-.pose-harness-rope.tied { color: var(--muted); }
-.pose-harness-rope .hint { margin: 0 0 0 auto; font-size: 0.75rem; }
 .pose-harness-rope-name { min-width: 0; overflow-wrap: anywhere; }
-/* Body Position's choices and the orientation tick: one compact row each. */
-.pose-harness-choices { display: flex; flex-direction: column; }
-.pose-harness-choice { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0; font-weight: normal; }
-.pose-harness-choice input { width: auto; margin: 0; }
+.pose-harness-lock { flex: none; width: 30px; height: 30px; min-height: 0; padding: 0; }
+/* Body Position: the quick buttons on one row, then the kept parts' line or their checklist. */
+.pose-harness-quick { display: flex; gap: 4px; margin: 2px 0 6px; }
+.pose-harness-quick button { flex: 1 1 auto; min-width: 0; min-height: 30px; padding: 0 4px; font-size: 0.75rem; white-space: nowrap; }
+.pose-harness-quick button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.pose-harness-summary { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.pose-harness-summary[hidden], .pose-harness-checklist[hidden] { display: none; }
+.pose-harness-summary > span { flex: 1; min-width: 0; font-size: 0.9rem; }
+.pose-harness-toggle { flex: none; min-height: 30px; padding: 0 8px; font-size: 0.8rem; }
+.pose-harness-checklist { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.pose-harness-done { display: flex; justify-content: flex-end; }
+.pose-harness-joints { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.pose-harness-side { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
+.pose-harness-choice { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-weight: normal; }
+.pose-harness-choice input { width: auto; margin: 3px 0 0; }
+.pose-harness-sub { display: block; margin: 0; font-size: 0.8rem; }
 .pose-harness-preview { flex: none; width: 90px; height: 120px; object-fit: cover; border-radius: 8px; background: var(--bg); }
 .pose-harness-preview:not([src]) { visibility: hidden; }

@@ -173,6 +173,13 @@ describe("harnessFrom", () => {
     expect(Object.keys(arms.joints)).not.toContain("l_hip");
     expect(harness.positionLine(arms)).toBe("Arms: as saved");
     expect(harness.setWords("Arms: as saved")).toBe(" Arms set as saved.");
+    // Each rope's lock goes with it (the cinch tied to both kept too), and comes back when it's put on.
+    const locks = harness.harnessFrom(page.setLocked(page.setLocked(pose, 0, true), 2, false), [0, 2], { name: "Mine", group: "upper" });
+    expect(locks.ropes.map((r) => !!r.f)).toEqual([true, false, false]);
+    expect(harness.applyHarness(page.newPose(), harness.checkHarness(locks), "mine").ropes.map((r) => !!r.f)).toEqual([true, false, false]);
+    // Joints ticked one by one.
+    const some = harness.harnessFrom(pose, [0, 1, 2], { name: "Mine", group: "upper", joints: ["l_elbow", "head"] });
+    expect(Object.keys(some.joints).sort()).toEqual(["head", "l_elbow"]);
   });
 
   it("with Body only and the orientation, keeps the body's position: every joint but the arms', its tip and height", () => {
