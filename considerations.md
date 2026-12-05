@@ -4743,3 +4743,35 @@ Choices, and the options we did not take:
 - **What it cannot do.** A changed client can skip the mark, and a blur, a
   rotation or a photo of a screen can break it. It deters and traces. It
   does not stop.
+
+## Backups sealed with X-Wing as built (December 2026)
+
+Threat T31 in [threat-model.md](threat-model.md). The daily backups used
+RSA-OAEP-4096 to lock a fresh AES-256-GCM key. A large quantum computer
+breaks RSA with Shor's algorithm. So someone who copies a backup today
+(from R2, or from the Cloudflare account) can read the whole dump later:
+"harvest now, decrypt later".
+
+- **X-Wing (HPKE), as escrows and marks use.** `src/backup/crypto.js`
+  seals the gzipped dump with `identity.js`'s `sealTo`, bound to
+  `notonawa|backup|v2|<key id>`. The file is `NNB2`, the key id (the
+  public key's SHA-256), then the sealed bytes. X-Wing is ML-KEM-768 and
+  X25519 together, so it keeps classical security too.
+- **No manual AES layer.** HPKE already makes a new key for each seal and
+  uses AES-256-GCM, so the format is smaller than `NNB1`.
+- **Not RSA and X-Wing together.** X-Wing is already a hybrid. RSA adds
+  nothing.
+- **No RSA fallback in the Worker.** With an old RSA key in
+  `BACKUP_PUBLIC_KEY`, the Worker refuses it and logs the error. A silent
+  fallback would keep writing backups that a quantum computer opens.
+- **The Worker imports page code.** `src/backup/crypto.js` imports
+  `public/js/crypto/identity.js` and `vendor/hpke.js` (about 51 KB). A copy
+  in `src/` would drift from the page's. `test/api/backup.test.js` runs it
+  in workerd.
+- **`NNB1` stays readable for good.** `restore-backup.mjs` opens the older
+  backups with `openOldBackup` (`scripts/backup-lib.mjs`) and the old RSA
+  key, `backups/backup-private-key.enc`. The new seed is
+  `backups/backup-private-key-v2.enc`. The script picks the key file by
+  the backup's magic.
+- **Limit:** copies taken before the change stay open to a quantum
+  computer. The `NNB1` backups in R2 are gone 30 days after the deploy.

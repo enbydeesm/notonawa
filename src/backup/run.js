@@ -38,12 +38,12 @@ export async function dumpDatabase(db, now) {
 /**
  * @param {D1Database} db
  * @param {R2Bucket} bucket
- * @param {string} publicKeyJwk BACKUP_PUBLIC_KEY
+ * @param {string} publicKeyText BACKUP_PUBLIC_KEY
  * @param {number} [now]
  * @returns {Promise<{ saved: string, deleted: number }>}
  */
-export async function takeBackup(db, bucket, publicKeyJwk, now = Date.now()) {
-  const publicKey = await importPublicKey(publicKeyJwk);
+export async function takeBackup(db, bucket, publicKeyText, now = Date.now()) {
+  const publicKey = await importPublicKey(publicKeyText);
   const json = JSON.stringify(await dumpDatabase(db, now));
   const gzipped = new Uint8Array(await new Response(
     new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))

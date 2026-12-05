@@ -5,8 +5,9 @@
 //     -dev- (the dev environment's) or -local- in its name
 //   node scripts/restore-backup.mjs backups/notonawa-daily-20261017T031700Z.json.gz.enc [--key <file>]
 //     one of the Worker's daily backups (asks for the private key's
-//     passphrase; the key is backups/backup-private-key.enc unless --key
-//     says otherwise). Download one first, by its name (the Cloudflare
+//     passphrase; the key is backups/backup-private-key-v2.enc for an NNB2
+//     backup (X-Wing) and backups/backup-private-key.enc for an older NNB1
+//     one (RSA-OAEP), unless --key says otherwise). Download one first, by its name (the Cloudflare
 //     dashboard lists them, under R2 > notonawa-backups; the dev
 //     environment takes none):
 //       npx wrangler r2 object get notonawa-backups/<name> --file backups/<name> --remote
@@ -20,8 +21,8 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import path from "node:path";
-import { decryptBackup, backupToSql } from "./backup-lib.mjs";
-import { openBackup, RSA } from "../src/backup/crypto.js";
+import { decryptBackup, backupToSql, openOldBackup, OLD_RSA } from "./backup-lib.mjs";
+import { openBackup, isOldBackup } from "../src/backup/crypto.js";
 import { askHidden } from "./ask.mjs";
 
 const args = process.argv.slice(2);
@@ -37,12 +38,17 @@ try {
   } else if (file?.endsWith(".json.gz.enc")) {
     out = file.slice(0, -".json.gz.enc".length) + ".sql";
     if (existsSync(out)) throw new Error(`${out} already exists. Delete it first.`);
+    const sealed = readFileSync(file);
+    const old = isOldBackup(sealed);
     const keyAt = args.indexOf("--key");
-    const keyFile = keyAt === -1 ? path.join(import.meta.dirname, "..", "backups", "backup-private-key.enc") : args[keyAt + 1];
+    const keyFile = keyAt === -1 ? path.join(import.meta.dirname, "..", "backups", old ? "backup-private-key.enc" : "backup-private-key-v2.enc") : args[keyAt + 1];
     const secret = process.env.BACKUP_PASSPHRASE || await askHidden("Private key passphrase: ");
-    const jwk = JSON.parse(new TextDecoder().decode(await decryptBackup(readFileSync(keyFile), secret)));
-    const privateKey = await crypto.subtle.importKey("jwk", jwk, RSA, false, ["decrypt"]);
-    const json = gunzipSync(await openBackup(readFileSync(file), privateKey)).toString("utf8");
+    const key = await decryptBackup(readFileSync(keyFile), secret);
+    const gz = old
+      ? await openOldBackup(sealed, await crypto.subtle.importKey("jwk", JSON.parse(new TextDecoder().decode(key)), OLD_RSA, false, ["decrypt"]))
+      : await openBackup(sealed, key);
+    key.fill(0);
+    const json = gunzipSync(gz).toString("utf8");
     sql = new TextEncoder().encode(backupToSql(JSON.parse(json)));
   } else {
     throw new Error("Give the backup file to open (.sql.enc or .json.gz.enc).");

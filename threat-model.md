@@ -42,6 +42,10 @@ Its record, sealed to an offline mark key, says which account opened it.
 A screenshot that someone passes on can then be traced (P30). It adds
 C23, DE55, DE56, UC42, S18, T55–T57 and P30–P31.
 
+Updated 2026-12-04 for the backups sealed with X-Wing in place of
+RSA-OAEP, so a quantum computer cannot open a backup copied today (T31).
+It changes DE21 and adds DE57, the old RSA key for the older backups.
+
 ## 1. What are we working on?
 
 A private, end-to-end encrypted rope journal. [Architecture.md](architecture.md) has the
@@ -671,7 +675,7 @@ sequenceDiagram
   C->>S: daily at 03:17
   S->>D: read every table in one batch
   D-->>S: rows
-  S->>S: gzip, fresh AES-256-GCM key, wrapped with RSA-OAEP-4096 (public key only)
+  S->>S: gzip, sealed to the X-Wing public key (HPKE, public key only)
   S->>B: store, delete ones over 30 days
   B-->>S: stored, deleted
   O->>CP: download one
@@ -1369,16 +1373,20 @@ field).
 
 **T31. Backups expose data.**
 - **Actor:** A2, A3.
-- **Data:** DE50, and everything in DE23–DE52 as stored.
+- **Data:** DE50, DE21, DE57, and everything in DE23–DE52 as stored.
 - **Surface:** S12.
 - **Components:** C12, C14, C19.
 - **Threat:** backups are stolen, or read by the operator.
 - **Impact:** the same as reading D1, for 30 days back, including data
   since deleted.
 - **Mitigation:**
-  - RSA-OAEP-4096 and AES-256-GCM, with only the public key on
-    Cloudflare.
-  - The private key is PBKDF2-600k sealed, off Cloudflare.
+  - X-Wing HPKE (ML-KEM-768 and X25519, AES-256-GCM), with only the
+    public key on Cloudflare. A future quantum computer does not open a
+    backup that someone copies today. The NNB1 backups from before the
+    X-Wing release used RSA-OAEP-4096: they are gone after 30 days, but a
+    copy taken before then stays open to a quantum computer.
+  - The private keys (DE21, and DE57 for the older backups) are
+    PBKDF2-600k sealed, off Cloudflare.
   - Journal content inside stays sealed.
   - Kept 30 days, which is documented in [PRIVACY.md](PRIVACY.md).
 - **Status:** Accepted.

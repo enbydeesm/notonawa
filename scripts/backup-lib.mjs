@@ -138,3 +138,37 @@ export function backupToSql(doc) {
   for (const s of doc.schema.filter((s) => s.type !== "table")) lines.push(`${s.sql};`);
   return lines.join("\n") + "\n";
 }
+
+// The Worker's daily backups before X-Wing (src/backup/crypto.js): each one
+// a fresh AES-256-GCM key, locked with the RSA-OAEP (SHA-256) backup public
+// key. Kept so restore-backup.mjs can still open them.
+//
+// File: "NNB1" | locked key's length (uint16, big-endian) | locked key |
+// IV (12 bytes) | ciphertext with its tag. Everything before the
+// ciphertext is authenticated too.
+
+export const OLD_RSA = { name: "RSA-OAEP", hash: "SHA-256" };
+const OLD_MAGIC = new TextEncoder().encode("NNB1");
+
+/**
+ * @param {Uint8Array} file
+ * @param {CryptoKey} privateKey the old RSA private key
+ * @returns {Promise<Uint8Array>}
+ */
+export async function openOldBackup(file, privateKey) {
+  file = new Uint8Array(file);
+  if (file.length < OLD_MAGIC.length + 2 || !OLD_MAGIC.every((b, i) => file[i] === b)) throw new Error("This isn't a nōtonawa daily backup.");
+  const lockedLength = new DataView(file.buffer).getUint16(OLD_MAGIC.length);
+  const headerLength = OLD_MAGIC.length + 2 + lockedLength + 12;
+  if (file.length < headerLength + 16) throw new Error("Couldn't open it: the file is damaged.");
+  const header = file.slice(0, headerLength);
+  const locked = header.slice(OLD_MAGIC.length + 2, OLD_MAGIC.length + 2 + lockedLength);
+  const iv = header.slice(headerLength - 12);
+  try {
+    const raw = await crypto.subtle.decrypt(OLD_RSA, privateKey, locked);
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: header }, key, file.slice(headerLength)));
+  } catch {
+    throw new Error("Couldn't open it: wrong key, or the file is damaged.");
+  }
+}

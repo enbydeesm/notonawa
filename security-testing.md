@@ -58,8 +58,8 @@ version in `npx wrangler deployments list` has a tag from
 `package.json` changes. Before you commit it, read its changelog and the diff of
 `public/js/vendor/`.
 
-**M3. Private keys stay offline (T31, T47, T54).** The backup private key and
-each escrow seed are on offline media only. Keep their passphrases apart from
+**M3. Private keys stay offline (T31, T47, T54).** Both backup private keys
+(DE21, and DE57 for the older backups) and each escrow seed are on offline media only. Keep their passphrases apart from
 them. Nothing in the repo, on Cloudflare, or on the computer that deploys
 holds them.
 

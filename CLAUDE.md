@@ -320,9 +320,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `src/backup/`: the daily backup (migration-free). `run.js` reads every
   table in one batch, gzips it as JSON and saves it in the R2 bucket
   `BACKUPS`, deleting ones over 30 days old; `crypto.js` seals it with
-  `BACKUP_PUBLIC_KEY` (RSA-OAEP wrapping a fresh AES-GCM key), so the
-  Worker can't open its own backups; `names.js` (pure). The key pair comes
-  from `scripts/backup-keys.mjs`; `scripts/restore-backup.mjs` opens one.
+  `BACKUP_PUBLIC_KEY` (an X-Wing key, HPKE through
+  `public/js/crypto/identity.js`, format `NNB2`), so the Worker can't open
+  its own backups; `names.js` (pure). The key pair comes from
+  `scripts/backup-keys.mjs`; `scripts/restore-backup.mjs` opens one, and
+  also the older RSA-OAEP `NNB1` ones (`openOldBackup` in
+  `scripts/backup-lib.mjs`).
 - `src/consent/` and `src/policy-version.js`: agreeing to the privacy
   policy again. `policy-version.js` is generated from [PRIVACY.md](PRIVACY.md) by
   `scripts/privacy-html.mjs` (never edit it): `POLICY_VERSION` (new

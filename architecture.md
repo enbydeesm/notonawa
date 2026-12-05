@@ -211,8 +211,8 @@ format 2 v3 files (`<owner>/files/<id>`), and share snapshots and files
 public access.
 
 **C12. R2 bucket `notonawa-backups`.** Daily backups of every table,
-gzipped JSON, sealed with RSA-OAEP-4096 wrapping AES-256-GCM. The Worker
-has only the public key. Deleted after 30 days.
+gzipped JSON, sealed to an X-Wing public key with HPKE (as escrows are).
+The Worker has only the public key. Deleted after 30 days.
 
 **C13. Rate limiters.**
 - `AUTH_RATE_LIMIT` (the `/api/auth/*` routes, per IP)
@@ -274,7 +274,7 @@ new tab with `rel="noopener noreferrer"` (`open-link.js`,
   escrow and mark key pairs (`escrow-keys.mjs`), and reading a mark from a
   passed-on photo or video (`mark-open.mjs`, UC42).
 - **Access:** the Cloudflare account (deploys, D1, secrets) and the backup
-  private key (PBKDF2-protected, never on Cloudflare).
+  private keys (DE21 and DE57, PBKDF2-protected, never on Cloudflare).
 - **A local copy** (`npm run dev:local`, `scripts/dev-local.mjs`): the app
   on the operator's computer with wrangler's local D1, R2 and rate limits,
   and nothing on Cloudflare. Its accounts and journals exist only there
@@ -328,10 +328,11 @@ or an attacker who gets in).
 | DE18 | **WebAuthn challenges** | C10 `auth_challenges` | Used once, 5 minutes | Server (not secret) | 5 minutes |
 | DE19 | **Passkeys** (public key, credential id, sign counter, name, kind, last used) | C10 `passkeys` | Plain: a public key is not secret, and it is bound to `RP_ID` | Server | Passkey life |
 | DE20 | **VAPID key pair** | Public in `wrangler.jsonc`. Private as a Worker secret | Cloudflare secrets | Server | Until rotated |
-| DE21 | **Backup key pair** (RSA-4096) | Public in `wrangler.jsonc`. Private with the operator, PBKDF2-600k sealed | Off Cloudflare | Operator | Long-term |
+| DE21 | **Backup key pair** (X-Wing) | Public in `wrangler.jsonc`. Private (the seed) with the operator, PBKDF2-600k sealed (`backups/backup-private-key-v2.enc`) | Off Cloudflare | Operator | Long-term |
 | DE22 | **Recovery email hash and salt** | C10 `users` | PBKDF2-SHA256 600k. The email never leaves the device | No one (a hash) | Until removed |
 | DE53 | **Escrow** (operator recovery: DE1 sealed to C22's public key, `x1.<key id>.<sealed>`) | C10 `key_escrows`, one per account | X-Wing HPKE, AAD user and key id. Made in C2 with proof. Never exported | The operator with C22, offline. Not the server | Until operator recovery is turned off, a key reset, or the account goes. Backups (DE50) 30 days more |
 | DE56 | **Mark records** (which account, and its identity key's hash, opened which share's file, and when: sealed to C23's public key, `w1.<key id>.<sealed>`) | C10 `marks`, next to DE55, with no owner | X-Wing HPKE, AAD mark id and key id. Padded to one length | The operator with C23, offline. Not the server | 730 days, also after the account goes (nothing ties them to it). Backups (DE50) 30 days more |
+| DE57 | **Old backup key pair** (RSA-4096, for the NNB1 backups made before the X-Wing release) | Private only, with the operator, PBKDF2-600k sealed (`backups/backup-private-key.enc`). Its public half is no longer used | Off Cloudflare | Operator | Long-term: opens old local copies of NNB1 backups |
 
 ### Account and service data
 
@@ -386,7 +387,7 @@ or an attacker who gets in).
 
 | Id | Element | Where | Protection | Readable by | Kept |
 |---|---|---|---|---|---|
-| DE50 | **Daily backups** (every table) | R2 C12 | RSA-OAEP-4096 and AES-256-GCM. The Worker cannot open them | Operator with DE21 (the journal inside stays sealed as in C10) | 30 days |
+| DE50 | **Daily backups** (every table) | R2 C12 | X-Wing HPKE (AES-256-GCM), AAD the key id. The Worker cannot open them | Operator with DE21 (the journal inside stays sealed as in C10) | 30 days |
 | DE51 | **Exports** (JSON or a zip with photos and SVGs, opened) | The user's device | Plain, by the user's choice | The user | User's keeping |
 | DE52 | **Push payloads** (fixed text: "something new from a connection", or a notice) | Push services, then C4 | RFC 8291 aes128gcm to the device | The device | Moments |
 
@@ -436,7 +437,7 @@ looks at the sensitive ones again, with its threats.
 | UC35 | Push notifications | C1, C4, C9, C10, C14, C16 | DE20, DE25, DE52 |
 | UC36 | Release notes and reloading into a new version | C1, C8, C9, C10, C19, C20 | DE23 |
 | UC37 | Inviting someone (operator) | C19, C20, C10 | DE15 |
-| UC38 | The daily backup, and restoring one | C9, C10, C12, C14, C19, C20 | DE21, DE50 |
+| UC38 | The daily backup, and restoring one | C9, C10, C12, C14, C19, C20 | DE21, DE50, DE57 |
 | UC39 | The daily clean-up and sweep | C9, C10, C11, C14 | DE14, DE18, DE40–DE42, DE44, DE46, DE47, DE49, DE55, DE56 |
 | UC40 | Opening a saved link | C1, C2, C21 | DE31, DE37 |
 | UC41 | Turning operator recovery on or off | C1, C2, C7, C9, C10 | DE1, DE2, DE5, DE14, DE53, DE54 |
@@ -1927,7 +1928,7 @@ sequenceDiagram
   T->>S: daily at 03:17
   S->>D: every table in one batch
   D-->>S: rows
-  S->>S: gzip, a fresh AES-256-GCM key wrapped with DE21's public key (DE50)
+  S->>S: gzip, sealed to DE21's X-Wing public key (DE50)
   S->>B: store DE50
   B-->>S: stored
   S->>B: list, delete ones over 30 days
@@ -1936,7 +1937,7 @@ sequenceDiagram
   CP->>B: get DE50
   B-->>CP: DE50
   CP-->>O: DE50
-  O->>O: restore-backup.mjs: a passphrase opens DE21's private key, then DE50
+  O->>O: restore-backup.mjs: a passphrase opens DE21's private key (DE57's for an older NNB1 backup), then DE50
 ```
 
 #### UC39. The daily clean-up and sweep
