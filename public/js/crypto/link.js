@@ -1,5 +1,6 @@
 // Signing in on a new device with one that's signed in (src/link/): what
-// both devices agree on. Pure apart from WebCrypto and identity.js's X-Wing.
+// both devices agree on. Pure apart from WebCrypto and identity.js's X-Wing
+// (hpke-js).
 //
 // The new device's crypto Worker makes a throwaway X-Wing key pair; the
 // server keeps the public key. The QR code the new device shows is
@@ -14,9 +15,16 @@
 //   notonawa|link|v1|<user id>|<request id>
 //
 // The 2-digit number, from the same hash, is shown on the new device and
-// picked from three on the approving one, so it can't be approved without
-// looking at the new device: someone who sends a code to scan ("to verify
-// your account") would have to say the number too.
+// typed on the approving one, so it can't be approved without looking at
+// the new device: someone who sends a code to scan ("to verify your
+// account") would have to say the number too.
+//
+// The other way, the approving device then shows a 6-digit code made from
+// the data key (linkCode), which the new device asks for before it trusts
+// the key it opened: anyone with the new device's public key (the server
+// keeps it) could seal a key of their own to it, and another account could
+// approve the request with theirs. Neither can show the right code on the
+// user's own device.
 
 import { sealTo, openWith, PUBLIC_KEY_BYTES } from "./identity.js";
 import { toBase64url, fromBase64url } from "./keys.js";
@@ -54,23 +62,39 @@ export function linkNumber(hash) {
 }
 
 /**
- * Three numbers to pick from: the right one and two others, in a random
- * order.
- * @param {number} right
- * @param {() => number} [random] 0 to 1, for tests
- * @returns {number[]}
+ * Reads a typed number (10–99), or null.
+ * @param {string} text
+ * @returns {number | null}
  */
-export function numberChoices(right, random = Math.random) {
-  const choices = [right];
-  while (choices.length < 3) {
-    const other = 10 + Math.floor(random() * 90);
-    if (!choices.includes(other)) choices.push(other);
-  }
-  for (let i = choices.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [choices[i], choices[j]] = [choices[j], choices[i]];
-  }
-  return choices;
+export function readNumber(text) {
+  const digits = text.replace(/\s/g, "");
+  return /^[1-9]\d$/.test(digits) ? Number(digits) : null;
+}
+
+/**
+ * The 6-digit code the approving device shows and the new device asks for:
+ * an HMAC under the data key's bytes, bound to the account and the request.
+ * @param {Uint8Array} rawKey DATA_KEY_BYTES
+ * @param {string} userId
+ * @param {string} requestId
+ * @returns {Promise<string>} e.g. "042917"
+ */
+export async function linkCode(rawKey, userId, requestId) {
+  if (rawKey.length !== DATA_KEY_BYTES) throw new Error("Not a data key.");
+  const key = await crypto.subtle.importKey("raw", /** @type {Uint8Array<ArrayBuffer>} */ (rawKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`notonawa|link-code|v1|${userId}|${requestId}`)));
+  const n = ((mac[0] << 24) | (mac[1] << 16) | (mac[2] << 8) | mac[3]) >>> 0;
+  return String(n % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * Reads a typed code (spaces allowed), or null if it isn't 6 digits.
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function readCode(text) {
+  const digits = text.replace(/\s/g, "");
+  return /^\d{6}$/.test(digits) ? digits : null;
 }
 
 /**

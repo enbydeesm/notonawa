@@ -10,6 +10,16 @@ before its first bullet are an intro (a blank line between paragraphs), and
 a `- ` indented under a bullet is a sub-bullet of it. Every deploy gets a
 new version, notes or not. After editing, run `node scripts/releases.mjs`.
 
+## Next
+- Operator recovery: if you lose every passkey and your recovery code, we can now restore your journal. Your device keeps a locked copy of your key that only we can open, with a key we keep offline. This means we can open your journal, so it's your choice: turn it off or on in Account. It's on for new accounts and off for existing ones. We use it only when you ask, after you prove your recovery email is yours, and we tell you in the app each time.
+- Starting a new encryption key, after losing every passkey and your recovery code, now clears everything the old key sealed, so your journal starts again cleanly instead of keeping entries that could never be opened.
+- Only an invite for one person can connect your accounts, so a forwarded invite can't connect strangers to you. Invites for anyone that you made before still share your profile, but no longer connect.
+- Connections now confirm each other's accounts before showing a safety number or passing on profile updates and things you send. It happens by itself the next time both devices check in; until then the connection says it's waiting.
+- New recovery codes are longer and stronger (256 bits), and capitals matter when you type one. Your current code still works; to get the stronger kind, make a new code in Account.
+- Signing in on a new device with another one is safer: type the number the new device shows, then type the code your other device shows on the new one.
+- Opening a verification link now asks before marking a connection verified.
+- Videos keep their sound in browsers that couldn't encode it before (such as Chrome on Linux), instead of asking to upload them silent.
+
 ## 2026.11.29.0908
 People, Location, and icon updates
 - The navigation bar has all new hand-drawn icons. Also the [+] button in the nav is gone: add a tie from the "Add a Tie" card at the top of Ties. If you hate it, let me know using the feedback button or via the discord. Also an updated logo on Sign in, Unlock, the menu and the welcome tour.
@@ -30,7 +40,6 @@ People, Location, and icon updates
 - Rope now follows the skin as the body bends, and crosses straight between parts, as in a futomomo.
 - New body and arms presets: strappado, sitting with legs open, closed or crossed, chair pose, and more.
 - People on ties and workshops stay in the order you entered them, with you last on cards.
-
 
 ## 2026.11.19.1829
 - Turn on notifications to hear when a connection sends you something, and for announcements from us. Choose which ones, for each device, in Settings.

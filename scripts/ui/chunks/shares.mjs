@@ -8,7 +8,7 @@
 // accounts at once, is the contacts chunk's).
 
 import { randomUUID } from "node:crypto";
-import { FORMAT, check, freshAccount, go, loadPage, run, sleep, sql } from "../harness.mjs";
+import { FORMAT, check, freshAccount, go, loadPage, run, send, sentRequests, sleep, sql } from "../harness.mjs";
 
 // Makes an invite from my own profile's dialog and returns its link (the
 // path from /open on), and what the dialogs showed.
@@ -51,7 +51,7 @@ export default async function () {
     const row = $(".alias-row"); row.querySelector("select").value = "instagram"; row.querySelector("input").value = "@jude";
     await submit();
     return [onRobin, onMe, placed];`), [true, false, [true, true]]);
-  check("the dialog asks for the name to share (empty while mine is Me), ticks what's on my profile, and lasts 7 days for one person", await run(`
+  check("T27: the dialog asks for the name to share (empty while mine is Me), ticks what's on my profile, and lasts 7 days for one person", await run(`
     await openPerson("Me"); $("#person-share").click(); await calm(300);
     const fields = [...document.querySelectorAll(".share-field")].map((l) => [l.innerText, l.querySelector("input").checked]);
     const state = [$("#share-profile-name").value, $("#share-profile-name").required, fields, $("#share-profile-expires").value,
@@ -65,7 +65,7 @@ export default async function () {
     ["Educator: No", true], ["About me: Your shareable notes about yourself. Your private notes are never shared.", true]],
   "7d", "one", true, false, [], true, true], [false, true]]);
 
-  check("Connect our accounts is unticked; ticked, it says what it means, and warns more about a code for anyone, for good", await run(`
+  check("T39: Connect our accounts is unticked; ticked, it says what it means and is for one person only", await run(`
     await openPerson("Me"); $("#person-share").click(); await calm(300);
     const box = $("#share-profile-connect");
     const before = [box.checked, $("#share-profile-connect-note").hidden,
@@ -75,10 +75,13 @@ export default async function () {
     set("#share-profile-connect", true);
     const note = $("#share-profile-connect-note");
     const after = [note.hidden, note.textContent === "Profile connections are private. nōtonawa's server keeps no record that the two accounts are connected."];
-    set("#share-profile-expires", "never"); set("#share-profile-uses", "any");
-    const warned = $("#share-profile-warning").textContent.includes("connect to your account");
+    // One person only, whatever was chosen, until it's unticked again.
+    set("#share-profile-expires", "never");
+    const locked = [$("#share-profile-uses").value, $("#share-profile-uses").disabled, $("#share-profile-warning").hidden];
+    set("#share-profile-connect", false);
+    const unlocked = $("#share-profile-uses").disabled;
     $("#share-profile-cancel").click(); await calm(200); $("[data-cancel-edit]").click(); await calm(200);
-    return [before, after, warned];`), [[false, true, true, true], [false, true], true]);
+    return [before, after, locked, unlocked];`), [[false, true, true, true], [false, true], ["one", true, true], false]);
 
   check("the invite tag is required; it and the profile name each have a ? that shows more, and hides it again; connecting says it in one line", await run(`
     await openPerson("Me"); $("#person-share").click(); await calm(300);
@@ -128,7 +131,7 @@ export default async function () {
   await go("/people");
   const [connecting] = await run(MAKE_INVITE({ "#share-profile-connect": true, "#share-profile-label": "Munch" }, "Jude C"));
   await go("/data");
-  check("Shared by me says which invite connects accounts, and there are no connections yet; Connections says the server keeps no record", await run(`
+  check("T27: Shared by me says which invite connects accounts, and there are no connections yet; Connections says the server keeps no record", await run(`
     for (let i = 0; i < 30 && !$(".share-row"); i++) await wait(100);
     for (let i = 0; i < 30 && $("#connections .empty")?.textContent === "Loading…"; i++) await wait(100);
     const uses = [...document.querySelectorAll(".share-row")].map((r) => [r.querySelector(".share-tag").textContent, r.querySelector(".share-uses").textContent]);
@@ -137,8 +140,14 @@ export default async function () {
     "No connections. You can offer one when you share your profile, from your own card in People.",
     "Accounts connected to yours. Profile connections are private. nōtonawa's server keeps no record that the two accounts are connected. Removing one ends it for both of you."]);
 
-  // Someone else opens them.
+  // T20: an invite whose name is markup, opened below.
+  await go("/people");
+  const [hostile] = await run(MAKE_INVITE({ "#share-profile-label": "Markup" }, "<img src=x onerror=window.pwned=1>"));
+
+  // Someone else opens them, the requests watched for the link's key (T27).
   await freshAccount();
+  sentRequests.length = 0;
+  await send("Network.enable");
   await openLink(once);
   check("opening the link shows what was shared (never the private notes), with the key gone from the address", await run(`
     for (let i = 0; i < 50 && !$("#open-profile"); i++) await wait(100);
@@ -157,12 +166,22 @@ export default async function () {
     $("[data-cancel-edit]").click(); await calm(200);
     return [said, fields];`),
   ["Jude is in your People.", ["they/them", "Seattle, WA", "About them", true, true, "Rigger, mostly floor", ""]]);
+  await send("Network.disable");
+  const linkKey = once.split(".")[1];
+  check("T27: the link's key is in no request the page sent, address or body",
+    [sentRequests.some((r) => r.url.includes("/api/shares/open")), sentRequests.filter((r) => (r.url + r.body).includes(linkKey)).length], [true, 0]);
   await openLink(once);
-  check("a one-person invite doesn't open twice, nor a revoked one", [
+  check("T27: a one-person invite doesn't open twice, nor a revoked one", [
     await run(`for (let i = 0; i < 50 && !$("#open-said"); i++) await wait(100); return $("#open-said").textContent;`),
     await (async () => { await openLink(revoked); return run(`for (let i = 0; i < 50 && !$("#open-said"); i++) await wait(100); return $("#open-said").textContent;`); })(),
   ], ["This share has ended or doesn't exist. Ask whoever shared it for a new one.",
     "This share has ended or doesn't exist. Ask whoever shared it for a new one."]);
+
+  await openLink(hostile);
+  check("T20: a shared name that is markup shows as text, and runs nothing", await run(`
+    for (let i = 0; i < 50 && !$("#open-profile"); i++) await wait(100);
+    return [$("#open-profile").textContent.includes("<img src=x onerror=window.pwned=1>"), $("#open-profile img") === null, window.pwned ?? null];`),
+  [true, true, null]);
 
   await run(`
     await store.saveItem("people", null, { name: "Jude B", pronouns: "she/her", notes: "Met at a jam" });`);
@@ -288,7 +307,7 @@ export default async function () {
   await loadPage("/signin");
   await loadPage(forAnyone);
   await sleep(1200);
-  check("signed out, the link goes to Sign in, then back to the share", await run(`
+  check("T27: signed out, the link goes to Sign in, then back to the share", await run(`
     const atSignIn = location.pathname; $("#sign-in").click();
     for (let i = 0; i < 100 && !$("#open-profile"); i++) await wait(100);
     return [atSignIn, location.pathname + location.hash, $("#open-name")?.textContent];`), ["/signin", "/open", "Jude"]);

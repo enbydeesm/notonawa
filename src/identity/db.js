@@ -1,7 +1,5 @@
 // Identity keys in D1, one per account.
 
-import { NOW } from "../sql.js";
-
 /**
  * @param {D1Database} db
  * @param {string} userId
@@ -22,15 +20,4 @@ export async function addIdentity(db, userId, { publicKey, sealedSeed }) {
   const result = await db.prepare("INSERT OR IGNORE INTO identity_keys (user_id, public_key, sealed_seed) VALUES (?, ?, ?)")
     .bind(userId, publicKey, sealedSeed).run();
   return result.meta.changes === 1;
-}
-
-/**
- * Replaces the account's identity key.
- * @param {D1Database} db
- * @param {string} userId
- * @param {{ publicKey: string, sealedSeed: string }} identity
- */
-export async function replaceIdentity(db, userId, { publicKey, sealedSeed }) {
-  await db.prepare(`UPDATE identity_keys SET public_key = ?, sealed_seed = ?, created_at = ${NOW} WHERE user_id = ?`)
-    .bind(publicKey, sealedSeed, userId).run();
 }

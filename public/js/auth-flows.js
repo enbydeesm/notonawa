@@ -5,7 +5,7 @@
 import { api, ApiError } from "./api.js";
 import { h, privateField } from "./dom.js";
 import { choose } from "./dialog.js";
-import { usePasskey } from "./webauthn.js";
+import { usePasskey, wipePrf } from "./webauthn.js";
 import { readRecoveryCode, loginSecret } from "./recovery.js";
 
 /**
@@ -49,7 +49,8 @@ export async function withReauth(change) {
       choices: [{ label: "Use my passkey", value: "go" }],
     });
     if (!go) throw new Error("Cancelled.", { cause: err });
-    await signInWithPasskey();
+    // Only to freshen the session: this PRF output isn't used.
+    wipePrf((await signInWithPasskey()).prfOutput);
     return change();
   }
 }
@@ -102,7 +103,7 @@ export function askRecoveryCode({ title, message }) {
   return new Promise((resolve) => {
     /** @type {string | null} */
     let result = null;
-    const input = privateField(h("input", { id: "ask-code", autocapitalize: "characters", "aria-label": "Recovery code" }));
+    const input = privateField(h("input", { id: "ask-code", autocapitalize: "off", "aria-label": "Recovery code" }));
     const form = h("form", { onsubmit: (/** @type {Event} */ e) => { e.preventDefault(); result = input.value; dialog.close(); } },
       input,
       h("div", { className: "dialog-buttons" },

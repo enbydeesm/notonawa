@@ -125,7 +125,7 @@ export default async function () {
     $("#tie-save").click(); await calm(1000);
     return [!!document.querySelector("dialog"), titles()[0], card(0)];`),
     [false, "Floor session", [true, "Floor tie at Studio", 4, "With: Sam (bottom), Me (top)", ["Floor", "Futomomo"]]]);
-  check("the card links to its album, which the server only has sealed", await run(`
+  check("T46: the card links to its album, which the server only has sealed", await run(`
     const link = document.querySelector(".tie-card .tie-album a");
     const stored = (await store.findTies({})).ties[0];
     return [link?.textContent, link?.href, link?.target, link?.rel, !(await plainOnServer("photos.app.goo.gl/floor"))];`),

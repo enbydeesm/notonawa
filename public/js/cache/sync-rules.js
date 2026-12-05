@@ -6,7 +6,11 @@
 // The cache remembers the highest version it has seen of every record, and
 // every id that was deleted, so the server can't serve an older copy of a
 // record (its body is bound to its version, so an older pair still opens)
-// or bring a deleted one back.
+// or bring a deleted one back. A version must be a whole number from 1 (a
+// string compares false both ways, which would let any older copy back),
+// and a version already held can't come back with another body: a device
+// caches its own write only once the server took it, so only the server
+// could send one (say, a write it refused).
 
 /**
  * A record as the server and the cache hold it: sealed.
@@ -32,14 +36,17 @@
 
 /**
  * What a page of changes does to the cache, given what it has seen of
- * their ids: a record is stored unless it's older than one seen, or its id
- * was deleted (refused, and the cache keeps what it has); a deletion marker
- * removes the record and remembers the id for good.
+ * their ids: a record is stored unless its version isn't a whole number
+ * from 1, it's older than one seen, it's a version held already with
+ * another key or body, or its id was deleted (refused, and the cache keeps
+ * what it has); a deletion marker removes the record and remembers the id
+ * for good.
  * @param {Change[]} changes oldest first
  * @param {Map<string, Seen>} known what the cache has seen of these ids
+ * @param {Map<string, Row>} [held] the rows the cache holds of these ids
  * @returns {PagePlan}
  */
-export function planPage(changes, known) {
+export function planPage(changes, known, held = new Map()) {
   const seen = new Map(known);
   /** @type {Map<string, Row>} */
   const puts = new Map();
@@ -59,7 +66,9 @@ export function planPage(changes, known) {
       continue;
     }
     const version = /** @type {number} */ (change.version);
-    if (prior?.deleted || (prior && version < prior.version)) {
+    const had = puts.get(change.id) ?? held.get(change.id);
+    const clash = !!had && had.version === version && (had.key !== change.key || had.body !== change.body);
+    if (!Number.isSafeInteger(version) || version < 1 || prior?.deleted || (prior && version < prior.version) || clash) {
       refused.add(change.id);
       continue;
     }

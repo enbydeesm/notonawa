@@ -592,8 +592,8 @@
         </div>
         <p class="info-text" id="email-info" hidden>Optional. If you lose every passkey and your recovery code, this is
           the only way we can check the account is yours and help you sign in again. We keep only a scrambled copy,
-          so we can't see the address or send you email. Signing in this way doesn't unlock your encrypted notes and
-          photos: only a passkey or recovery code that unlocked them before can.</p>
+          so we can't see the address or send you email. Signing in this way opens your journal only if operator
+          recovery is on. Otherwise only a passkey or recovery code that unlocked it before can.</p>
         <input id="recovery-email" type="email" maxlength="254" autocomplete="off" spellcheck="false">
         <label for="recovery-email-again">Type it again</label>
         <input id="recovery-email-again" type="email" maxlength="254" autocomplete="off" spellcheck="false">
@@ -608,6 +608,17 @@
         <button type="button" class="danger" id="email-remove">Remove</button>
       </div>
       <p class="message" id="email-message"></p>
+    </section>
+
+    <section class="card" id="escrow-card" hidden>
+      <h2>Operator recovery</h2>
+      <p class="hint" id="escrow-status"></p>
+      <div class="item-actions">
+        <button type="button" id="escrow-on">Turn on</button>
+        <button type="button" class="danger" id="escrow-off">Turn off</button>
+      </div>
+      <div id="recoveries"></div>
+      <p class="message" id="escrow-message"></p>
     </section>
 
     <button type="button" class="primary" id="sign-out">Sign out</button>
@@ -707,6 +718,12 @@
 
         <label class="inline"><input type="checkbox" id="adult" required> I'm 18 or older</label>
         <label class="inline"><input type="checkbox" id="consent" required> <span>I agree to the <a href="/privacy" target="_blank" rel="noopener">privacy policy</a></span></label>
+        <div id="escrow-choice" hidden>
+          <label class="inline"><input type="checkbox" id="escrow" checked> <span>Let us restore my journal if I lose every passkey and my recovery code</span></label>
+          <p class="hint">With this ticked, we can open your journal. We do it only when you ask us to restore it,
+            and only after you prove your recovery email is yours. Untick it so that only you can ever open your
+            journal. You can change this later in Account.</p>
+        </div>
 
         <button type="submit" class="primary">Create account</button>
         <p class="message" id="signup-message"></p>
@@ -718,7 +735,7 @@
       <h2>Use a recovery code</h2>
       <form id="recover-form">
         <label for="code">Recovery code</label>
-        <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <input id="code" required autocomplete="off" spellcheck="false" autocapitalize="off">
         <button type="submit" class="primary">Continue</button>
         <p class="message" id="recover-message"></p>
       </form>
@@ -727,7 +744,7 @@
 
     <section class="card" id="link-wait" hidden>
       <h2>Sign in with another device</h2>
-      <p class="hint">On a phone or computer that's signed in to nōtonawa, scan this code with its camera, or open the link there. Then pick this number there:</p>
+      <p class="hint">On a phone or computer that's signed in to nōtonawa, scan this code with its camera, or open the link there. Then type this number there:</p>
       <p class="link-number" id="link-number"></p>
       <div id="link-code"></div>
       <label for="link-address">Link</label>
@@ -737,9 +754,21 @@
       <button type="button" class="link" id="link-back" data-show="choose">Back</button>
     </section>
 
+    <section class="card" id="link-confirm" hidden>
+      <h2>Type the code</h2>
+      <p class="hint">Your other device approved this sign-in and now shows a 6-digit code. Type it here, so this device knows the approval came from your own device.</p>
+      <form id="link-confirm-form">
+        <label for="link-confirm-code">Code</label>
+        <input id="link-confirm-code" inputmode="numeric" maxlength="7" autocomplete="off" spellcheck="false" placeholder="123 456">
+        <button type="submit" class="primary">Continue</button>
+        <p class="message" id="link-confirm-message" role="status"></p>
+      </form>
+      <button type="button" class="link" id="link-confirm-back" data-show="choose">Start again</button>
+    </section>
+
     <section class="card" id="link-passkey" hidden>
       <h2>Add a passkey</h2>
-      <p class="hint">Approved. Add a passkey on this device to finish signing in: next time, it signs you in by itself.</p>
+      <p class="hint">Confirmed. Add a passkey on this device to finish signing in: next time, it signs you in by itself.</p>
       <form id="link-passkey-form">
         <label for="link-passkey-name">Name for this passkey</label>
         <input id="link-passkey-name" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. My laptop">

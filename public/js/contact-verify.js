@@ -90,8 +90,9 @@ export function showSafetyNumber(person) {
 
     contactSafetyNumber(status.contactId).then((digits) => {
       if (!digits) {
-        number.replaceChildren(h("p", { className: "hint", id: "verify-waiting" },
-          "Their account hasn't answered yet: their safety number shows once it has."));
+        number.replaceChildren(h("p", { className: "hint", id: "verify-waiting" }, status.proven
+          ? "Their account hasn't answered yet: their safety number shows once it has."
+          : `Waiting for ${person.name}'s device to confirm this connection: their safety number shows once it has.`));
         return;
       }
       number.replaceChildren(

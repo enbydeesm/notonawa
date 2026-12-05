@@ -152,8 +152,8 @@ different users' rows.
   - `backup.mjs` / `restore-backup.mjs`, `backup-keys.mjs` and
     `push-keys.mjs` (make the key pairs).
   - `privacy-html.mjs` (builds `privacy.html` and `src/policy-version.js`
-    from PRIVACY.md), `releases.mjs` (builds the in-app release notes from
-    RELEASES.md).
+    from [PRIVACY.md](PRIVACY.md)), `releases.mjs` (builds the in-app release notes from
+    [RELEASES.md](RELEASES.md)).
   - `vendor.mjs` (copies the browser libraries into `public/js/vendor/`),
     `world-map.mjs` (builds the Analytics map outlines), `figure/` (Python,
     rebuilds the poser's body).
@@ -163,9 +163,14 @@ different users' rows.
 - **Commands:**
   - `npm run dev` runs the app on localhost against the dev environment's
     database and photos bucket.
+  - `npm run dev:local` runs it with nothing on Cloudflare: wrangler's
+    local D1, R2 and rate limits, its data kept in `.wrangler/state`
+    across runs (`scripts/dev-local.mjs`).
   - `npm run check` runs lint, type check and tests, and checks that the
     generated files (privacy page, release notes, vendored libraries) are
-    up to date.
+    up to date and every Mermaid diagram renders.
+  - `npm run diagrams` renders the Mermaid diagrams in the Markdown files
+    (`-- --out <dir>` keeps the SVGs).
   - `npm run check:changed` runs only what the changed files need
     (`scripts/areas.mjs`), with `-- --ui` for their walkthrough chunks.
   - `npm run test:ui` runs the walkthrough, 3 chunks at a time (`-- --only
@@ -183,7 +188,10 @@ is encrypted in the browser, so the server only stores and returns
 encrypted data.
 
 For the full rules and a file-by-file layout, see [CLAUDE.md](CLAUDE.md);
-for design decisions, see [considerations.md](considerations.md); for
+for the components, trust boundaries and data, see
+[architecture.md](architecture.md); for the threats to them, see
+[threat-model.md](threat-model.md); for design decisions, see
+[considerations.md](considerations.md); for
 planned features still to build, see [roadmap.md](roadmap.md); for what
 changed in each release, see [RELEASES.md](RELEASES.md); for the privacy
 policy, see [PRIVACY.md](PRIVACY.md).
@@ -234,8 +242,9 @@ policy, see [PRIVACY.md](PRIVACY.md).
 |---|---|---|
 | `@simplewebauthn/server` 14.0.3 | Worker | Checking passkey sign-ups and sign-ins. The only runtime dependency |
 | `mediabunny` 1.61.3 | Browser (vendored) | Reading and re-encoding videos (`video-prep.js`) |
+| `@mediabunny/aac-encoder` 1.66.2 | Browser (vendored, its own Worker) | FFmpeg's AAC encoder as WebAssembly, for a video's sound where the browser has no AAC encoder (Chrome on Linux; `aac-support.js`) |
 | `three` 0.186.1 | Browser (vendored, only the parts used, bundled with esbuild) | Drawing the poser's 3D figure (`pose-scene.js`) |
-| `hpke` 1.1.8 with `@panva/hpke-noble` 1.1.8 | Browser (vendored, bundled with esbuild) | Post-quantum (X-Wing) public-key encryption for contacts and device linking |
+| hpke-js: `@hpke/core` 1.10.1 with `@hpke/hybridkem-x-wing` 0.7.1 | Browser (vendored, bundled with esbuild) | Post-quantum (X-Wing) public-key encryption for contacts and device linking |
 | `uqr` 0.1.3 | Browser (vendored) | Working out a share link's QR code. We draw the squares ourselves (`qr.js`) |
 
 Browser libraries are installed as dev dependencies and copied into
@@ -255,8 +264,9 @@ Browser libraries are installed as dev dependencies and copied into
 | Tool | Used for |
 |---|---|
 | Wrangler 4 | Running locally, deploying, D1 migrations and queries, and bundling the Worker |
-| esbuild (comes with Wrangler) | Bundling the vendored three.js and hpke |
+| esbuild (comes with Wrangler) | Bundling the vendored three.js and hpke-js |
 | TypeScript 7 | Type checking the JS through JSDoc (`checkJs`, strict). No compiled output |
 | ESLint 10 with `@eslint/js` and `globals` | Linting |
 | Vitest 4 with `@cloudflare/vitest-plugin` | Unit tests in Node, and API and database tests inside the Workers runtime |
+| `@mermaid-js/mermaid-cli` 12 | Rendering the Mermaid diagrams in `npm run check` (`scripts/diagrams.mjs`), in the installed Chrome |
 | Google Chrome over the DevTools protocol | The UI walkthrough (`scripts/ui-smoke.mjs`), with no npm packages |

@@ -32,7 +32,7 @@ describe("wraps", () => {
     }
   });
 
-  it("give a key that can't be exported, unless asked for to wrap it again", async () => {
+  it("T28, T29: give a key that can't be exported, unless asked for to wrap it again", async () => {
     const secret = prf();
     const wrap = await wrapDataKey(await newDataKey(), { userId: USER, kind: "passkey", secret });
     const key = await unwrapDataKey(wrap, { userId: USER, secret });

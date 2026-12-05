@@ -43,7 +43,7 @@ describe("adding a drawing", () => {
       .toBe('{"v":1,"strokes":[{"c":"red","w":1,"p":[1,2]}]}');
   });
 
-  it("refuses lines that aren't in the format, and a caption that isn't encrypted", async () => {
+  it("T37: refuses lines that aren't in the format, and a caption that isn't encrypted", async () => {
     const tie = await newTie();
     const bad = [
       { strokes: [] },

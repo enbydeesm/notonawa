@@ -20,14 +20,20 @@ import { toBase64url, fromBase64url } from "./keys.js";
 import { RECORD_KINDS, newItemKey, openItemKey, sealBody, openBody } from "./records.js";
 import { newFileKey, fileKey, sealFile, openPart as openFilePart } from "./files.js";
 import { newIdentity, sealSeed, openSeed } from "./identity.js";
-import { sealAcceptance, openAcceptance, sealMessage, openMessage } from "./pair.js";
-import { keyHash, linkBinding, sealLinkKey, openLinkKey } from "./link.js";
+import { sealAcceptance, openAcceptance, sealMessage, openMessage, sealChallenge, openChallenge } from "./pair.js";
+import { keyHash, linkBinding, sealLinkKey, openLinkKey, linkCode } from "./link.js";
 import { idKeyFrom, convertedId, selfId, settingsId } from "../records/ids.js";
 import { checkRecord } from "../records/schema.js";
 import { syncCache } from "../cache/sync.js";
+import { sealEscrow } from "./escrow.js";
+import { newMarkId, markIdHex, sealMarkRecord, photoType } from "./mark.js";
 
 /** @typedef {import("./keys.js").Wrap} Wrap */
 /** @typedef {import("./fields.js").RecordKind} RecordKind */
+
+/** How many wrong codes the new device allows before it forgets the key it was sent. */
+const LINK_CODE_TRIES = 3;
+
 /** @typedef {import("../search-match.js").IndexEntry} IndexEntry */
 /**
  * A secret as sent by the page: a passkey's PRF output, or a recovery code
@@ -46,6 +52,18 @@ import { syncCache } from "../cache/sync.js";
  * }} CacheIo
  */
 /**
+ * How the Worker marks the shared photos and videos it opens (mark.js):
+ * this site's mark key (null where they get no mark), POST /api/marks (its
+ * status), and putting a mark into an encoded photo (mark-paint.js) and
+ * into each frame of a video (mark-video.js).
+ * @typedef {{
+ *   key: import("./mark.js").MarkKey | null,
+ *   post: (id: string, sealed: string) => Promise<number>,
+ *   paint: (bytes: ArrayBuffer, id: Uint8Array) => Promise<ArrayBuffer>,
+ *   paintVideo: (bytes: ArrayBuffer, id: Uint8Array, onProgress?: (fraction: number) => void) => Promise<ArrayBuffer>,
+ * }} Marker
+ */
+/**
  * A record opened.
  * @typedef {{ kind: string, id: string, version: number, key: string, body: Record<string, unknown> | null,
  *   unreadable?: true }} Opened
@@ -62,11 +80,19 @@ export class VaultCore {
   #idKey = null;
   /** @type {Uint8Array | null} my identity key's seed, once opened */
   #identity = null;
+  /** @type {string | null} the SHA-256 of my identity public key in hex, for the mark log */
+  #identityHash = null;
+  /** @type {Map<string, Promise<Uint8Array>>} the mark id of each share's file opened, by "<share>/<file>" */
+  #marks = new Map();
   /** @type {import("../cache/sync-rules.js").CacheDb | null} the account's cache, once opened */
   #cache = null;
   /** @type {Uint8Array | null} signing in on a new device: the throwaway key pair's seed */
   #linkSeed = null;
-  /** @type {{ key: CryptoKey, userId: string } | null} the data key it was sent, extractable, until wrapped for a passkey */
+  /**
+   * The data key it was sent, extractable, until wrapped for a passkey; not
+   * trusted until the code shown on the approving device is typed here.
+   * @type {{ key: CryptoKey, userId: string, code: string, confirmed: boolean, tries: number } | null}
+   */
   #linked = null;
 
   /**
@@ -81,8 +107,15 @@ export class VaultCore {
    * @param {(fileId: string, part: "thumb" | "full") => Promise<ArrayBuffer>} [loadFile]
    *   fetches a sealed part of a format v3 file, likewise
    * @param {CacheIo} [cacheIo] the cache and the records routes (format 2)
+   * @param {import("./escrow.js").EscrowKey | null} [escrowKey] this site's
+   *   operator escrow key (escrow.js), chosen by the Worker from its own
+   *   hostname, never by a message: null where operator recovery is not set up
+   * @param {Marker | null} [marker] how shared photos get their mark, with
+   *   the mark key also chosen by the Worker from its own hostname
    */
-  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo) {
+  constructor(loadIndex, loadPart, loadShareFile, loadFile, cacheIo, escrowKey = null, marker = null) {
+    this.#escrowKey = escrowKey;
+    this.#marker = marker;
     this.#cacheIo = cacheIo ?? null;
     this.#loadIndex = loadIndex ?? (async () => []);
     this.#loadPart = loadPart ?? (async () => { throw new Error("No photos here."); });
@@ -92,6 +125,10 @@ export class VaultCore {
 
   /** @type {(fileId: string, part: "thumb" | "full") => Promise<ArrayBuffer>} */
   #loadFile;
+  /** @type {import("./escrow.js").EscrowKey | null} */
+  #escrowKey;
+  /** @type {Marker | null} */
+  #marker;
   /** @type {CacheIo | null} */
   #cacheIo;
 
@@ -108,12 +145,14 @@ export class VaultCore {
 
   /**
    * Makes a new data key, wraps it for the recovery code (and the passkey,
-   * if it gave PRF output), and stays unlocked with it.
-   * @param {{ userId: string, code: string, prf?: ArrayBuffer | null }} args
-   * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null }>}
+   * if it gave PRF output), and stays unlocked with it. With escrow, it
+   * also seals the key to this site's escrow key (null where there is none).
+   * @param {{ userId: string, code: string, prf?: ArrayBuffer | null, escrow?: boolean }} args
+   * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null, escrow: string | null }>}
    */
-  async setup({ userId, code, prf = null }) {
+  async setup({ userId, code, prf = null, escrow = false }) {
     const key = await newDataKey();
+    const sealed = escrow ? await this.#sealEscrow(key, userId) : null;
     const recoverySecret = recoveryKeyMaterial(code);
     const recovery = await this.#checkedWrap(key, userId, "recovery", recoverySecret);
     /** @type {Wrap | null} */
@@ -125,7 +164,26 @@ export class VaultCore {
     }
     await this.#adopt(recovery, userId, recoverySecret);
     recoverySecret.fill(0);
-    return { recovery, passkey };
+    return { recovery, passkey, escrow: sealed };
+  }
+
+  /**
+   * The key sealed to this site's operator escrow key, given proof (as
+   * addWrap: an existing wrap and its secret, given just now). It takes no
+   * key: the only key it seals to is the one the Worker was made with.
+   * Throws WrongSecret if the proof does not open.
+   * @param {{ userId: string, proof: { wrap: Wrap, secret: Secret } }} args
+   * @returns {Promise<string>}
+   */
+  async escrow({ userId, proof }) {
+    if (!this.#escrowKey) throw new Error("Operator recovery is not set up on this site.");
+    const proofBytes = secretBytes(proof.secret);
+    try {
+      const key = await unwrapDataKey(proof.wrap, { userId, secret: proofBytes }, { extractable: true });
+      return /** @type {string} */ (await this.#sealEscrow(key, userId));
+    } finally {
+      proofBytes.fill(0);
+    }
   }
 
   /**
@@ -182,7 +240,8 @@ export class VaultCore {
    * the key is the one whose hash the QR code had.
    * @param {{ userId: string, requestId: string, publicKey: string, keyHash: string,
    *   proof: { wrap: Wrap, secret: Secret } }} args
-   * @returns {Promise<string>} the sealed key, base64url
+   * @returns {Promise<{ sealed: string, code: string }>} the sealed key,
+   *   base64url, and the code to type on the new device (linkCode)
    */
   async linkSeal({ userId, requestId, publicKey, keyHash: expected, proof }) {
     const proofBytes = secretBytes(proof.secret);
@@ -192,7 +251,7 @@ export class VaultCore {
       const key = await unwrapDataKey(proof.wrap, { userId, secret: proofBytes }, { extractable: true });
       const raw = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw", key)));
       try {
-        return await sealLinkKey(raw, publicBytes, linkBinding(userId, requestId));
+        return { sealed: await sealLinkKey(raw, publicBytes, linkBinding(userId, requestId)), code: await linkCode(raw, userId, requestId) };
       } finally {
         raw.fill(0);
       }
@@ -203,8 +262,9 @@ export class VaultCore {
 
   /**
    * On the new device, once approved: opens the data key sent to this
-   * Worker's throwaway key, and keeps it until linkTake. Throws CantOpen if
-   * it won't open (not for this account or this request).
+   * Worker's throwaway key, and keeps it, not yet trusted (linkConfirm),
+   * until linkTake. Throws CantOpen if it won't open (not for this account
+   * or this request).
    * @param {{ userId: string, requestId: string, sealed: string }} args
    */
   async linkOpen({ userId, requestId, sealed }) {
@@ -212,23 +272,46 @@ export class VaultCore {
     const raw = await openLinkKey(this.#linkSeed, sealed, linkBinding(userId, requestId));
     try {
       const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+      const code = await linkCode(raw, userId, requestId);
       this.#linkSeed.fill(0);
       this.#linkSeed = null;
-      this.#linked = { key, userId };
+      this.#linked = { key, userId, code, confirmed: false, tries: 0 };
     } finally {
       raw.fill(0);
     }
   }
 
   /**
+   * The code the approving device shows, typed here: the key is trusted only
+   * if it gives the same code, as only the account's own device could show
+   * it. A key sealed by anyone else (the server has this Worker's public
+   * key) or by another account gives another code. Three wrong tries forget
+   * the key.
+   * @param {{ code: string }} args
+   * @returns {Promise<{ ok: boolean, triesLeft: number }>}
+   */
+  async linkConfirm({ code }) {
+    const linked = this.#linked;
+    if (!linked) throw new Error("This sign-in has ended. Start again.");
+    if (code === linked.code) {
+      linked.confirmed = true;
+      return { ok: true, triesLeft: 0 };
+    }
+    linked.tries++;
+    const triesLeft = LINK_CODE_TRIES - linked.tries;
+    if (triesLeft <= 0) this.#forgetLink();
+    return { ok: false, triesLeft: Math.max(0, triesLeft) };
+  }
+
+  /**
    * Then, with the new passkey's PRF output: wraps the key for it (if it
-   * gave any) and unlocks. The key opened by linkOpen is the proof: only
-   * this Worker could open it.
+   * gave any) and unlocks. Only once linkConfirm has trusted it.
    * @param {{ prf?: ArrayBuffer | null }} args
    * @returns {Promise<{ wrap: Wrap | null }>}
    */
   async linkTake({ prf = null }) {
     if (!this.#linked) throw new Error("This sign-in has ended. Start again.");
+    if (!this.#linked.confirmed) throw new Error("Type the code your other device shows first.");
     const { key, userId } = this.#linked;
     /** @type {Wrap | null} */
     let wrap = null;
@@ -268,6 +351,8 @@ export class VaultCore {
     this.#idKey = null;
     this.#identity?.fill(0);
     this.#identity = null;
+    this.#identityHash = null;
+    this.#marks.clear();
     this.#cache?.close();
     this.#cache = null;
   }
@@ -458,14 +543,17 @@ export class VaultCore {
    * A share's photo or video, fetched, opened with its link's key and
    * sealed as one of mine (bound to a new id), as the object to upload:
    * what's opened never leaves the Worker. Throws CantOpen if it won't open.
+   * Its mime is what the bytes are: the mark makes a photo JPEG.
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", mediaId: string }} args
-   * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number }>}
+   * @param {(fraction: number) => void} [onProgress] how far a video is
+   * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number, mime: string }>}
    */
-  async adoptShareFile({ shareId, key, fileId, kind, mediaId }) {
+  async adoptShareFile({ shareId, key, fileId, kind, mediaId }, onProgress) {
     const [dataKey, userId] = this.#unlocked();
     const thumb = await this.#openShared({ shareId, key, fileId, kind, part: "thumb" });
-    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" });
-    return sealObject(dataKey, mediaBinding(userId, mediaId), { thumb, full, video: kind === "video" });
+    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" }, onProgress);
+    const sealed = await sealObject(dataKey, mediaBinding(userId, mediaId), { thumb, full, video: kind === "video" });
+    return { ...sealed, mime: mimeOf(kind, full) };
   }
 
   /**
@@ -506,13 +594,15 @@ export class VaultCore {
    * key, and sealed as one of my v3 files under a new key of its own (for
    * its item's record). Throws CantOpen if it won't open.
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", newFileId: string }} args
-   * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number }>}
+   * Its mime is what the bytes are, as adoptShareFile's.
+   * @param {(fraction: number) => void} [onProgress] how far a video is
+   * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number, mime: string }>}
    */
-  async adoptShareAsFile({ shareId, key, fileId, kind, newFileId }) {
+  async adoptShareAsFile({ shareId, key, fileId, kind, newFileId }, onProgress) {
     this.#unlocked();
     const thumb = await this.#openShared({ shareId, key, fileId, kind, part: "thumb" });
-    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" });
-    return this.sealFile({ fileId: newFileId, thumb, full });
+    const full = await this.#openShared({ shareId, key, fileId, kind, part: "full" }, onProgress);
+    return { ...(await this.sealFile({ fileId: newFileId, thumb, full })), mime: mimeOf(kind, full) };
   }
 
   /**
@@ -532,16 +622,55 @@ export class VaultCore {
 
   /**
    * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", part: "thumb" | "full" }} args
+   * @param {(fraction: number) => void} [onProgress] how far a video's marking is
    * @returns {Promise<ArrayBuffer>}
    */
-  async #openShared({ shareId, key, fileId, kind, part }) {
+  async #openShared({ shareId, key, fileId, kind, part }, onProgress) {
     const sealed = await this.#loadShareFile(shareId, fileId, part);
     const linkKey = fromBase64url(key);
+    let opened;
     try {
-      return await openShareFile({ shareId, fileId, key: linkKey, video: kind === "video", part, sealed });
+      opened = await openShareFile({ shareId, fileId, key: linkKey, video: kind === "video", part, sealed });
     } finally {
       linkKey.fill(0);
     }
+    // A video's thumbnail is a photo. Its full size gets the mark in each frame.
+    const marker = this.#marker;
+    if (!marker?.key) return opened;
+    const id = await this.#markId(marker, shareId, fileId);
+    return kind === "video" && part === "full" ? marker.paintVideo(opened, id, onProgress) : marker.paint(opened, id);
+  }
+
+  /**
+   * The mark id for a share's file, logged once while unlocked, so its
+   * thumbnail and its full size carry the same one. Throws if it can't be
+   * logged: then the photo does not open, as an unlogged mark is no use.
+   * @param {Marker} marker
+   * @param {string} shareId
+   * @param {string} fileId
+   * @returns {Promise<Uint8Array>}
+   */
+  #markId(marker, shareId, fileId) {
+    const [, userId] = this.#unlocked();
+    const name = `${shareId}/${fileId}`;
+    let made = this.#marks.get(name);
+    if (!made) {
+      made = (async () => {
+        const key = /** @type {import("./mark.js").MarkKey} */ (marker.key);
+        // A used id is a 1 in 2^64 chance: a second try is plenty.
+        for (let tries = 0; tries < 3; tries++) {
+          const id = newMarkId();
+          const record = { user: userId, identity: this.#identityHash, share: shareId, file: fileId, at: new Date().toISOString() };
+          const status = await marker.post(markIdHex(id), await sealMarkRecord(markIdHex(id), record, key));
+          if (status === 201) return id;
+          if (status !== 409) break;
+        }
+        throw new Error("Couldn't open a shared photo or video. Try again.");
+      })();
+      made.catch(() => this.#marks.delete(name));
+      this.#marks.set(name, made);
+    }
+    return made;
   }
 
   // Format 2: records, files, identity keys and contacts' messages. Each
@@ -652,6 +781,7 @@ export class VaultCore {
     const sealedSeed = await sealSeed(dataKey, { userId, publicKey, seed });
     this.#identity?.fill(0);
     this.#identity = seed;
+    this.#identityHash = await sha256Hex(publicKey);
     return { publicKey: toBase64url(publicKey), sealedSeed };
   }
 
@@ -665,6 +795,7 @@ export class VaultCore {
     const seed = await openSeed(dataKey, { userId, publicKey: fromBase64url(publicKey) }, sealedSeed);
     this.#identity?.fill(0);
     this.#identity = seed;
+    this.#identityHash = await sha256Hex(fromBase64url(publicKey));
     return null;
   }
 
@@ -698,6 +829,37 @@ export class VaultCore {
     } finally {
       key.fill(0);
     }
+  }
+
+  /**
+   * A challenge to a contact: random bytes sealed to their pinned key, from
+   * me to them (crypto/pair.js). Only the key's holder can send them back.
+   * @param {{ theirKey: string, theirUser: string }} args theirKey: base64url
+   * @returns {Promise<{ sealed: string, nonce: string }>} base64url both
+   */
+  async sealChallenge({ theirKey, theirUser }) {
+    const [, userId] = this.#unlocked();
+    const { sealed, nonce } = await sealChallenge({ theirKey: fromBase64url(theirKey), fromUser: userId, toUser: theirUser });
+    return { sealed: toBase64url(sealed), nonce };
+  }
+
+  /**
+   * A contact's challenge to me, opened with my identity key: the nonce to
+   * send back. Throws CantOpen unless it's from them to me.
+   * @param {{ sealed: string, fromUser: string }} args sealed: base64url
+   * @returns {Promise<string>}
+   */
+  async openChallenge({ sealed, fromUser }) {
+    const [, userId] = this.#unlocked();
+    if (!this.#identity) throw new Error("Open your identity key first.");
+    /** @type {Uint8Array} */
+    let bytes;
+    try {
+      bytes = fromBase64url(sealed);
+    } catch {
+      throw new CantOpen();
+    }
+    return openChallenge({ seed: this.#identity, sealed: bytes, fromUser, toUser: userId });
   }
 
   /**
@@ -809,6 +971,21 @@ export class VaultCore {
   }
 
   /**
+   * @param {CryptoKey} key extractable
+   * @param {string} userId
+   * @returns {Promise<string | null>} null where operator recovery is not set up
+   */
+  async #sealEscrow(key, userId) {
+    if (!this.#escrowKey) return null;
+    const raw = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("raw", key)));
+    try {
+      return await sealEscrow(raw, userId, this.#escrowKey);
+    } finally {
+      raw.fill(0);
+    }
+  }
+
+  /**
    * Wraps the key and unwraps the result once, so a wrap that wouldn't open
    * never reaches the server.
    * @param {CryptoKey} key extractable
@@ -831,4 +1008,23 @@ export class VaultCore {
 function secretBytes(secret) {
   if ("prf" in secret) return /** @type {Uint8Array<ArrayBuffer>} */ (new Uint8Array(secret.prf));
   return recoveryKeyMaterial(secret.code);
+}
+
+/**
+ * @param {Uint8Array} bytes
+ * @returns {Promise<string>} its SHA-256 in hex
+ */
+async function sha256Hex(bytes) {
+  return markIdHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))));
+}
+
+/**
+ * A shared file's type from its bytes: a video is MP4, and a photo WebP or
+ * JPEG (a marked one is always JPEG).
+ * @param {"photo" | "video"} kind
+ * @param {ArrayBuffer} full
+ * @returns {string}
+ */
+function mimeOf(kind, full) {
+  return kind === "video" ? "video/mp4" : photoType(new Uint8Array(full, 0, Math.min(12, full.byteLength)));
 }

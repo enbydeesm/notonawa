@@ -66,7 +66,7 @@ describe("records", () => {
     expect((await vault.openRecords({ rows: [second] }))[0].body?.title).toBe("Ebi");
   });
 
-  it("come back unreadable, not failing the rest, if a body is moved, an old version served or the kind unknown", async () => {
+  it("T15: come back unreadable, not failing the rest, if a body is moved, an old version served or the kind unknown", async () => {
     const { vault } = await setUp();
     const [a, b] = await vault.sealRecords({ records: [
       { kind: "tie", id: "t1", version: 1, body: TIE }, { kind: "tie", id: "t2", version: 1, body: TIE },

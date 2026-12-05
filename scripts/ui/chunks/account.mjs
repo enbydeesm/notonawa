@@ -1,6 +1,7 @@
 // The walkthrough's account chunk. The Account page, signing in and out, recovery, notices and policy changes, and deleting the account.
 
-import { account, check, freshAccount, go, replaceAuthenticator, run, sleep, sql } from "../harness.mjs";
+import { FORMAT, account, check, freshAccount, go, replaceAuthenticator, run, script, sleep, sql } from "../harness.mjs";
+import { LOCALHOST_PASSPHRASE } from "../../escrow-lib.mjs";
 
 export default async function () {
   const recoveryCode = await freshAccount();
@@ -42,10 +43,41 @@ export default async function () {
     $("#email-remove").click(); await calm(300); await clickDialog("Remove"); await calm(800);
     return [changing, back, $("#email-form").hidden, (await (await fetch("/api/account")).json()).has_recovery_email];`),
     [[false, false, true], [true, false], false, false]);
+  const escrowState = `const a = await (await fetch("/api/account")).json();
+    return [a.escrow, $("#escrow-card").hidden, $("#escrow-status").textContent.split(".")[0], $("#escrow-on").hidden, $("#escrow-off").hidden];`;
+  check("T40, P27: operator recovery is on from sign-up (its box is ticked by default), and Account says so", await run(escrowState),
+    [true, false, "On", true, false]);
+  check("T48, T53, P27, P28: turning operator recovery off asks first, saying backups keep the old copy 30 days, then deletes the escrow", await run(`
+    $("#escrow-off").click(); await calm(300);
+    const said = $("dialog[open]").textContent.includes("Our daily backups keep the old copy for up to 30 days.");
+    await clickDialog("Turn off"); await calm(1500); return [said, ...(await (async () => { ${escrowState} })())];`),
+  [true, false, false, "Off", false, true]);
+  check("turning it on again asks first, then seals the key again with proof", await run(`
+    $("#escrow-on").click(); await calm(300); await clickDialog("Turn on"); await calm(2500); ${escrowState}`),
+  [true, false, "On", true, false]);
+  // T47: the site's escrow key was replaced; this account's escrow is sealed to the old one.
+  const myId = await run(`return (await (await fetch("/api/keys")).json()).user_id;`);
+  sql(`UPDATE key_escrows SET key_id = '${"o".repeat(43)}' WHERE user_id = '${myId}'`);
+  await go("/account");
+  check("T47: after our escrow key changes, Account offers Update, which seals the key to the new one", await run(`
+    for (let i = 0; i < 30 && !$("#escrow-status").textContent; i++) await wait(100);
+    const offered = [$("#escrow-status").textContent.includes("Our recovery key changed"), $("#escrow-on").hidden, $("#escrow-on").textContent];
+    $("#escrow-on").click(); await calm(300); await clickDialog("Turn on"); await calm(2500);
+    const { ESCROW_KEYS } = await import("/js/crypto/escrow-key.js");
+    const keyId = (await (await fetch("/api/keys")).json()).escrow_key_id;
+    return [offered, keyId === ESCROW_KEYS.localhost.id, $("#escrow-on").hidden];`),
+  [[true, false, "Update"], true, true]);
   const newRecovery = await run(`
     $("#new-code").click(); await calm(300); await clickDialog("Make a new code"); await calm(2500);
     const code = $("#recovery-code").textContent; await finishRecoveryDialog(); return code;`);
-  check("make a new recovery code, shown once", [/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(newRecovery ?? ""), newRecovery !== recoveryCode], [true, true]);
+  check("T35: make a new recovery code, shown once", [/^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(newRecovery ?? ""), newRecovery !== recoveryCode], [true, true]);
+  check("T35: once its dialog closes, the code is nowhere: not on the page, in storage, or from the server", await run(`
+    const code = ${JSON.stringify(newRecovery)};
+    const account = await (await fetch("/api/account")).text();
+    const keys = await (await fetch("/api/keys")).text();
+    return [document.documentElement.outerHTML.includes(code), JSON.stringify({ ...localStorage }).includes(code),
+      JSON.stringify({ ...sessionStorage }).includes(code), account.includes(code), keys.includes(code)];`),
+  [false, false, false, false, false]);
   account.currentCode = newRecovery ?? "";
   await run(`$("#sign-out").click();`);
   await sleep(1500);
@@ -79,8 +111,8 @@ export default async function () {
     [...document.querySelectorAll("[data-show=recover]")][0].click(); $("#code").value = ${JSON.stringify(recoveryCode)};
     $("#recover-form button[type=submit]").click(); await calm(1200); return $("#recover-message").textContent;`),
     "That recovery code didn't work.");
-  check("the current one signs in, but only to add a passkey", await run(`
-    $("#code").value = ${JSON.stringify((newRecovery ?? "").toLowerCase().replace(/-/g, " "))};
+  check("the current one (typed with spaces) signs in, but only to add a passkey", await run(`
+    $("#code").value = ${JSON.stringify((newRecovery ?? "").replace(/-/g, " "))};
     $("#recover-form button[type=submit]").click(); await calm(1200);
     return [visibleCard(), (await fetch("/api/tags")).status, leakyFields()];`), ["add-passkey", 403, []]);
   const shownAfterRecovery = await run(`
@@ -88,7 +120,7 @@ export default async function () {
     const shown = recoveryDialog()[0]; $("#recovery-saved").click(); $("dialog[open] button.primary").click(); return shown;`);
   await sleep(1500);
   check("adding a passkey finishes signing in, unlocked with the code, with a new recovery code", [
-    /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(shownAfterRecovery ?? ""),
+    /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(shownAfterRecovery ?? ""),
     ...await run(`return [location.pathname, $("#tie-count").textContent];`),
   ], [true, "/", "Showing 1 of 1"]);
   account.currentCode = shownAfterRecovery ?? "";
@@ -111,7 +143,6 @@ export default async function () {
     [["Phone", "New phone"], ["New phone"]]);
 
   console.log("Notices and policy changes");
-  const myId = await run(`return (await (await fetch("/api/keys")).json()).user_id;`);
   sql(`INSERT INTO notices (id, user_id, message, level, link) VALUES
     ('n-all', NULL, 'Maintenance tonight. It''s short.', 'info', 'privacy'), ('n-me', '${myId}', 'Just for you', 'warning', NULL)`);
   await go("/");
@@ -123,7 +154,7 @@ export default async function () {
     return [shown, link, warnings, ${noticeTexts}];`),
     [["Maintenance tonight. It's short. Read the privacy policy", "Just for you"], "/privacy.html", 1, ["Just for you"]]);
   await go("/plans");
-  check("…after a reload too", await run(`return ${noticeTexts};`), ["Just for you"]);
+  check("P29: …after a reload too", await run(`return ${noticeTexts};`), ["Just for you"]);
 
   // The notice for everyone would show in the chunks after this one too.
   sql("DELETE FROM notices WHERE id = 'n-all'");
@@ -141,6 +172,54 @@ export default async function () {
     return [first, save, data, back, enabled, after];`),
     [["Privacy policy update · nōtonawa", true, true, true], "refused", "Your data · nōtonawa", "Privacy policy update · nōtonawa", true,
       ["nōtonawa", true, false]]);
+
+  console.log("Operator recovery");
+  // Lose every passkey and the recovery code. The operator checks the
+  // recovery email (set here directly) and runs the script with the
+  // localhost escrow key.
+  await replaceAuthenticator({ prf: false });
+  await run(`await fetch("/api/auth/logout", { method: "POST" });`);
+  sql(`UPDATE users SET recovery_email_hash = 'h', recovery_email_salt = 's' WHERE id = '${myId}'`);
+  process.env.ESCROW_PASSPHRASE = LOCALHOST_PASSPHRASE;
+  const operatorCode = script("recovery-code.mjs", myId, "--key", "scripts/escrow/localhost.enc", "--quiet");
+  await go("/signin");
+  await run(`
+    [...document.querySelectorAll("[data-show=recover]")][0].click(); $("#code").value = ${JSON.stringify(operatorCode)};
+    $("#recover-form button[type=submit]").click(); await calm(1200);
+    $("#new-passkey-name").value = "Recovered phone"; $("#add-passkey-form button[type=submit]").click(); await calm(2500);`);
+  const afterOperator = await run(`
+    const shown = recoveryDialog()[0]; $("#recovery-saved").click(); $("dialog[open] button.primary").click(); return shown;`);
+  await sleep(1500);
+  check("T40, T48, T49: the operator's code opens the journal, and is replaced with a new code at once", [
+    /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(afterOperator ?? ""), afterOperator !== operatorCode,
+    ...await run(`return [location.pathname, $("#tie-count").textContent, ${noticeTexts}];`),
+  ], [true, true, "/", "Showing 1 of 1", ["We gave your account a new recovery code, as you asked. If you did not ask, contact us at once.", "Just for you"]]);
+  account.currentCode = afterOperator ?? "";
+  await go("/account");
+  check("Account lists the recovery", await run(`
+    return [...$("#recoveries").querySelectorAll(".recovery-row td")].slice(1, 2).map((t) => t.textContent);`), ["Restored"]);
+
+  // T40, T52: someone who can't unlock starts a new key from Unlock. It
+  // keeps operator recovery on, sealed to the new key in the same request.
+  console.log("Starting a new key");
+  const identityBefore = await run(`return (await (await fetch("/api/identity")).json()).public_key ?? null;`);
+  await go("/", { unlock: false });
+  const newKeyCode = await run(`
+    $("#unlock-choose").hidden = true; $("#unlock-cant").hidden = false;
+    $("#unlock-new-key").click(); await calm(300); await clickDialog("Start a new key"); await calm(3000);
+    const code = recoveryDialog()[0]; await finishRecoveryDialog(); await calm(2500);
+    // The journal starts again: slower on a busy machine. At most 15 seconds.
+    for (let i = 0; i < 150 && !$("#tie-count")?.textContent; i++) await wait(100);
+    return code;`);
+  check("T40, T52: a new key gives a new code, keeps operator recovery on with the new key, and starts the journal again", [
+    /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(newKeyCode ?? ""), ...await run(`
+    const { ESCROW_KEYS } = await import("/js/crypto/escrow-key.js");
+    const keys = await (await fetch("/api/keys")).json();
+    const identity = await (await fetch("/api/identity")).json().catch(() => ({}));
+    return [keys.escrow_key_id === ESCROW_KEYS.localhost.id, $("#tie-count")?.textContent,
+      ${FORMAT === 2 ? `[identity.public_key !== undefined, identity.public_key !== ${JSON.stringify(identityBefore)}]` : "null"}];`),
+  ], [true, true, FORMAT === 2 ? "Showing 0 of 0" : "Showing 1 of 1", FORMAT === 2 ? [true, true] : null]);
+  account.currentCode = newKeyCode ?? "";
 
   console.log("Deleting the account");
   await go("/account");

@@ -17,6 +17,13 @@
 //
 // A key that changes clears the verified mark and shows "This contact's
 // key changed", until they're verified again in person.
+//
+// An active contact is also "proven" once they've answered a challenge
+// (crypto/pair.js): random bytes sealed to the key I pinned, sent back.
+// Until then it shows no safety number, can't be verified, gets no profile
+// updates or sends, and what it sends me is kept but not shown: an
+// acceptance's key and account id rest only on the invite link, which
+// whoever holds a forwarded one has too. A changed key needs proving again.
 
 import { compact } from "../records/parse.js";
 
@@ -141,7 +148,37 @@ export function waitingShares(body, now) {
  */
 export function withTheirKey(body, key) {
   if (!body.their_key || body.their_key === key) return { ...body, their_key: key };
-  return { ...body, their_key: key, key_changed: true, verified: false };
+  return { ...body, their_key: key, key_changed: true, verified: false, proven: false, challenges: [] };
+}
+
+/** At most this many challenges of mine waiting for an answer (several of my devices may each send one). */
+export const MAX_CHALLENGES = 3;
+
+/**
+ * Whether they've proved they hold the key I pinned.
+ * @param {Body | null | undefined} body
+ */
+export const isProven = (body) => body?.state === "active" && body.proven === true;
+
+/**
+ * Whether to send them a challenge: active, their key, account and
+ * mailbox known, not proven, and none of mine waiting.
+ * @param {Body} body
+ */
+export function needsChallenge(body) {
+  return body.state === "active" && !body.proven && !!body.their_key && !!body.their_user && !!body.their_mailbox
+    && !(Array.isArray(body.challenges) && body.challenges.length);
+}
+
+/**
+ * A challenge sent: its nonce kept to compare their proof with.
+ * @param {Body} body
+ * @param {string} nonce
+ * @returns {Body}
+ */
+export function withChallenge(body, nonce) {
+  const challenges = [...(Array.isArray(body.challenges) ? body.challenges : []), nonce].slice(-MAX_CHALLENGES);
+  return { ...body, challenges };
 }
 
 /**
@@ -153,6 +190,12 @@ export function withTheirKey(body, key) {
  * @returns {{ body: Body, clearAbout: boolean }}
  */
 export function applyMessage(body, message, now) {
+  if (message.type === "proof") {
+    const mine = Array.isArray(body.challenges) && body.challenges.includes(message.nonce);
+    return { body: mine ? { ...body, proven: true, challenges: [], updated_at: now } : body, clearAbout: false };
+  }
+  // Their challenge to me is answered by the store (it needs my identity key); nothing to keep.
+  if (message.type === "challenge") return { body, clearAbout: false };
   if (message.type === "removed") {
     return { body: { ...body, state: "removed", updated_at: now }, clearAbout: message.clear_about };
   }
@@ -164,7 +207,13 @@ export function applyMessage(body, message, now) {
   }
   const keyed = withTheirKey(body, message.public_key);
   if (message.type === "accepted") {
-    return { body: { ...keyed, their_user: message.user_id, their_mailbox: message.mailbox, updated_at: now }, clearAbout: false };
+    // Their account id is in the safety number too: a new one is a change to
+    // warn about, as a new key is.
+    const moved = !!keyed.their_user && keyed.their_user !== message.user_id;
+    return {
+      body: { ...keyed, their_user: message.user_id, their_mailbox: message.mailbox, ...(moved ? { key_changed: true, verified: false } : {}), updated_at: now },
+      clearAbout: false,
+    };
   }
   return { body: { ...keyed, pending_profile: message.profile, updated_at: now }, clearAbout: false };
 }
@@ -188,6 +237,18 @@ export function reserveCounter(body) {
  */
 export function isNewCounter(body, counter) {
   return Number.isSafeInteger(counter) && counter > (body.received ?? 0);
+}
+
+/**
+ * Messages opened from my mailboxes, in the order to apply them: each
+ * mailbox's in counter order (the server's order can mix up two sent in the
+ * same second, or by two of a contact's devices), mailboxes kept apart.
+ * @template {{ mailbox: string, counter: number }} T
+ * @param {T[]} opened
+ * @returns {T[]}
+ */
+export function inCounterOrder(opened) {
+  return [...opened].sort((a, b) => (a.mailbox === b.mailbox ? a.counter - b.counter : a.mailbox < b.mailbox ? -1 : 1));
 }
 
 /**

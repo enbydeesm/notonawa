@@ -65,20 +65,22 @@ export const SHARED = [
   "public/js/form-changes.js", "public/js/router.js",
   "public/js/navigate.js", "public/js/nav.js", "public/js/nav-art.js", "public/js/plus-icon.js", "public/js/open-link.js", "public/js/format.js", "public/js/vault.js",
   "public/js/crypto-worker.js", "public/js/crypto/fields.js", "public/js/crypto/keys.js",
+  "public/js/crypto/escrow.js", "public/js/crypto/escrow-key.js",
   "public/js/crypto/vault-core.js", "public/js/key-flows.js", ".npmrc", "public/js/store/index.js",
   // The cache and the journal in memory: opened at every unlock (format 2).
-  "public/js/cache/", "public/js/store/v2/journal.js",
+  "public/js/cache/", "public/js/store/v2/journal.js", "public/js/store/v2/identity.js",
 ];
 
 /** The tests and their helpers: Vitest runs them all anyway, so a change runs no chunk. */
 export const TESTS = ["test/"];
 
 /** The walkthrough's own machinery: a change runs every chunk. */
-export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scripts/ui/seed.mjs", "scripts/ui/idle.mjs"];
+export const UI_SHARED = ["scripts/ui-smoke.mjs", "scripts/ui/harness.mjs", "scripts/ui/seed.mjs", "scripts/ui/idle.mjs",
+  "scripts/local-config.mjs"];
 
 /** Files no check covers (notes for people, editor settings). */
 export const IGNORED = [
-  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", ".gitignore", ".claude/",
+  "README.md", "CLAUDE.md", "considerations.md", "roadmap.md", "notes.md", "architecture.md", "threat-model.md", "security-testing.md", ".gitignore", ".claude/",
   "personal.code-workspace", "public/img/", "public/manifest.webmanifest",
 ];
 
@@ -100,7 +102,7 @@ export const AREAS = [
     files: ["src/auth/", "src/keys/", "public/js/auth-flows.js", "public/js/webauthn.js", "public/js/webauthn-json.js",
       "public/js/codes.js", "public/js/recovery.js", "public/js/recovery-email.js", "public/js/views/signin.js",
       "public/js/views/unlock.js", "scripts/invite.mjs", "scripts/recovery-code.mjs", "scripts/d1.mjs",
-      "scripts/d1-target.mjs"],
+      "scripts/d1-target.mjs", "scripts/escrow-keys.mjs", "scripts/escrow-lib.mjs", "scripts/escrow/"],
     ui: ["basics", "lock", "account", "link"],
   },
   {
@@ -233,7 +235,7 @@ export const AREAS = [
     files: ["src/media/", "public/js/crypto/media.js", "public/js/photo-fit.js", "public/js/photo-prep.js",
       "public/js/store/v1/media.js", "public/js/photo-urls.js", "public/js/photos-ui.js",
       "public/js/drag-order.js", "public/js/tile-drag.js", "public/js/video-fit.js", "public/js/video-prep.js", "public/js/vendor/",
-      "scripts/vendor.mjs"],
+      "public/js/aac-support.js", "scripts/vendor.mjs", "scripts/vendor/aac-worker-start.mjs", "scripts/vendor/aac-encoder.d.ts"],
     ui: ["photos", "data", "education"],
     generated: ["vendor"],
   },
@@ -248,6 +250,14 @@ export const AREAS = [
       "public/js/share-save.js", "public/js/open-profile.js", "public/js/share-item.js", "public/js/share-people.js",
       "public/js/share-to-import.js", "public/js/share-item-dialog.js", "public/js/open-item.js"],
     ui: ["shares", "share-items"],
+  },
+  {
+    // The invisible mark on the shared photos a device opens, its log, and
+    // reading one back offline.
+    name: "marks",
+    files: ["src/marks/", "public/js/crypto/mark.js", "public/js/crypto/mark-embed.js", "public/js/crypto/mark-paint.js", "public/js/crypto/mark-video.js",
+      "public/js/crypto/mark-key.js", "scripts/mark/", "scripts/mark-open.mjs"],
+    ui: ["share-items"],
   },
   {
     name: "drawings",
@@ -329,7 +339,7 @@ export const AREAS = [
   },
   {
     name: "tooling",
-    files: ["scripts/areas.mjs", "scripts/check-changed.mjs"],
+    files: ["scripts/areas.mjs", "scripts/check-changed.mjs", "scripts/dev-local.mjs", "scripts/diagrams.mjs"],
     ui: [],
   },
 ];

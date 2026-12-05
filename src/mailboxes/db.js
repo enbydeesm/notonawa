@@ -65,7 +65,7 @@ export async function deliver(db, mailboxId, tokenHash, { slot, sealed }) {
 export async function listMessages(db, ownerId) {
   const { results } = await db.prepare(
     `SELECT msg.id, msg.mailbox_id, msg.slot, msg.body, msg.created_at FROM mailbox_messages msg
-       JOIN mailboxes m ON m.id = msg.mailbox_id WHERE m.owner_id = ? ORDER BY msg.created_at, msg.id`
+       JOIN mailboxes m ON m.id = msg.mailbox_id WHERE m.owner_id = ? ORDER BY msg.created_at, msg.rowid`
   ).bind(ownerId).all();
   return results;
 }

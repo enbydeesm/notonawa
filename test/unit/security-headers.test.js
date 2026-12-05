@@ -53,7 +53,8 @@ describe("public/_headers caching", () => {
   // Two values for one header are joined with a comma, so each block must
   // take off the "/*" block's no-store ("! Cache-Control") before its own.
   it("replaces no-store for the code, styles, images and the poser's body only", () => {
-    const { "/*": _all, ...rest } = blocks(staticHeaders);
+    // The encoder's Worker block is checked whole in the WebAssembly tests.
+    const { "/*": _all, "/js/vendor/aac-encoder-worker.js": _wasm, ...rest } = blocks(staticHeaders);
     expect(rest).toEqual({
       "/js/*": ["! Cache-Control", "Cache-Control: no-cache"],
       "/app.css": ["! Cache-Control", "Cache-Control: no-cache"],
@@ -64,6 +65,30 @@ describe("public/_headers caching", () => {
 
   it("keeps the page itself no-store (and out of the back/forward cache)", () => {
     expect(headersForAllFiles(staticHeaders)["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("public/_headers WebAssembly", () => {
+  const all = headersForAllFiles(staticHeaders)["content-security-policy"];
+  const worker = blocks(staticHeaders)["/js/vendor/aac-encoder-worker.js"];
+
+  it("T19: lets nothing compile WebAssembly but the AAC encoder's Worker", () => {
+    expect(all).not.toContain("wasm");
+    const blocksWithWasm = Object.entries(blocks(staticHeaders)).filter(([, lines]) => lines.some((l) => l.includes("wasm")));
+    expect(blocksWithWasm.map(([path]) => path)).toEqual(["/js/vendor/aac-encoder-worker.js"]);
+  });
+
+  it("T19: gives that Worker the page's CSP with only 'wasm-unsafe-eval' added", () => {
+    // "!" first, or the two policies would both apply (joined by a comma).
+    expect(worker).toEqual([
+      "! Content-Security-Policy",
+      `Content-Security-Policy: ${all.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';")}`,
+    ]);
+    expect(worker[1]).toContain("script-src 'self' 'wasm-unsafe-eval';");
+  });
+
+  it("T19: lets the encoder's Trusted Types policy start it", () => {
+    expect(all).toMatch(/trusted-types [^;]*\baac-encoder\b/);
   });
 });
 
@@ -86,5 +111,25 @@ describe("withSecurityHeaders", () => {
   it("works on responses whose headers can't be changed", () => {
     const locked = Response.redirect("https://example.com/", 302);
     expect(withSecurityHeaders(locked).headers.get("x-frame-options")).toBe("DENY");
+  });
+});
+
+describe("public/_headers CSP", () => {
+  const csp = headersForAllFiles(staticHeaders)["content-security-policy"];
+  const directives = Object.fromEntries(csp.split(";").map((d) => {
+    const [name, ...values] = d.trim().split(/\s+/);
+    return [name, values.join(" ")];
+  }));
+
+  it("T18, T29, P25: loads and fetches nothing from another site", () => {
+    expect(directives["default-src"]).toBe("'none'");
+    expect(directives["connect-src"]).toBe("'self'");
+    expect(directives["img-src"]).toBe("'self' blob:");
+    expect(csp).not.toMatch(/https?:|\*|data:/);
+  });
+
+  it("T27, P25: sends no referrer, from the pages and the Worker", () => {
+    expect(headersForAllFiles(staticHeaders)["referrer-policy"]).toBe("no-referrer");
+    expect(SECURITY_HEADERS["referrer-policy"]).toBe("no-referrer");
   });
 });

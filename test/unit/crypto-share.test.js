@@ -60,7 +60,7 @@ describe("sealSnapshot and openSnapshot", () => {
 });
 
 describe("the link's fragment", () => {
-  it("carries the id and key, and reads back with or without the #", () => {
+  it("T27: carries the id and key, and reads back with or without the #", () => {
     const id = newShareId();
     const key = newShareKey();
     const fragment = shareFragment(id, key);
@@ -69,7 +69,7 @@ describe("the link's fragment", () => {
     expect(readShareFragment(`#${fragment}`)).toEqual({ id, key });
   });
 
-  it("reads nothing from a fragment that isn't exactly one", () => {
+  it("T27: reads nothing from a fragment that isn't exactly one", () => {
     const fragment = shareFragment(newShareId(), newShareKey());
     for (const bad of ["", "#", `${fragment}x`, `x${fragment}`, fragment.replace(".", ""), `${fragment}#more`, "#/ties"]) {
       expect(readShareFragment(bad), bad).toBeNull();
@@ -119,5 +119,23 @@ describe("a share's photos and videos", () => {
     const cut = f.full.slice(0, 12 + PIECE_BYTES + 16);
     await expect(openShareFile({ shareId: f.shareId, fileId: FILE, key: f.key, video: true, part: "full", sealed: cut }))
       .rejects.toThrow(CantOpen);
+  });
+});
+
+describe("openSnapshot's text", () => {
+  it("T20: refuses a snapshot that isn't valid UTF-8, as another account could seal one", async () => {
+    // Sealed by hand as share.js does, since sealSnapshot only writes valid text.
+    const id = newShareId();
+    const key = newShareKey();
+    const enc = (/** @type {string} */ s) => new TextEncoder().encode(s);
+    const material = await crypto.subtle.importKey("raw", key, "HKDF", false, ["deriveKey"]);
+    const aes = await crypto.subtle.deriveKey(
+      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: enc("notonawa share v1 snapshot") },
+      material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    const iv = new Uint8Array(12);
+    const bad = new Uint8Array([0x22, 0xff, 0x22]); // "\xff": not UTF-8
+    const body = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc(`notonawa|share|v1|${id}|tie`) }, aes, bad));
+    const sealed = new Uint8Array([...iv, ...body]);
+    await expect(openSnapshot({ id, kind: "tie", key, sealed })).rejects.toThrow(CantOpen);
   });
 });

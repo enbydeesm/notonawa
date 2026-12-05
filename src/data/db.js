@@ -77,13 +77,16 @@ export async function readAccount(db, userId) {
     // My side of each connection (never the other account's id).
     q(`SELECT id, invited, label, answered, created_at
          FROM connections WHERE owner_id = ? ORDER BY created_at, rowid`),
+    // The recovery codes the operator gave me (never the escrow itself, as
+    // key_wraps are not exported).
+    q("SELECT at, unlocked FROM operator_recoveries WHERE user_id = ? ORDER BY at, id"),
   ]);
   const [user, passkeys, people, profileNotes, locations, plans, planTags, tags, ties, participants, tiePlans, tieTags,
-    workshops, workshopPeople, workshopTags, media, drawings, poses, notices, feedback, shares, posePresets, connections] =
+    workshops, workshopPeople, workshopTags, media, drawings, poses, notices, feedback, shares, posePresets, connections, recoveries] =
     /** @type {Record<string, any>[][]} */ (results.map((r) => r.results));
   return {
     user: user[0], passkeys, people, profileNotes, locations, plans, planTags, tags,
     ties, participants, tiePlans, tieTags, workshops, workshopPeople, workshopTags, media, drawings, poses, notices, feedback,
-    shares, posePresets, connections,
+    shares, posePresets, connections, recoveries,
   };
 }

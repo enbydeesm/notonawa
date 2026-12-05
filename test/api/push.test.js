@@ -66,7 +66,7 @@ describe("this device's notifications", () => {
     expect((await call("/api/push", { cookie: null })).status).toBe(401);
   });
 
-  it("subscribes, says which kinds, changes them, and turns off", async () => {
+  it("P11: subscribes, says which kinds, changes them, and turns off", async () => {
     const { cookie } = await signedIn();
     const { subscription } = await newDevice();
     const status = () => call("/api/push/subscription/status", { method: "POST", body: { endpoint: subscription.endpoint }, cookie });
@@ -96,7 +96,7 @@ describe("this device's notifications", () => {
       .toMatchObject({ results: [{ user_id: b.id }] });
   });
 
-  it("refuses an address that isn't a push service's, and wrong keys", async () => {
+  it("T33: refuses an address that isn't a push service's, and wrong keys", async () => {
     const { cookie } = await signedIn();
     const { subscription } = await newDevice();
     expect((await subscribe(cookie, { ...subscription, endpoint: "https://evil.example/x" })).status).toBe(400);
@@ -110,7 +110,7 @@ describe("this device's notifications", () => {
     expect((await subscribe(cookie, (await newDevice()).subscription)).status).toBe(403);
   });
 
-  it("can't be used from a recovery session", async () => {
+  it("T43: can't be used from a recovery session", async () => {
     const id = await createOtherUser();
     const cookie = await sessionCookieFor(id, { kind: "recovery" });
     expect((await subscribe(cookie, (await newDevice()).subscription)).status).toBe(403);
@@ -125,7 +125,7 @@ describe("sending", () => {
     return id;
   }
 
-  it("a message in my mailbox goes to my devices that want connections, sealed and signed, saying only that", async () => {
+  it("T33, P4, P11: a message in my mailbox goes to my devices that want connections, sealed and signed, saying only that", async () => {
     const me = await signedIn();
     const phone = await newDevice();
     const laptop = await newDevice("fcm.googleapis.com");

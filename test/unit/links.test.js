@@ -11,14 +11,14 @@ describe("album links", () => {
     expect(webLinkOrNull(undefined)).toBeNull();
   });
 
-  it("refuses anything that isn't a web link", () => {
+  it("T20, T46: refuses anything that isn't a web link", () => {
     for (const bad of ["javascript:alert(1)", "data:text/html,hi", "photos.app.goo.gl/abc", "my album", "https://", "ftp://x.example"]) {
       expect(() => webLinkOrNull(bad), bad).toThrow("starting with https://");
       expect(isWebLink(bad), bad).toBe(false);
     }
   });
 
-  it("only makes web links clickable", () => {
+  it("T20, T46: only makes web links clickable", () => {
     expect(isWebLink("https://photos.google.com/share/x")).toBe(true);
     expect(isWebLink("HTTPS://PHOTOS.GOOGLE.COM/x")).toBe(true);
     expect(isWebLink(null)).toBe(false);

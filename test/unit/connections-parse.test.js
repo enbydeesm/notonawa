@@ -54,7 +54,14 @@ describe("a share's connect", () => {
 
   it("is off unless asked for, and only on a profile invite", () => {
     expect(parseNewShare({ ...share, kind: "profile" }).connect).toBe(0);
-    expect(parseNewShare({ ...share, kind: "profile", connect: true }).connect).toBe(1);
-    expect(() => parseNewShare({ ...share, kind: "tie", connect: true })).toThrow("Only a profile invite");
+    expect(parseNewShare({ ...share, kind: "profile", connect: true, max_uses: 1 }).connect).toBe(1);
+    expect(() => parseNewShare({ ...share, kind: "tie", connect: true, max_uses: 1 })).toThrow("Only a profile invite");
+  });
+
+  it("is for one person only", () => {
+    for (const max_uses of [undefined, null, 2]) {
+      expect(() => parseNewShare({ ...share, kind: "profile", connect: true, max_uses })).toThrow("for one person only");
+    }
+    expect(parseNewShare({ ...share, kind: "profile", max_uses: null }).connect).toBe(0);
   });
 });

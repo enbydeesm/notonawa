@@ -8,7 +8,7 @@
 // CONSENT_SUMMARY: what changed, shown when they're asked.
 // POLICY_HASH: the wording the version is for (without the date).
 
-export const POLICY_VERSION = "2026-11-19T05:53:54Z";
-export const CONSENT_VERSION = "2026-11-16T00:31:05Z";
-export const CONSENT_SUMMARY = "Your whole journal is now encrypted on your device, connections between accounts are no longer recorded on our server, and we now count basic usage totals (how many accounts are active, how many entries of each kind, and storage used).";
-export const POLICY_HASH = "a534fa24c1c4b06bcf036aa70c2d2af7dd31d853e852366064b49a84c13a27d7";
+export const POLICY_VERSION = "2026-12-04T01:11:31Z";
+export const CONSENT_VERSION = "2026-12-04T01:11:31Z";
+export const CONSENT_SUMMARY = "Operator recovery: unless you turn it off, we keep a locked copy of your encryption key that only we can open, offline, so we can restore your journal if you lose every passkey and your recovery code. This means we can open your journal. You can turn it off in Account. Marks on shared photos and videos: a photo or video shared with you carries an invisible mark, and we keep a locked note of which account opened it for two years, so that a copy passed on can be traced.";
+export const POLICY_HASH = "68ff87ac231830924b544c60e7760f314a8ca71265a32a2b2ae9e13550e6f686";

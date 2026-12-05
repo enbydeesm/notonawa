@@ -26,7 +26,8 @@ export function allowedWithoutConsent(method, path) {
   if (method === "GET" || method === "HEAD") return true;
   return path === "/api/consent"
     || path === "/api/account" || path.startsWith("/api/account/")
-    || path.startsWith("/api/keys/")
+    // Not turning operator recovery on: the policy they agree to describes it.
+    || (path.startsWith("/api/keys/") && !(method === "PUT" && path === "/api/keys/escrow"))
     || path === "/api/encryption/seal"
     || path.startsWith("/api/notices/")
     || path === "/api/push/subscription/delete"

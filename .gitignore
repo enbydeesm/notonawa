@@ -154,3 +154,4 @@ node_modules/
 backups/
 personal.code-workspace# Claude Code settings for this computer only
 .claude/settings.local.json
+mise.toml

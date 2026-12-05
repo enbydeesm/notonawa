@@ -3,6 +3,10 @@
 import { FORMAT, HELP_LINE, account, check, freshAccount, go, run, script, send, sleep, sql } from "../harness.mjs";
 import { APP_VERSION } from "../../../public/js/releases.js";
 
+// Waits until the page shows the journal (a busy machine unlocks slowly), at most 15 seconds.
+const UNLOCKED = `for (let i = 0; i < 150 && $("#unlock-choose"); i++) await wait(100);
+  await calm(1500);`;
+
 export default async function () {
   const recoveryCode = await freshAccount();
   console.log("Locking and unlocking");
@@ -22,7 +26,7 @@ export default async function () {
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });` });
   await go("/plans", { unlock: false });
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-  check("loading a page locks the journal: Unlock shows instead, at the same address, without the nav, not even while it loads", await run(`
+  check("T28: loading a page locks the journal: Unlock shows instead, at the same address, without the nav, not even while it loads", await run(`
     return [location.pathname, ...(() => { ${shown} })(), window.navShownWhileLoading];`),
     ["/plans", "Unlock · nōtonawa", "nōtonawa", true, "unlock-choose", false, false]);
   check("Unlock shows the logo", await run(`return logo("#view h1 .logo");`), [true, "nōtonawa", ["/img/logo-mark-v5.svg", "/img/logo-word-v4.svg"], "rgb(238, 238, 238)"]);
@@ -36,7 +40,7 @@ export default async function () {
   check("unlocking with the passkey shows the page, and sends no PRF output anywhere", await run(`
     const sent = []; const realFetch = window.fetch;
     window.fetch = (url, options) => { sent.push([String(url), options?.body ?? ""]); return realFetch(url, options); };
-    $("#unlock-passkey").click(); await calm(2500); window.fetch = realFetch;
+    $("#unlock-passkey").click(); await calm(2500); ${UNLOCKED} window.fetch = realFetch;
     const login = JSON.parse(sent.find(([url]) => url.endsWith("/api/auth/login/verify"))[1]);
     return [location.pathname, document.title, $("#view h1").textContent, login.prf, JSON.stringify(login.response.clientExtensionResults),
       sent.some(([, body]) => body.includes("results"))];`),
@@ -46,7 +50,7 @@ export default async function () {
     [...document.querySelectorAll("[data-unlock-show=code]")][0].click(); await wait(100);
     $("#unlock-code-input").value = "0000-0000-0000-0000-0000-0000-0000-0000"; $("#unlock-code-form button[type=submit]").click(); await calm(1200);
     const wrong = $("#unlock-code-message").textContent;
-    $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click(); await calm(1500);
+    $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click(); await calm(1500); ${UNLOCKED}
     return [wrong, $("#tie-count") !== null, leakyFields()];`),
     ["That recovery code doesn't unlock your journal.", true, []]);
   check(FORMAT === 2 ? "nothing is kept in the browser's storage but the theme and the sealed cache" : "nothing is kept in the browser's storage but the theme",
@@ -54,6 +58,14 @@ export default async function () {
     await run(`return [Object.keys(localStorage).filter((k) => k !== "theme" && k !== "push-asked"), sessionStorage.length,
       (await indexedDB.databases()).map((d) => d.name.replace(/notonawa-.*/, "notonawa-<user>"))];`),
     [[], 0, FORMAT === 2 ? ["notonawa-<user>"] : []]);
+  check("T28: locking ends the crypto Worker: what was waiting fails, and a new one holds no key", await run(`
+    const vault = await import("/js/vault.js");
+    const waiting = vault.seal("tie", Array.from({ length: 200 }, (_, i) => ({ id: "t" + i, title: "x", notes: "y".repeat(5000) })));
+    vault.lock();
+    const failed = await waiting.then(() => "sealed", (err) => err.message);
+    const after = await vault.seal("tie", [{ id: "t1", title: "x", notes: "y" }]).then(() => "sealed", (err) => err.message);
+    return [failed, after];`), ["Locked.", "Your journal is locked."]);
+  await go("/");
 
   // An account from before encryption: no key yet.
   const userId = await run(`return (await (await fetch("/api/keys")).json()).user_id;`);
@@ -63,7 +75,7 @@ export default async function () {
   // throughout.)
   if (FORMAT === 1) {
   sql(`UPDATE users SET converting_since = '2026-11-14T00:00:00Z' WHERE id = '${userId}'`);
-  check("format 2: the Worker saves records sealed into its own IndexedDB cache, reads and syncs them; locking and wiping delete it",
+  check("T28: format 2: the Worker saves records sealed into its own IndexedDB cache, reads and syncs them; locking and wiping delete it",
     await run(`
     const vault = await import("/js/vault.js");
     const { wipeCaches } = await import("/js/cache/db.js");
@@ -94,22 +106,37 @@ export default async function () {
     $("#unlock-passkey").click(); await calm(2500); return [...(() => { ${shown} })()].slice(3);`), ["unlock-setup", false]);
   const setupCode = await run(`
     $("#unlock-setup-go").click(); await calm(2000); const code = $("#recovery-code")?.textContent;
-    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1500); return code;`);
+    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1500); ${UNLOCKED} return code;`);
   check("setting up shows a new recovery code, then the journal", [setupCode !== recoveryCode, await run(`return $("#tie-count") !== null;`)], [true, true]);
   check("…and the key is wrapped for both again", await keysNow(), [true, true, true]);
   account.currentCode = setupCode ?? "";
 
-  // The operator gives the account a new recovery code (someone locked out).
+  // The operator gives the account a new recovery code (someone locked out),
+  // with operator recovery off: the code only signs in. (The account chunk
+  // runs a recovery with it on.)
+  sql(`DELETE FROM key_escrows WHERE user_id = '${userId}'`);
+  const logged = () => sql(`SELECT (SELECT COUNT(*) FROM notices WHERE user_id = '${userId}') AS n,
+    (SELECT COUNT(*) FROM operator_recoveries WHERE user_id = '${userId}') AS r, recovery_secret_hash AS h
+    FROM users WHERE id = '${userId}'`)[0];
+  const before = logged();
+  let refused = "";
+  try { script("recovery-code.mjs", userId, "--quiet"); } catch (err) { refused = String(err); }
+  check("T11: the operator's script refuses an account with no recovery email, changing nothing",
+    [refused.includes("no recovery email"), JSON.stringify(logged())], [true, JSON.stringify(before)]);
+  // The hash's value doesn't matter here: the operator checks the address by email.
+  sql(`UPDATE users SET recovery_email_hash = 'x', recovery_email_salt = 'x' WHERE id = '${userId}'`);
   const operatorCode = script("recovery-code.mjs", userId, "--quiet");
-  check("after the operator's reset, the recovery wrap no longer matches the code", await keysNow(), [true, true, false]);
+  check("T49: the script's notice comes with a push", sql(`SELECT push FROM notices WHERE user_id = '${userId}'
+    ORDER BY rowid DESC LIMIT 1`)[0]?.push, 1);
+  check("T49: after the operator's reset, the recovery wrap no longer matches the code", await keysNow(), [true, true, false]);
   await go("/", { unlock: false });
   const afterReset = await run(`
     $("#unlock-passkey").click(); await calm(3000);
     const shownCode = $("#recovery-code")?.textContent; const intro = $("dialog[open] p")?.textContent;
-    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1200);
+    $("#recovery-saved").click(); $("dialog[open] button.primary").click(); await calm(1200); ${UNLOCKED}
     return [shownCode, intro, $("#tie-count") !== null];`);
   check("unlocking with the passkey then makes a new code, as the old one shouldn't keep working",
-    [afterReset[0] !== operatorCode && /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(afterReset[0] ?? ""), afterReset[1], afterReset[2]],
+    [afterReset[0] !== operatorCode && /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(afterReset[0] ?? ""), afterReset[1], afterReset[2]],
     [true, "Your recovery code was replaced, so here's a new one that also unlocks your journal.", true]);
   check("…and the recovery wrap matches again", await keysNow(), [true, true, true]);
   account.currentCode = afterReset[0] ?? "";

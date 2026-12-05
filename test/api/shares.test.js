@@ -44,7 +44,7 @@ const fromBase64url = (/** @type {string} */ text) =>
   Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 describe("making a share", () => {
-  it("stores the sealed snapshot in my folder and lists it, newest first", async () => {
+  it("P9: stores the sealed snapshot in my folder and lists it, newest first", async () => {
     const me = await signedInUser();
     const first = await share({ max_uses: null, expires: "never" });
     const second = await share({ kind: "plan" });
@@ -75,7 +75,7 @@ describe("making a share", () => {
     expect(new Uint8Array(await /** @type {R2ObjectBody} */ (object).arrayBuffer())).toEqual(bytes);
   });
 
-  it("stops at 50 live shares, not counting expired ones", async () => {
+  it("T22, T37: stops at 50 live shares, not counting expired ones", async () => {
     const user = await otherUser();
     for (let i = 0; i < MAX_LIVE_SHARES - 1; i++) {
       await sql("INSERT INTO shares (id, owner_id, kind, bytes) VALUES (?, ?, 'tie', 1)", newShareId(), user.id).run();
@@ -88,7 +88,7 @@ describe("making a share", () => {
     expect(await env.PHOTOS.head(snapshotKey(user.id, over.id))).toBeNull();
   });
 
-  it("counts shares and photos together in the account's 1 GB", async () => {
+  it("T37: counts shares and photos together in the account's 1 GB", async () => {
     const user = await otherUser();
     const tie = (await call("/api/ties", { method: "POST", cookie: user.cookie, body: { tie_type: "floor", tie_date: "2026-10-01" } })).body.id;
     await sql(`INSERT INTO media (id, owner_id, tie_id, kind, mime, position, thumb_bytes, bytes)
@@ -101,7 +101,7 @@ describe("making a share", () => {
     expect(res.status).toBe(400);
   });
 
-  it("only takes a sealed name, and nothing typed goes in the address", async () => {
+  it("T27, P9: only takes a sealed name, and nothing typed goes in the address", async () => {
     expect((await share({ label: "For Sam" })).res.status).toBe(400);
   });
 });
@@ -118,7 +118,7 @@ function fetchPhotoUpload(cookie, tie) {
 }
 
 describe("opening a share", () => {
-  it("gives someone else the sealed snapshot and counts the use; the last use deletes it, file and all", async () => {
+  it("T27, P1, P9: gives someone else the sealed snapshot and counts the use; the last use deletes it, file and all", async () => {
     const me = await signedInUser();
     const { id, bytes } = await share({ max_uses: 2 });
     const sam = await otherUser();
@@ -133,7 +133,26 @@ describe("opening a share", () => {
     expect(await open(id, sam.cookie)).toEqual({ status: 404, body: { error: "This share has ended or doesn't exist." } });
   });
 
-  it("lets only one of two people take a share with one use left", async () => {
+  it("P1: keeps nothing about who opened it, only the count", async () => {
+    const { id } = await share({ max_uses: 5 });
+    const sam = await otherUser();
+    // Every row anywhere that holds Sam's id, but sessions (which note each request's time).
+    const rowsWithSam = async () => {
+      const { results: tables } = await sql("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name != 'sessions'").all();
+      const found = [];
+      for (const { name } of tables) {
+        const { results } = await sql(`SELECT * FROM "${name}"`).all();
+        found.push(...results.filter((r) => JSON.stringify(r).includes(sam.id)).map((r) => [name, r]));
+      }
+      return found;
+    };
+    const before = await rowsWithSam();
+    expect((await open(id, sam.cookie)).status).toBe(200);
+    expect(await rowsWithSam()).toEqual(before);
+    expect(await sql("SELECT use_count FROM shares WHERE id = ?", id).first()).toEqual({ use_count: 1 });
+  });
+
+  it("T27: lets only one of two people take a share with one use left", async () => {
     const { id } = await share({ max_uses: 1 });
     const [a, b] = await Promise.all([otherUser(), otherUser()]);
     const results = await Promise.all([open(id, a.cookie), open(id, b.cookie)]);
@@ -147,14 +166,14 @@ describe("opening a share", () => {
     expect(await sql("SELECT use_count FROM shares WHERE id = ?", id).first()).toEqual({ use_count: 0 });
   });
 
-  it("can be opened any number of times when it isn't limited", async () => {
+  it("P1: can be opened any number of times when it isn't limited", async () => {
     const { id } = await share({ max_uses: null });
     const sam = await otherUser();
     for (let i = 0; i < 3; i++) expect((await open(id, sam.cookie)).status).toBe(200);
     expect(await sql("SELECT use_count FROM shares WHERE id = ?", id).first()).toEqual({ use_count: 3 });
   });
 
-  it("says the same for an expired share as for one that never was", async () => {
+  it("T27, P12: says the same for an expired share as for one that never was", async () => {
     const { id } = await share({ max_uses: null });
     await sql("UPDATE shares SET expires_at = '2000-01-01T00:00:00Z' WHERE id = ?", id).run();
     const sam = await otherUser();
@@ -175,7 +194,7 @@ describe("opening a share", () => {
 });
 
 describe("revoking a share", () => {
-  it("deletes it and its file at once; no one can open it after", async () => {
+  it("T27, P9: deletes it and its file at once; no one can open it after", async () => {
     const me = await signedInUser();
     const { id } = await share({ max_uses: null });
     expect((await call(`/api/shares/${id}`, { method: "DELETE" })).status).toBe(204);
@@ -213,7 +232,7 @@ describe("shares are deleted", () => {
     expect(await env.PHOTOS.head(snapshotKey(sam.id, id))).toBeNull();
   });
 
-  it("by the daily clean-up once expired, files too, leaving live ones", async () => {
+  it("T27, P9: by the daily clean-up once expired, files too, leaving live ones", async () => {
     const me = await signedInUser();
     const expired = await share({ max_uses: null });
     const live = await share({ max_uses: null });
@@ -328,7 +347,7 @@ describe("photos and videos in a share", () => {
     expect((await upload(plain.id)).status).toBe(404);
   });
 
-  it("stops at the account's 1 GB, leaving no file behind", async () => {
+  it("T37: stops at the account's 1 GB, leaving no file behind", async () => {
     const user = await otherUser();
     const { id } = await share({ files: 1 }, user.cookie);
     const tie = (await call("/api/ties", { method: "POST", cookie: user.cookie, body: { tie_type: "floor", tie_date: "2026-10-01" } })).body.id;
@@ -380,7 +399,7 @@ describe("photos and videos in a share", () => {
     expect((await fetchPart(id, file, "thumb", sam.cookie)).status).toBe(200);
   });
 
-  it("are gone at once when it's revoked", async () => {
+  it("T27: are gone at once when it's revoked", async () => {
     const me = await signedInUser();
     const { id } = await share({ files: 1, max_uses: null });
     const { file } = await upload(id);

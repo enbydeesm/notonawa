@@ -13,7 +13,7 @@
 
 import { api } from "./api.js";
 import { signInWithPasskey, recoverySecret, showRecoveryCode, askRecoveryCode, withReauth } from "./auth-flows.js";
-import { createPasskey, prfOutputFor } from "./webauthn.js";
+import { createPasskey, prfOutputFor, wipePrf } from "./webauthn.js";
 import { newRecoveryCode, readRecoveryCode } from "./recovery.js";
 import { fromBase64url } from "./webauthn-json.js";
 import * as vault from "./vault.js";
@@ -21,7 +21,7 @@ import * as vault from "./vault.js";
 /** @typedef {import("./crypto/keys.js").Wrap} Wrap */
 /**
  * What GET /api/keys says.
- * @typedef {{ user_id: string, has_key: boolean, recovery: (Wrap & { current: boolean }) | null, passkey_id: string | null, passkey: Wrap | null }} Keys
+ * @typedef {{ user_id: string, has_key: boolean, recovery: (Wrap & { current: boolean }) | null, passkey_id: string | null, passkey: Wrap | null, escrow_key_id: string | null }} Keys
  */
 /**
  * After sign-in: unlocked, or what the unlock view must do next.
@@ -33,6 +33,15 @@ import * as vault from "./vault.js";
 
 /** PRF output from the last sign-in, until used. @type {ArrayBuffer | null} */
 let pendingPrf = null;
+
+/**
+ * Keeps PRF output until it's used, zeroing any held before it.
+ * @param {ArrayBuffer | null} prf
+ */
+function holdPrf(prf) {
+  if (pendingPrf !== prf) wipePrf(pendingPrf);
+  pendingPrf = prf;
+}
 /** What the last sign-in left for the unlock view to do. @type {UnlockResult | null} */
 let pendingResult = null;
 
@@ -68,7 +77,7 @@ export function takeSignInResult() {
 /** @returns {Promise<UnlockResult>} */
 async function signInAndTryUnlock() {
   const { prfOutput } = await signInWithPasskey();
-  pendingPrf = prfOutput;
+  holdPrf(prfOutput);
   const keys = await getKeys();
   if (!keys.has_key) return { state: "setup" };
   if (!prfOutput) return { state: "code", reason: "no-prf" };
@@ -137,17 +146,22 @@ export async function setUpKey({ replace = false } = {}) {
     // Starting again needs a recent sign-in; it's also this passkey's chance
     // to give PRF output for the new key.
     const { prfOutput } = await signInWithPasskey();
-    pendingPrf = prfOutput;
+    holdPrf(prfOutput);
   }
   const keys = await getKeys();
   const code = newRecoveryCode();
   const prf = pendingPrf;
   pendingPrf = null;
-  const wraps = await vault.setup({ userId: keys.user_id, code: canonicalCode(code), prf });
+  // A new key keeps the account's choice of operator recovery.
+  const escrow = keys.escrow_key_id !== null;
+  const wraps = await vault.setup({ userId: keys.user_id, code: canonicalCode(code), prf, escrow });
   try {
     await api("/api/keys/setup", {
       method: "POST",
-      body: { recovery_secret: await recoverySecret(code), recovery_wrap: wraps.recovery, passkey_wrap: wraps.passkey, replace },
+      body: {
+        recovery_secret: await recoverySecret(code), recovery_wrap: wraps.recovery, passkey_wrap: wraps.passkey,
+        escrow: wraps.escrow, replace,
+      },
     });
   } catch (err) {
     vault.lock();
@@ -168,6 +182,8 @@ export async function proveIt() {
   const { prfOutput } = await signInWithPasskey();
   const keys = await getKeys();
   if (prfOutput && keys.passkey) return { keys, proof: { wrap: keys.passkey, secret: { prf: prfOutput } } };
+  // This passkey's output can't prove it (no wrap for it): not kept.
+  wipePrf(prfOutput);
   if (!keys.recovery) throw new Error("Your journal doesn't have an encryption key yet.");
   const typed = await askRecoveryCode({
     title: "Your recovery code, please",
@@ -193,6 +209,22 @@ export async function addPasskey(name) {
   });
 }
 
+/**
+ * Turns operator recovery on, or seals the key again for a new escrow key:
+ * proof first, then the key sealed to this site's escrow key in the
+ * crypto Worker.
+ */
+export async function turnOnEscrow() {
+  const { keys, proof } = await proveIt();
+  const escrow = await vault.escrow({ userId: keys.user_id, proof });
+  await withReauth(() => api("/api/keys/escrow", { method: "PUT", body: { escrow } }));
+}
+
+/** Turns operator recovery off: the server deletes the escrow. */
+export async function turnOffEscrow() {
+  await withReauth(() => api("/api/keys/escrow", { method: "DELETE" }));
+}
+
 /** Makes a new recovery code (with the key wrapped for it), and shows it once. */
 export async function replaceRecoveryCode() {
   const { keys, proof } = await proveIt();
@@ -216,9 +248,10 @@ async function replaceRecoveryCodeWith(keys, proof, intro) {
 /**
  * Creates an account: a passkey, and the account's key wrapped for a new
  * recovery code (shown once) and for the passkey. Leaves it unlocked.
- * @param {{ invite: string, adult: boolean, consent: boolean, name: string }} details
+ * With escrow, also sealed for operator recovery, where this site has it.
+ * @param {{ invite: string, adult: boolean, consent: boolean, name: string, escrow: boolean }} details
  */
-export async function signUp({ invite, adult, consent, name }) {
+export async function signUp({ invite, adult, consent, name, escrow }) {
   // The code is made here and never sent: only a secret derived from it.
   const code = newRecoveryCode();
   const options = await api("/api/auth/register/options", { method: "POST", body: { invite, adult, consent } });
@@ -226,13 +259,14 @@ export async function signUp({ invite, adult, consent, name }) {
   const userId = new TextDecoder().decode(fromBase64url(options.user.id));
   const made = await createPasskey(options);
   const prf = made.prfOutput ?? await prfOutputFor(made.credentialId).catch(() => null);
-  const wraps = await vault.setup({ userId, code: canonicalCode(code), prf });
+  const wraps = await vault.setup({ userId, code: canonicalCode(code), prf, escrow });
   try {
     await api("/api/auth/register/verify", {
       method: "POST",
       body: {
         response: made.response, name, prf_capable: prf ? true : made.prfCapable,
         recovery_secret: await recoverySecret(code), recovery_wrap: wraps.recovery, passkey_wrap: wraps.passkey,
+        escrow: wraps.escrow,
       },
     });
   } catch (err) {
@@ -277,7 +311,7 @@ export async function finishRecovery(typed, name) {
 
   if (!keys.has_key) {
     // From before encryption: set the key up now, which also replaces the code.
-    pendingPrf = prf;
+    holdPrf(prf);
     await setUpKey();
   } else if (unlocked && proof) {
     await replaceRecoveryCodeWith(keys, proof, "You signed in with your recovery code, so here's a new one.");
@@ -286,8 +320,9 @@ export async function finishRecovery(typed, name) {
   // view offers an older code or a new key.
 }
 
-/** Forgets what's held since sign-in (when the user gives up on unlocking). */
+/** Forgets what's held since sign-in (when the user gives up on unlocking, or on lock). */
 export function forgetPending() {
-  pendingPrf = null;
+  holdPrf(null);
   pendingResult = null;
 }
+vault.onWipe(forgetPending);

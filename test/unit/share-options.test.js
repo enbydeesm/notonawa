@@ -23,10 +23,8 @@ describe("the share's choices", () => {
     expect([shareWarning("never", "one"), shareWarning("30d", "any"), shareWarning("1d", "one")]).toEqual([null, null, null]);
   });
 
-  it("says so when that code would also connect anyone to my account", () => {
-    expect(shareWarning("never", "any", true)).toMatch("use it to connect to your account");
-    expect(shareWarning("never", "any", false)).not.toMatch("connect");
-    expect([shareWarning("never", "one", true), shareWarning("7d", "any", true)]).toEqual([null, null]);
+  it("never mentions connecting: an invite that connects is for one person, so never warned about", () => {
+    expect(shareWarning("never", "any")).not.toMatch("connect");
   });
 });
 

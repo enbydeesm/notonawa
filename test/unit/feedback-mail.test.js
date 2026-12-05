@@ -5,7 +5,7 @@ import { notifyFeedback } from "../../src/feedback/notify.js";
 const AT = "2026-10-20T18:02:11Z";
 
 describe("feedbackEmail", () => {
-  it("says a bug report for a bug, and feedback for an idea", () => {
+  it("T32: says a bug report for a bug, and feedback for an idea", () => {
     expect(feedbackEmail({ kind: "bug", app_version: "2026.10.20.001" }, AT)).toEqual({
       subject: "nōtonawa: new bug report",
       text: "A bug report was sent from version 2026.10.20.001 at 2026-10-20T18:02:11Z.\n\nRead it with: node scripts/feedback.mjs --remote\n",
@@ -16,7 +16,7 @@ describe("feedbackEmail", () => {
     });
   });
 
-  it("never holds what was written", () => {
+  it("T32: never holds what was written", () => {
     const mail = feedbackEmail(/** @type {any} */ ({ kind: "bug", app_version: "2026.10.20.001", message: "SECRET" }), AT);
     expect(JSON.stringify(mail)).not.toContain("SECRET");
   });

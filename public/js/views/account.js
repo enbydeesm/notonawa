@@ -8,7 +8,8 @@ import { h, $, showMessage, privateField, infoButton } from "../dom.js";
 import { choose } from "../dialog.js";
 import { formatDate } from "../format.js";
 import { withReauth } from "../auth-flows.js";
-import { addPasskey, replaceRecoveryCode } from "../key-flows.js";
+import { addPasskey, replaceRecoveryCode, turnOnEscrow, turnOffEscrow } from "../key-flows.js";
+import { escrowKeyFor } from "../crypto/escrow.js";
 import { lock } from "../vault.js";
 import { wipeCaches } from "../cache/db.js";
 import { forgetPasskeys } from "../webauthn.js";
@@ -129,7 +130,63 @@ export function mount(root) {
       ? "You have a recovery code. Making a new one replaces it."
       : "You don't have a recovery code. Make one so you can get back in if you lose your passkeys.";
     showRecoveryEmail(account.has_recovery_email);
+    await showEscrow(account);
   }
+
+  /**
+   * Shows the operator recovery card, on a site that has an escrow key: on
+   * or off, an Update when the escrow is sealed to an older key, and each
+   * recovery code that we gave the account.
+   * @param {{ escrow: boolean, has_recovery_email: boolean, recoveries: { at: string, unlocked: boolean }[] }} account
+   */
+  async function showEscrow(account) {
+    const key = escrowKeyFor(location.hostname);
+    $("#escrow-card").hidden = !key;
+    if (!key) return;
+    const { escrow_key_id: keyId } = await api("/api/keys");
+    const stale = account.escrow && keyId !== key.id;
+    const status = !account.escrow
+      ? "Off. Only you can open your journal. If you lose every passkey and your recovery code, it is lost."
+      : "On. If you lose every passkey and your recovery code, we can restore your journal. This also means we can open it.";
+    const extra = [
+      stale ? "Our recovery key changed: update it to keep this working." : "",
+      account.escrow && !account.has_recovery_email ? "Add a recovery email too: without one, we can't check it's you." : "",
+    ].filter(Boolean).join(" ");
+    $("#escrow-status").textContent = extra ? `${status} ${extra}` : status;
+    const on = /** @type {HTMLButtonElement} */ ($("#escrow-on"));
+    on.hidden = account.escrow && !stale;
+    on.textContent = stale ? "Update" : "Turn on";
+    /** @type {HTMLButtonElement} */ ($("#escrow-off")).hidden = !account.escrow;
+    $("#recoveries").replaceChildren(account.recoveries.length === 0 ? "" : dataGrid({
+      className: "recoveries-grid", label: "Recovery codes we gave you", columns: ["Date", "Journal"],
+      rows: account.recoveries.map((r) => ({
+        className: "recovery-row",
+        cells: [h("div", { className: "grid-title" }, day(r.at)), r.unlocked ? "Restored" : "Sign-in only"],
+        actions: [],
+      })),
+    }));
+  }
+
+  $("#escrow-on").addEventListener("click", () => attempt($("#escrow-message"), async () => {
+    const ok = await choose({
+      title: "Turn on operator recovery?",
+      message: "If you lose every passkey and your recovery code, we can restore your journal. This means we can open it. "
+        + "We do it only when you ask, and only after you prove your recovery email is yours.",
+      choices: [{ label: "Turn on", value: "on" }],
+    });
+    // Asks for a passkey (or the recovery code) first, as proof.
+    if (ok) await turnOnEscrow();
+  }));
+
+  $("#escrow-off").addEventListener("click", () => attempt($("#escrow-message"), async () => {
+    const ok = await choose({
+      title: "Turn off operator recovery?",
+      message: "Only you can then open your journal. If you lose every passkey and your recovery code, it is lost for good. "
+        + "Our daily backups keep the old copy for up to 30 days.",
+      choices: [{ label: "Turn off", value: "off", style: "solid-danger" }],
+    });
+    if (ok) await turnOffEscrow();
+  }));
 
   /**
    * Shows the recovery email card: the form when there's none, otherwise

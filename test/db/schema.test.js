@@ -15,7 +15,7 @@ beforeEach(async () => {
 const newId = (prefix) => `${prefix}-${crypto.randomUUID()}`;
 
 describe("ownership triggers", () => {
-  it("stop linking a tie to another user's location", async () => {
+  it("T42: stop linking a tie to another user's location", async () => {
     const loc = newId("loc");
     await sql("INSERT INTO locations (id, owner_id, name) VALUES (?, ?, 'Theirs')", loc, them).run();
     await expect(
@@ -23,7 +23,7 @@ describe("ownership triggers", () => {
     ).rejects.toThrow("ownership mismatch: location");
   });
 
-  it("stop adding another user's person to a tie", async () => {
+  it("T42: stop adding another user's person to a tie", async () => {
     const tie = newId("tie");
     const person = newId("person");
     await sql("INSERT INTO ties (id, owner_id, title, tie_date, tie_type) VALUES (?, ?, 'x', '2026-01-01', 'floor')", tie, me).run();
@@ -33,7 +33,7 @@ describe("ownership triggers", () => {
     ).rejects.toThrow("ownership mismatch: participant");
   });
 
-  it("stop tagging a plan with another user's tag", async () => {
+  it("T42: stop tagging a plan with another user's tag", async () => {
     const plan = newId("plan");
     const tag = newId("tag");
     await sql("INSERT INTO plans (id, owner_id, title) VALUES (?, ?, 'x')", plan, me).run();
@@ -42,7 +42,7 @@ describe("ownership triggers", () => {
       .rejects.toThrow("ownership mismatch: plan tag");
   });
 
-  it("stop owner_id changing", async () => {
+  it("T42: stop owner_id changing", async () => {
     const person = newId("person");
     await sql("INSERT INTO people (id, owner_id, name) VALUES (?, ?, 'Mine')", person, me).run();
     await expect(sql("UPDATE people SET owner_id = ? WHERE id = ?", them, person).run())
@@ -153,7 +153,7 @@ describe("workshops (migration 0018)", () => {
     return id;
   }
 
-  it("stop links to another user's location, people, tags and photos", async () => {
+  it("T42: stop links to another user's location, people, tags and photos", async () => {
     const loc = newId("loc"), person = newId("p"), tag = newId("tag");
     await sql("INSERT INTO locations (id, owner_id, name) VALUES (?, ?, 'Theirs')", loc, them).run();
     await sql("INSERT INTO people (id, owner_id, name) VALUES (?, ?, 'Theirs')", person, them).run();
@@ -232,7 +232,7 @@ describe("drawings", () => {
     sql(`INSERT INTO drawings (id, owner_id, tie_id, plan_id, workshop_id, data, position) VALUES (?, ?, ?, ?, ?, '{}', 0)`,
       id, owner, item.tie_id ?? null, item.plan_id ?? null, item.workshop_id ?? null).run();
 
-  it("go only on their owner's ties, plans and workshops", async () => {
+  it("T42: go only on their owner's ties, plans and workshops", async () => {
     const tie = newId("tie"), plan = newId("plan"), w = newId("w");
     await sql("INSERT INTO ties (id, owner_id, title, tie_date, tie_type) VALUES (?, ?, 'x', '2026-01-01', 'floor')", tie, them).run();
     await sql("INSERT INTO plans (id, owner_id, title) VALUES (?, ?, 'x')", plan, them).run();
@@ -263,7 +263,7 @@ describe("poses", () => {
     sql(`INSERT INTO poses (id, owner_id, tie_id, plan_id, workshop_id, data, position) VALUES (?, ?, ?, ?, ?, '{}', 0)`,
       id, owner, item.tie_id ?? null, item.plan_id ?? null, item.workshop_id ?? null).run();
 
-  it("go only on their owner's ties, plans and workshops", async () => {
+  it("T42: go only on their owner's ties, plans and workshops", async () => {
     const tie = newId("tie"), plan = newId("plan"), w = newId("w");
     await sql("INSERT INTO ties (id, owner_id, title, tie_date, tie_type) VALUES (?, ?, 'x', '2026-01-01', 'floor')", tie, them).run();
     await sql("INSERT INTO plans (id, owner_id, title) VALUES (?, ?, 'x')", plan, them).run();
@@ -303,7 +303,7 @@ describe("key wraps", () => {
     sql(`INSERT INTO key_wraps (id, user_id, kind, passkey_id, recovery_secret_hash, salt, iv, wrapped, version)
          VALUES (?, ?, ?, ?, ?, 's', 'i', 'w', 1)`, newId("wrap"), userId, kind, passkeyId, recoveryHash).run();
 
-  it("can't be for another user's passkey", async () => {
+  it("T42: can't be for another user's passkey", async () => {
     const theirs = await addPasskey(them);
     await expect(insertWrap(me, { passkeyId: theirs })).rejects.toThrow("ownership mismatch: key wrap");
   });
@@ -330,5 +330,24 @@ describe("key wraps", () => {
     await expect(sql("UPDATE key_wraps SET wrapped = 'x' WHERE user_id = ?", me).run()).rejects.toThrow("replaced, not changed");
     await sql("DELETE FROM passkeys WHERE id = ?", mine).run();
     expect(await sql("SELECT count(*) AS n FROM key_wraps WHERE user_id = ?", me).first()).toEqual({ n: 0 });
+  });
+});
+
+// What a few tables can hold at all: a new column here is a privacy change
+// (threat-model.md's LINDDUN threats), so it must change this test too.
+describe("columns that keep nothing about who or where", () => {
+  const columns = async (/** @type {string} */ table) =>
+    (await sql(`SELECT name FROM pragma_table_info('${table}') ORDER BY cid`).all()).results.map((r) => r.name);
+
+  it("P4: sessions keep no IP address or device description", async () => {
+    expect(await columns("sessions")).toEqual(["id", "token_hash", "user_id", "passkey_id", "kind", "created_at", "last_used_at", "expires_at"]);
+  });
+
+  it("P2, P9: a mailbox's messages keep nothing of their sender", async () => {
+    expect(await columns("mailbox_messages")).toEqual(["id", "mailbox_id", "slot", "body", "bytes", "created_at", "expires_at"]);
+  });
+
+  it("P8: a deletion marker keeps only the id, owner, kind and order", async () => {
+    expect(await columns("record_deletions")).toEqual(["id", "owner_id", "kind", "seq"]);
   });
 });

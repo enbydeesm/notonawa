@@ -279,10 +279,13 @@ async function saveVisuals(target, visuals, opened, progress) {
   let added = 0;
   let failed = 0;
   for (const [i, visual] of visuals.entries()) {
-    progress(`Adding its visuals… ${i + 1} of ${visuals.length}`);
+    const step = `Adding its visuals… ${i + 1} of ${visuals.length}`;
+    progress(step);
     try {
       if (isMedia(visual)) {
-        await adoptSharedMedia({ target, shareId: opened.id, linkKey: opened.key, visual });
+        // A video takes a while: how far, in the same words as any visual.
+        const onProgress = (/** @type {number} */ f) => progress(`${step} (${Math.round(f * 100)} %)`);
+        await adoptSharedMedia({ target, shareId: opened.id, linkKey: opened.key, visual }, onProgress);
       } else {
         const entry = { data: /** @type {any} */ (visual.data), caption: visual.caption };
         await (visual.kind === "drawing" ? saveDrawing(target, entry) : savePose(target, entry));

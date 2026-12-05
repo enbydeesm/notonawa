@@ -20,7 +20,7 @@ describe("buildProfile", () => {
     expect(JSON.stringify(profile)).not.toContain("private");
   });
 
-  it("leaves out what wasn't ticked, and empty fields", () => {
+  it("P14: leaves out what wasn't ticked, and empty fields", () => {
     expect(buildProfile(ME, MY_ALIASES, { ...ALL, pronouns: false, default_role: false, aliases: [1], about: false, is_educator: false }))
       .toEqual({ v: 1, name: "Jude", aliases: [MY_ALIASES[1]], ...PLACE });
     expect(buildProfile({ ...ME, pronouns: " ", default_role: null, is_educator: 0 }, [], ALL)).toEqual({
@@ -45,7 +45,7 @@ describe("readProfile", () => {
     expect(readProfile(JSON.parse(JSON.stringify(profile)))).toEqual(profile);
   });
 
-  it("isn't fooled by what another account could send", () => {
+  it("T20: isn't fooled by what another account could send", () => {
     for (const bad of [null, "Jude", [], { v: 2, name: "Jude" }, { v: 1 }, { v: 1, name: "" }, { v: 1, name: 5 },
       { v: 1, name: "x".repeat(LIMITS.name + 1) }]) {
       expect(readProfile(bad), JSON.stringify(bad)).toBeNull();

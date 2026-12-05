@@ -86,7 +86,7 @@ export default async function () {
     const icon = $(".menu-feedback svg"); const bug = [...icon.querySelectorAll("path")].filter((p) => p.getAttribute("fill") !== "none");
     const body = bug[0].getBBox();
     return [icon.querySelectorAll("path").length, bug.length, body.x + body.width / 2 < 12 && body.y + body.height / 2 > 12];`), [4, 2, true]);
-  check("Bug and feedback opens its form in place of the menu: a warning, a blank kind to choose, the message, an email link", await run(`
+  check("T32: Bug and feedback opens its form in place of the menu: a warning, a blank kind to choose, the message, an email link", await run(`
     $(".menu-feedback").click(); await calm(400);
     const d = $("dialog.feedback[open]");
     return [$("dialog.menu-panel") === null, d.querySelector("h2").textContent, d.querySelector(".warning-note").textContent.startsWith("Please don't include journal details"),

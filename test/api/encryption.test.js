@@ -90,7 +90,7 @@ describe("encrypting older notes", () => {
     expect(await sql("SELECT notes FROM ties WHERE id = ?", `t-${me.id}`).first()).toEqual({ notes: "plain tie" });
   });
 
-  it("refuses plain notes from the app's forms", async () => {
+  it("P15: refuses plain notes from the app's forms", async () => {
     const { cookie } = await userWithPlainNotes();
     for (const [path, body] of /** @type {[string, any][]} */ ([
       ["/api/people", { name: "Alex", notes: "plain" }],

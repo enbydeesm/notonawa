@@ -3,7 +3,13 @@
 A private rope journal: plan ties, log what happened, and keep notes on the
 people and places involved. Design ideas we've weighed live in
 [considerations.md](considerations.md); planned features that still need
-building live in [roadmap.md](roadmap.md).
+building live in [roadmap.md](roadmap.md). [architecture.md](architecture.md)
+describes the components, trust boundaries, every data element and every
+use case, and
+[threat-model.md](threat-model.md) the threats to them (Shostack's four
+questions: security threats with STRIDE per element, privacy threats with
+LINDDUN per element). [security-testing.md](security-testing.md) lists the
+checks of mitigations that need Cloudflare or a person.
 
 ## AI behavior rules
 
@@ -28,9 +34,31 @@ building live in [roadmap.md](roadmap.md).
   new one. Check with `npx wrangler d1 migrations list notonawa --remote`.
   Test every migration on a copy of the local database first
   (`--persist-to <copy of .wrangler/state>`), seeded with linked data.
+- **Keep [architecture.md](architecture.md) and [threat-model.md](threat-model.md) current**: a new or changed
+  flow, data element, route, outside service or trust boundary updates
+  both (its components, data, use case and its sequence diagram, and
+  security and privacy threats, Mermaid only), and a fixed threat gets
+  its status changed. Every mitigation has a test: its title starts with
+  the threat's id (`it("T20: …")`, a walkthrough `check("T20: …")`), and
+  the threat's **Tests** line names it. Prefer a local test, then one on
+  Cloudflare, then a manual check in [security-testing.md](security-testing.md). A change to what's collected, stored, readable or
+  kept is also checked for LINDDUN's privacy threats, and against
+  [PRIVACY.md](PRIVACY.md). In
+  the data flow diagram a flow starts and ends at a component or actor,
+  never at a trust boundary (add a component if one is missing). A data
+  element row describes one element: two things kept together get a row
+  each. In a sequence diagram every request gets its response (`-->>`),
+  D1's and R2's to the API Worker included, unless the requester neither
+  waits for it nor cares whether it worked (a cron trigger, ending the
+  crypto Worker, a push delivered to the service worker).
+- **Refer to the repo's other Markdown files with links**, relative to the
+  file they're in (`[considerations.md](considerations.md)`, or
+  `[its README](scripts/figure/README.md)`), not as bare names or in
+  backticks, except inside code blocks and for files that no longer
+  exist.
 - **Record design decisions** that we weigh but don't adopt in
-  considerations.md with the reasons, and planned features that still need
-  building in roadmap.md (moving them to considerations.md once built).
+  [considerations.md](considerations.md) with the reasons, and planned features that still need
+  building in [roadmap.md](roadmap.md) (moving them to [considerations.md](considerations.md) once built).
 - **When the user's request won't work as stated** (e.g. it conflicts with a
   database constraint), say so, explain why, and propose the closest working
   alternative instead of silently changing it.
@@ -53,7 +81,9 @@ building live in [roadmap.md](roadmap.md).
   adds a new passkey with their recovery code. `AUTH_RATE_LIMIT` limits the
   `/api/auth/` routes per IP; `SHARE_RATE_LIMIT`, opening shares per
   account; `MAILBOX_RATE_LIMIT`, messages left in mailboxes per IP;
-  `LINK_RATE_LIMIT`, the `/api/link` routes per IP.
+  `LINK_RATE_LIMIT`, the `/api/link` routes per IP; `MARK_RATE_LIMIT`,
+  marks logged per account (120 a minute: one for each shared photo
+  opened).
   `NEW_ACCOUNT_FORMAT` (`"1"` or `"2"`, both environments; `"2"` in
   both since the release (phase 7)): the format new sign-ups start in.
   `CONVERT_ON_UNLOCK` (`"1"` in both since the release): whether a format
@@ -110,7 +140,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   (`getUser`: the session's user), `routes.js` (`/api/auth/register|login/
   options|verify`, `/api/auth/recover`, `/api/auth/logout`).
 - `src/link/`: signing in on a new device with one that's signed in
-  (migration 0034; see considerations.md, "Linking a device as built").
+  (migration 0034; see [considerations.md](considerations.md), "Linking a device as built").
   `parse.js` (pure: X-Wing's public key and the sealed key by length,
   `LINK_MINUTES`, 5), `db.js`, `routes.js` (signed out, routed in
   `index.js` before signing in is checked: `POST /api/link` with `{
@@ -120,7 +150,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   /api/link/:id` (the public key), `POST /api/link/:id/approve` with `{
   sealed_key }` (fresh session), `DELETE /api/link/:id`). Expired ones go
   in the daily clean-up.
-- `src/push/`: push notifications (migration 0035; considerations.md,
+- `src/push/`: push notifications (migration 0035; [considerations.md](considerations.md),
   "Push notifications as built"). `webpush.js` (pure apart from WebCrypto:
   RFC 8291 encryption, VAPID, `newVapidKeys`), `parse.js` (pure: the push
   services' hosts only, a subscription, `KINDS` (`connections`,
@@ -138,8 +168,18 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   found and overwritten).
 - `src/keys/`: wrapped encryption keys (migration 0009). `parse.js` (pure:
   a wrap's shape), `db.js`, `routes.js` (`GET /api/keys`, `POST
-  /api/keys/setup`, `PUT /api/keys/passkeys/:id`). Sign-up, adding a
+  /api/keys/setup` (with `replace`, a key reset, also format 2's records,
+  marked deleted, files, identity key and mailboxes: `resetStatements` in
+  `records/db.js`), `PUT /api/keys/passkeys/:id`, `PUT`/`DELETE
+  /api/keys/escrow`: operator recovery on or off, a fresh session each,
+  and on not before agreeing to a changed policy). Sign-up, adding a
   passkey and replacing the recovery code also take wraps (auth/, account/).
+  Operator recovery (migration 0038; [considerations.md](considerations.md),
+  "Operator recovery as built"): `key_escrows`, the data key sealed to the
+  site's offline escrow key (`public/js/crypto/escrow.js`, never exported,
+  replaced or deleted by a key reset), sent at sign-up (ticked by default)
+  and with `setup`; `operator_recoveries`, the log Account and the export
+  show.
 - `src/account/`: `GET /api/account`, renaming/removing passkeys, ending
   sessions, replacing the recovery code, setting or removing the recovery
   email (`PUT`/`DELETE /api/account/recovery-email`: a hash and salt only;
@@ -163,7 +203,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `plans` by id (workshops import last; the page swaps in the tie ids it
   got back, `remapWorkshops`). Drawings are in the export as
   their lines (a zip with an SVG of each), and imported by the page
-  through `POST /api/drawings`. See considerations.md,
+  through `POST /api/drawings`. See [considerations.md](considerations.md),
   "Export, import and deletion as built".
 - `src/media/`: photos and videos on ties, plans and workshops (migration
   0010, workshops since 0018; files in the R2 bucket `PHOTOS`). `parse.js` (pure: limits, including 5
@@ -280,11 +320,14 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `src/backup/`: the daily backup (migration-free). `run.js` reads every
   table in one batch, gzips it as JSON and saves it in the R2 bucket
   `BACKUPS`, deleting ones over 30 days old; `crypto.js` seals it with
-  `BACKUP_PUBLIC_KEY` (RSA-OAEP wrapping a fresh AES-GCM key), so the
-  Worker can't open its own backups; `names.js` (pure). The key pair comes
-  from `scripts/backup-keys.mjs`; `scripts/restore-backup.mjs` opens one.
+  `BACKUP_PUBLIC_KEY` (an X-Wing key, HPKE through
+  `public/js/crypto/identity.js`, format `NNB2`), so the Worker can't open
+  its own backups; `names.js` (pure). The key pair comes from
+  `scripts/backup-keys.mjs`; `scripts/restore-backup.mjs` opens one, and
+  also the older RSA-OAEP `NNB1` ones (`openOldBackup` in
+  `scripts/backup-lib.mjs`).
 - `src/consent/` and `src/policy-version.js`: agreeing to the privacy
-  policy again. `policy-version.js` is generated from PRIVACY.md by
+  policy again. `policy-version.js` is generated from [PRIVACY.md](PRIVACY.md) by
   `scripts/privacy-html.mjs` (never edit it): `POLICY_VERSION` (new
   accounts agree to it), `CONSENT_VERSION` (anyone who agreed to an older
   one must agree again) and `CONSENT_SUMMARY`. `parse.js` (pure:
@@ -302,9 +345,17 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   the subject and text, a bug report or feedback, with the kind, version
   and time only, never what was written), `notify.js` (sends it; a failure
   is logged, and doesn't fail the request).
+- `src/marks/`: the mark log (migration 0039; [considerations.md](considerations.md), "Marks
+  on shared photos as built"). `parse.js` (pure: a mark id, 16 hex, and
+  a record `w1.<key id>.<sealed>` of one length, `SEALED_CHARS` as the
+  page's; `MARK_DAYS`, 730), `db.js` (`addMark`, false on a used id;
+  `cleanUpMarks`, in the daily cron), `routes.js` (`POST /api/marks` with
+  `{ id, sealed }`: 201, or 409 on a used id; either format). The table
+  has no owner column, by choice: a copy of D1 says nothing without the
+  offline mark key, so account deletion and export leave marks alone.
 - `src/shares/`: shares, sealed copies of a profile, tie, plan or workshop
   that someone else opens with a link (migrations 0022, 0023 and 0027; see
-  considerations.md, "Sharing between accounts" and "Photos and videos in
+  [considerations.md](considerations.md), "Sharing between accounts" and "Photos and videos in
   shares as built"). `parse.js` (pure: kinds,
   expiries, limits (50 an account, live or being uploaded, a 2 MB
   snapshot, up to 30 photos and videos (5 videos) sized as mine, counted
@@ -329,7 +380,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   is sealed with the link's own key, which the server only ever has sealed
   with the owner's.
 - `src/connections/`: connections between accounts, made by accepting a
-  profile invite that offers one (migration 0026; see considerations.md,
+  profile invite that offers one (migration 0026; see [considerations.md](considerations.md),
   "Connecting accounts as built"). Each account has its own row of a
   connection (`owner_id`, `peer_id`, `invited`, its own sealed `label`,
   `answered`), so pages only ever see their own row's id; deleting one
@@ -397,7 +448,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `src/stats/`: the analytics' data (`parse.js`: pure, the filters and
   `ROLE_GROUPS`; `db.js`; `routes.js`: `POST /api/stats/ties`, the ties in a
   date range with only what the counting needs, filtered by my role and by
-  any of the chosen people, locations and tags). See considerations.md,
+  any of the chosen people, locations and tags). See [considerations.md](considerations.md),
   "Analytics".
 - `src/tags/`: tags, shared by ties, plans and workshops (`parse.js` parses and
   matches names, ignoring capitals; `db.js`: `tagStatements` and
@@ -410,7 +461,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `scripts/releases.mjs` (never edit it): `APP_VERSION`, up to which new
   accounts start as having seen the release notes.
 - `public/`: `index.html` (the app: a `<template id="view-…">` for each
-  view), `privacy.html` (built from PRIVACY.md; a separate page, opened from
+  view), `privacy.html` (built from [PRIVACY.md](PRIVACY.md); a separate page, opened from
   the app in a new tab), `import-template.csv` (the "Your data" view's CSV
   template), shared `app.css`, and scripts in `public/js/`: `app.js` (the
   shell: shows the view for the address, handles links and Back/Forward),
@@ -424,22 +475,59 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `crypto/fields.js` (pure: sealing and opening notes fields),
   `crypto/media.js` (pure: sealing and opening photos, videos (their full
   size in 1 MB pieces, format v2) and captions, bound to the photo's id),
+  `crypto/escrow.js` (pure: operator recovery's escrow, `x1.<key
+  id>.<sealed>`, X-Wing through `identity.js`, bound to the user and key
+  id; `escrowKeyFor(hostname)`), `crypto/escrow-key.js` (generated by
+  `scripts/escrow-keys.mjs`, never edited: each site's escrow public key;
+  the crypto Worker picks its own by its hostname, and its `escrow`
+  operation takes no key),
+  `crypto/mark.js` (pure: the mark log's record, which account opened
+  which share's file, sealed `w1.<key id>.<sealed>` to the site's
+  offline mark key (`crypto/mark-key.js`, generated by
+  `escrow-keys.mjs --purpose mark`, never edited), padded to one length
+  and bound to the mark id; `markKeyFor(hostname)`, `photoType`),
+  `crypto/mark-embed.js` (pure: the invisible mark, a 64-bit id and a
+  CRC-16 in a rate 1/3 convolutional code, spread over tiles of 32 × 32
+  chips in the luminance, a quarter of them sync; `embedMark` on
+  ImageData, with `{ video: true }` twice as strong on chips of
+  `VIDEO_CHIP`, 6 px, or more; its decoder is `scripts/mark/decode.mjs`,
+  never shipped), `crypto/mark-paint.js` (the crypto Worker's: a photo
+  decoded on an OffscreenCanvas, marked, encoded again as JPEG, as
+  Chrome's WebP removes the mark; the adopted copy's `mime` follows its
+  bytes),
+  `crypto/mark-video.js` (the crypto Worker's: `paintVideo`, a video's
+  every frame marked through mediabunny's `Conversion` and encoded again
+  as H.264 at `VIDEO_BITRATE`, the sound copied; no H.264 encoder: "This
+  browser cannot add shared videos."). The Worker's `#openShared` marks
+  every shared photo and video it opens (the `/open` preview,
+  `adoptShareFile`, `adoptShareAsFile`), one mark id per file while
+  unlocked, logged with `POST /api/marks` first: the photo or video does
+  not open if the log refuses. No key for the site: no mark. A video's
+  progress goes to the page (`call`'s `onProgress` in `vault.js`, the
+  Worker's `progress`, each whole percent), shown by `open-item.js` as
+  "Adding its visuals… 1 of 2 (40 %)": the screens never say why.
   `crypto/link.js` (pure: signing in on a new device: the binding, the
-  public key's hash in the QR code, the 2-digit number and its three
-  choices, `/link#<id>.<hash>`, the data key sealed to the new device),
+  public key's hash in the QR code, the 2-digit number (typed on the
+  approving device, `readNumber`), `/link#<id>.<hash>`, the data key
+  sealed to the new device, and `linkCode`: 6 digits, an HMAC under the
+  data key bound to the account and request, shown on the approving device
+  and typed on the new one, which trusts the key it opened only then),
   `link-flows.js` (both devices' steps: `startLink`, `checkLink`,
-  `finishLink`; `linkRequest`, `approveLink` with `proveIt`'s proof,
-  `declineLink`), `pending-link.js` (a scanned `/link#…` held in memory
-  through sign-in, as `pending-share.js`), `views/link.js` (`/link`: the
-  warning, pick the number, then the passkey), the Worker's `linkStart`,
-  `linkSeal`, `linkOpen` and `linkTake`,
+  `confirmLink`, `finishLink`; `linkRequest`, `approveLink` with
+  `proveIt`'s proof (giving the code), `declineLink`), `pending-link.js`
+  (a scanned `/link#…` held in memory through sign-in, as
+  `pending-share.js`), `views/link.js` (`/link`: the warning, type the
+  number, then the passkey, then the code to type on the new device), the
+  Worker's `linkStart`, `linkSeal`, `linkOpen`, `linkConfirm` (three wrong
+  codes forget the key) and `linkTake`,
   `crypto/share.js` (pure: a share's id and key, sealing and opening its
   snapshot, bound to its id and kind, its photos and videos (another key
   from the link's, each bound to the share and the file's id, in
   `media.js`'s format: `sealObject` takes a binding), and the link's
   `#<id>.<key>`),
   `share-options.js` (pure: a share's expiry and use choices, the warning
-  for one anyone can use for good (and connect to me with), Shared by me's
+  for one anyone can use for good (an invite that connects is always for
+  one person: Share my profile locks Who can use it), Shared by me's
   words, the link), `connection-text.js` (pure: the connecting
   disclosures, a connection's words in Shared by me, the inviter's banner),
   `connections.js` (loading mine, their names opened: an inviter's is
@@ -488,7 +576,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   like it's there already; its photos' thumbnails, and each photo sealed
   as mine in the crypto Worker (`adoptShareFile`) and uploaded with
   the store's `uploadSealed`)),
-  format 2, built but not used yet (considerations.md, "Encrypt
+  format 2, built but not used yet ([considerations.md](considerations.md), "Encrypt
   everything: the formats"): `crypto/records.js` (pure: item keys
   `k2.`, sealed bodies `e2.` padded to 256 bytes, bound to user, kind, id
   and version; `RECORD_KINDS`), `crypto/files.js` (pure: v3 files, a key
@@ -584,6 +672,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   once synced: now, every 2 minutes in view, and on coming back),
   `deleteConnection` ("removed" sent, errors ignored), `reserve` (a
   counter saved before sending, tried again if another device won),
+  proving a contact's key (`sendChallenges` at each check: 32 random bytes
+  sealed to their pinned key, the Worker's `sealChallenge`; their
+  `challenge` answered with `openChallenge`'s bytes in a `proof`; the
+  contact `proven` once they match, `isProven` in `contacts/rules.js`; a
+  changed key proved again; until then no safety number, verifying,
+  profile updates or sends, and what they send kept but not shown),
   `inviteRevoked`, `connectingShares`; profile updates:
   `sendProfileUpdates`, after saving "Me" (`v2/resources.js`) and at each
   check, under a Web Lock, my profile built with each contact's kept
@@ -615,8 +709,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   QR code of `/verify#<number>`, "They match: mark as verified", and the
   warning once their key changed; People marks that card "Key changed")
   and `views/verify.js` (`/verify`: a scanned number, taken out of the
-  address at once, marks the contact it's ours with verified, or warns
-  that it's none of them), `crypto/vault-core.js` (what the crypto Worker does; format 2's
+  address at once, finds the contact it's ours with (`findScanned`) and
+  asks "Verify …?" before marking it (a safety number isn't secret, so a
+  link alone mustn't verify), or warns that it's none of them), `crypto/vault-core.js` (what the crypto Worker does; format 2's
   `openCache`, `syncCache`, `readCache`, `saveRecords` (sealed, then POST
   /api/records, then the cache) and `recordIds`, with `CacheIo`, how it
   reaches the cache and the routes), `crypto-worker.js` (the Worker
@@ -627,7 +722,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   kind), `import-dedupe.js` (pure: import duplicates from candidates),
   `seal-leftovers.js` (encrypting older plain text), `links.js` (pure: album
   links, checked before sealing and again before being made clickable),
-  `releases.js` (generated from `VERSION` and RELEASES.md: `APP_VERSION`,
+  `releases.js` (generated from `VERSION` and [RELEASES.md](RELEASES.md): `APP_VERSION`,
   `RELEASES`),
   `version-rules.js` (pure: whether to reload) and `version-check.js`
   (a page left open over a deploy: the sign-in and Unlock views ask
@@ -655,7 +750,13 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   `video-fit.js` (pure: which videos, up to 3 minutes, 480p and bitrates)
   and `video-prep.js` (re-encoding a video with `vendor/mediabunny.js`:
   nothing of the original copied, no tags or track names; loaded only once
-  a video is chosen), `drag-order.js` (pure: dragging photos into order),
+  a video is chosen), `aac-support.js` (`canEncodeAac`: a clip's sound by
+  the browser's own AAC encoder, asked of WebCodecs directly, or else by
+  `vendor/aac-encoder.js`, FFmpeg as WebAssembly (@mediabunny/aac-encoder),
+  loaded and registered with mediabunny once, only then; its Worker,
+  `vendor/aac-encoder-worker.js`, started through the `aac-encoder` Trusted
+  Types policy, is the one script `public/_headers` gives
+  `'wasm-unsafe-eval'`), `drag-order.js` (pure: dragging photos into order),
   `photo-urls.js` (every `blob:` URL for a decrypted photo, revoked on
   lock), `visuals-ui.js` (a form's Visuals section, on ties, plans and workshops:
   photos and videos, drawings and poses in one grid and one order, each
@@ -1030,8 +1131,11 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   animations or view change pending, and no change for 150 ms), at most
   ms; `wait(ms)` is a fixed time, for polling loops and work the tracker
   can't see. `skip(what, why)` leaves out checks a machine can't run (not
-  a failure, and said in the summary): only the videos, on Claude's cloud
-  machine (`CLAUDE_CODE_REMOTE`), whose Chrome can't encode AAC sound.
+  a failure, and said in the summary); none use it now (the videos did,
+  until Chrome without AAC got the app's own encoder). On Linux, set
+  `CHROME_PATH` to a Chrome that isn't a snap (Google's .deb): a snap's
+  private `/tmp` hides the downloads the walkthrough checks, and its
+  confinement stops the walkthrough closing its browsers.
 - `scripts/areas.mjs` (pure; `test/unit/areas.test.js`): the app as feature
   areas, each with its files and walkthrough chunks, and the shared
   files that run every chunk (every Vitest test always runs). `scripts/check-changed.mjs` uses it.
@@ -1039,8 +1143,8 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 ### Commands
 
 - `npm run check`: lint + type check + tests, and checks `public/privacy.html`
-  matches PRIVACY.md, the release files match VERSION and RELEASES.md and
-  `public/js/vendor/` matches node_modules. Run before a release.
+  matches [PRIVACY.md](PRIVACY.md), the release files match VERSION and [RELEASES.md](RELEASES.md) and
+  `public/js/vendor/` matches node_modules and every Mermaid diagram renders. Run before a release.
 - `npm run check:changed [-- <area>…] [-- --ui] [-- --jobs N] [-- --list]`: lint, type
   check and every Vitest test (about 1½ minutes), then (with `--ui`) only
   the walkthrough chunks of the areas changed since the last commit, or of
@@ -1052,31 +1156,37 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   2026.10.28.2104; older releases end in 001, 002… that day), shown on
   sign-in and in the menu, so open pages and installed apps reload into
   it (`version-check.js`). It's written to `VERSION`, `## Next` in
-  RELEASES.md is renamed to it, the release files are rebuilt, and the
+  [RELEASES.md](RELEASES.md) is renamed to it, the release files are rebuilt, and the
   Worker deployed with `--tag <version>`. Production's changed files are
   committed afterwards; dev puts them back. Plain `npm run deploy` refuses
   (npm drops a `--dev` given without `--`, so there's no default). It refuses a version not
   newer than the one being served (twice in a minute).
 - `node scripts/releases.mjs`: rebuild `public/js/releases.js` and
-  `src/app-version.js` after editing RELEASES.md. New notes go under a
+  `src/app-version.js` after editing [RELEASES.md](RELEASES.md). New notes go under a
   `## Next` heading at the top (`- ` bullets), left out of the app until
   a deploy names it; releases are newest first, none newer than `VERSION`.
   Never edit `VERSION` by hand.
 - `scripts/figure/` (Python, with Anny and PyTorch kept outside the repo;
-  see its README): rebuild the poser's body, `public/figure/body-*.bin` and
+  see [its README](scripts/figure/README.md)): rebuild the poser's body, `public/figure/body-*.bin` and
   `public/js/figure-body-data.js`. A changed body needs a new file name.
 - `node scripts/world-map.mjs <ne_110m_admin_0_countries.geojson>`:
   rebuild `public/js/world-shapes.js`, the Analytics map's country
   outlines, from Natural Earth's 1:110m countries (downloaded; not kept).
+- `npm run diagrams [-- --out <dir>]` (`scripts/diagrams.mjs`): render
+  every Mermaid diagram in the root's Markdown files with mermaid-cli, in
+  the Chrome in `CHROME_PATH` (or Google Chrome's usual place); fails if
+  one doesn't render (in `npm run check`). `--out` keeps the SVGs.
 - `node scripts/vendor.mjs`: copy `public/js/vendor/` again from
-  node_modules after updating a vendored package (mediabunny, three, uqr), or
-  after changing `scripts/vendor/three-entry.mjs` or `three.d.ts`; `--check`
+  node_modules after updating a vendored package (mediabunny, three, uqr,
+  hpke-js (@hpke/core, @hpke/hybridkem-x-wing), @mediabunny/aac-encoder: its bundle split into the page's side and
+  its Worker, the Worker started by `scripts/vendor/aac-worker-start.mjs`),
+  or after changing `scripts/vendor/three-entry.mjs` or `three.d.ts`; `--check`
   (in `npm run check`) fails if a copy differs.
 - `node scripts/feedback.mjs [--since YYYY-MM-DD] [--kind bug|idea]
   [--remote | --dev]`: the bug reports and ideas sent from the app, newest first.
   Answer one with `notice.mjs --user <id>`.
 - `node scripts/privacy-html.mjs`: rebuild `public/privacy.html` after
-  editing PRIVACY.md. A wording change stamps today's date on the policy
+  editing [PRIVACY.md](PRIVACY.md). A wording change stamps today's date on the policy
   and makes a new version (`src/policy-version.js`). Add
   `--require-consent "what changed"` when people must agree again; post a
   notice first for changes they should hear about before they take effect.
@@ -1088,6 +1198,24 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   per environment: the public half in `wrangler.jsonc` as
   `VAPID_PUBLIC_KEY`, the private half with `npx wrangler secret put
   VAPID_PRIVATE_KEY [--env dev]`. Empty: notifications aren't offered.
+- `node scripts/escrow-keys.mjs <site> --out <file>`: makes a site's
+  operator escrow key pair (notonawa.app, dev.notonawa.app, or localhost,
+  whose test seed is `scripts/escrow/localhost.enc`), writing the public
+  half into `public/js/crypto/escrow-key.js` and the seed, encrypted with
+  a passphrase, to offline media (never the repo). Production and dev
+  have none yet, so the app offers no operator recovery there.
+  `recovery-code.mjs <user-id> --key <file>` uses it (`ESCROW_PASSPHRASE`
+  or asks), on the offline computer.
+- `node scripts/escrow-keys.mjs <site> --purpose mark --out <file>`: the
+  mark log's offline key pair, as the escrow key's but apart from it
+  (`scripts/mark/localhost.enc` for tests). Production and dev have none
+  yet, so their photos get no mark.
+- `node scripts/mark-open.mjs <picture> [--key <file>] [--remote | --dev]`
+  (or `--id <mark id>`): reads the mark from a passed-on photo,
+  screenshot or video (headless Chrome decodes it, `scripts/mark/pixels.mjs`:
+  a video's frames with mediabunny, read as their mean, else one by one;
+  set `CHROME_PATH`), finds its row, and with the mark key opens its record
+  (`MARK_PASSPHRASE` or asks), noting each one in `<key file>.log`.
 - `node scripts/backup-keys.mjs`: makes the daily backups' key pair once
   (the public half goes in `wrangler.jsonc` as `BACKUP_PUBLIC_KEY`).
 - **`--dev`**: the scripts that use the database (invite, recovery-code,
@@ -1107,8 +1235,10 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `node scripts/invite.mjs [--remote]`: make an invite code.
   `node scripts/recovery-code.mjs [<user-id>] [--remote]`: list accounts, or
   give one a new recovery code (only when its owner asks, has a recovery
-  email, and has proved the address is theirs). `--email <address>` finds
-  the account with that recovery email.
+  email, and has proved the address is theirs; with operator recovery on,
+  `--key` makes the code open the journal). Each run logs it and posts a
+  notice with a push to the account. `--email <address>` finds the account
+  with that recovery email.
 - `node scripts/backup.mjs --remote`: an extra encrypted backup on this
   computer, in `backups/`; deletes ones older than 30 days when it runs.
   `node scripts/restore-backup.mjs <file>` decrypts one, or one of the
@@ -1124,6 +1254,16 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   database and photos bucket (`--env dev`; apply new migrations there
   first; accounts made locally sign in only on localhost). `npm run types`: regenerate
   `worker-configuration.d.ts` after changing `wrangler.jsonc`.
+- `npm run dev:local [-- --port N]` (`scripts/dev-local.mjs`): the app on
+  localhost with nothing on Cloudflare: wrangler's local D1, R2, rate
+  limits and email, from production's bindings made local by
+  `scripts/local-config.mjs` (shared with the walkthrough), written to
+  `.wrangler/local/wrangler.json`. Its data stays in `.wrangler/state`
+  (the scripts' local default, so `node scripts/invite.mjs` makes its
+  invite codes); it applies new migrations at start, copying an existing
+  database to `backups/local-state-<time>/` first. No backups or push
+  notifications; crons only with `curl localhost:8787/cdn-cgi/local/
+  scheduled`. Delete `.wrangler/state` to start again.
 
 ### Data rules
 
@@ -1137,7 +1277,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   with `ownership mismatch`, which the Worker turns into "Linked item not found."
 - **Always check whether a code path should set `updated_at`.** Nothing updates
   it automatically (we chose not to use triggers, to avoid a second write per
-  UPDATE; see considerations.md). Any UPDATE to a table with an `updated_at`
+  UPDATE; see [considerations.md](considerations.md)). Any UPDATE to a table with an `updated_at`
   column (people, profile_notes, locations, plans, ties, workshops, drawings, poses, pose_presets) should normally include
   `updated_at = ${NOW}`.
 - **Timestamps are ISO text**, e.g. `2026-10-11T21:51:00Z`. In SQL, use the
@@ -1305,7 +1445,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 
 ### Privacy rules
 
-The plan and reasons are in considerations.md ("Privacy and
+The plan and reasons are in [considerations.md](considerations.md) ("Privacy and
 accounts"); [PRIVACY.md](PRIVACY.md) is the policy. Keep it true: when a
 change affects what's collected, stored, readable or kept, update it too.
 
@@ -1314,7 +1454,8 @@ change affects what's collected, stored, readable or kept, update it too.
   Ids, dates and page numbers are fine in URLs.
 - **The CSP is strict** (`public/_headers`): no inline scripts or styles, no
   `style` attributes (use classes in `app.css`), no `eval`, nothing from other
-  sites. Something new (images from `blob:`, a Web Worker) needs its own
+  sites. Only the AAC encoder's Worker file may compile WebAssembly (its
+  own block, `'wasm-unsafe-eval'`; a unit test keeps it the only one). Something new (images from `blob:`, a Web Worker) needs its own
   directive added there, deliberately. `npm run test:ui` fails on any CSP
   violation.
 - **Every input and textarea** (except checkboxes) has `autocomplete="off"`

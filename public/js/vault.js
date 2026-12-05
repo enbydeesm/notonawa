@@ -28,7 +28,7 @@ const policy = trustedTypes?.createPolicy("crypto-worker", {
 let worker = null;
 let unlocked = false;
 let nextId = 0;
-/** @type {Map<number, { resolve: (value: any) => void, reject: (err: Error) => void }>} */
+/** @type {Map<number, { resolve: (value: any) => void, reject: (err: Error) => void, onProgress?: (fraction: number) => void }>} */
 const waiting = new Map();
 /** @type {Set<() => void>} */
 const lockListeners = new Set();
@@ -56,9 +56,10 @@ function start() {
   const url = policy ? policy.createScriptURL(WORKER_URL) : WORKER_URL;
   const started = new Worker(url, { type: "module" });
   started.addEventListener("message", (event) => {
-    const { id, result, error } = event.data;
+    const { id, result, error, progress } = event.data;
     const call = waiting.get(id);
     if (!call) return;
+    if (progress !== undefined) return call.onProgress?.(progress);
     waiting.delete(id);
     if (error === undefined) call.resolve(result);
     else call.reject(error === "wrong-secret" ? new WrongSecret()
@@ -80,13 +81,14 @@ function fail(err) {
  * @param {string} op
  * @param {unknown} args
  * @param {Transferable[]} transfer buffers to hand over (PRF output)
+ * @param {(fraction: number) => void} [onProgress] how far a long operation is
  * @returns {Promise<any>}
  */
-function call(op, args, transfer = []) {
+function call(op, args, transfer = [], onProgress = undefined) {
   const target = start();
   const id = ++nextId;
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
+    waiting.set(id, { resolve, reject, onProgress });
     target.postMessage({ id, op, args }, transfer);
   });
 }
@@ -101,9 +103,10 @@ export function isUnlocked() {
 
 /**
  * Makes the account's first key (or a new one), wrapped for the recovery
- * code and, if given, the passkey's PRF output. Unlocked afterwards.
- * @param {{ userId: string, code: string, prf: ArrayBuffer | null }} args code canonical
- * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null }>}
+ * code and, if given, the passkey's PRF output. Unlocked afterwards. With
+ * escrow, also the key sealed to this site's escrow key, if it has one.
+ * @param {{ userId: string, code: string, prf: ArrayBuffer | null, escrow?: boolean }} args code canonical
+ * @returns {Promise<{ recovery: Wrap, passkey: Wrap | null, escrow: string | null }>}
  */
 export async function setup(args) {
   const wraps = await call("setup", args, args.prf ? [args.prf] : []);
@@ -134,6 +137,17 @@ export async function addWrap(args) {
 }
 
 /**
+ * The key sealed to this site's operator escrow key, given proof (as
+ * addWrap).
+ * @param {{ userId: string, proof: { wrap: Wrap, secret: Secret } }} args
+ * @returns {Promise<string>}
+ * @throws {WrongSecret}
+ */
+export function escrow(args) {
+  return call("escrow", args, buffersIn(args.proof.secret));
+}
+
+/**
  * Signing in on a new device (src/link/), on the new device: a throwaway
  * key pair, its private half kept in the Worker.
  * @returns {Promise<{ publicKey: string, keyHash: string }>}
@@ -146,7 +160,8 @@ export function linkStart() {
  * On the device approving it: the data key sealed to the new device's
  * public key, given proof (as addWrap).
  * @param {{ userId: string, requestId: string, publicKey: string, keyHash: string, proof: { wrap: Wrap, secret: Secret } }} args
- * @returns {Promise<string>}
+ * @returns {Promise<{ sealed: string, code: string }>} the sealed key, and
+ *   the code to type on the new device
  * @throws {WrongSecret}
  */
 export function linkSeal(args) {
@@ -160,6 +175,16 @@ export function linkSeal(args) {
  */
 export async function linkOpen(args) {
   await call("linkOpen", args);
+}
+
+/**
+ * The code the approving device shows, typed on the new device: the key it
+ * opened is trusted only if it matches. Three wrong tries forget it.
+ * @param {{ code: string }} args
+ * @returns {Promise<{ ok: boolean, triesLeft: number }>}
+ */
+export function linkConfirm(args) {
+  return call("linkConfirm", args);
 }
 
 /**
@@ -333,12 +358,13 @@ export function openShareThumb(args) {
 /**
  * A share's photo or video sealed as one of mine, bound to mediaId, as the
  * object to upload (the Worker fetches and opens it). Throws CantOpen if it
- * won't open.
+ * won't open. Its mime is what the bytes are: the mark makes a photo JPEG.
  * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", mediaId: string }} args
- * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number }>}
+ * @param {(fraction: number) => void} [onProgress] how far a video is
+ * @returns {Promise<{ body: ArrayBuffer, thumbBytes: number, mime: string }>}
  */
-export function adoptShareFile(args) {
-  return call("adoptShareFile", args);
+export function adoptShareFile(args, onProgress) {
+  return call("adoptShareFile", args, [], onProgress);
 }
 
 /**
@@ -451,12 +477,14 @@ export function reshareFile(args) {
 
 /**
  * A share's photo or video sealed as one of my v3 files (format 2), under
- * a new key. Throws CantOpen if it won't open.
+ * a new key, with its mime as adoptShareFile's. Throws CantOpen if it
+ * won't open.
  * @param {{ shareId: string, key: string, fileId: string, kind: "photo" | "video", newFileId: string }} args
- * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number }>}
+ * @param {(fraction: number) => void} [onProgress] how far a video is
+ * @returns {Promise<{ key: string, body: ArrayBuffer, thumbBytes: number, mime: string }>}
  */
-export function adoptShareAsFile(args) {
-  return call("adoptShareAsFile", args);
+export function adoptShareAsFile(args, onProgress) {
+  return call("adoptShareAsFile", args, [], onProgress);
 }
 
 /**
@@ -487,6 +515,26 @@ export function sealAcceptance(args) {
  */
 export function openAcceptance(args) {
   return call("openAcceptance", args, [args.sealed]);
+}
+
+/**
+ * A challenge to a contact, sealed to their pinned key: they prove they
+ * hold it by sending the nonce back (crypto/pair.js).
+ * @param {{ theirKey: string, theirUser: string }} args
+ * @returns {Promise<{ sealed: string, nonce: string }>}
+ */
+export function sealChallenge(args) {
+  return call("sealChallenge", args);
+}
+
+/**
+ * A contact's challenge to me, opened with my identity key (openIdentity
+ * first): the nonce to send back. Throws CantOpen unless it's from them.
+ * @param {{ sealed: string, fromUser: string }} args
+ * @returns {Promise<string>}
+ */
+export function openChallenge(args) {
+  return call("openChallenge", args);
 }
 
 /**

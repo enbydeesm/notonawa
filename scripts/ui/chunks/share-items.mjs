@@ -3,10 +3,18 @@
 // for me, the code), and a second adds them (/open): who's who (Me, one of
 // my people, or a new person even when one of mine has the name), which of
 // my locations and plans the tie's are, its drawing and photo, and one that
-// looks like it's already in the journal, added again as another copy.
+// looks like it's already in the journal, added again as another copy. The
+// photo comes out with an invisible mark, logged, that a screenshot keeps.
+// Then a third account adds a shared video, with the mark in its frames.
 
-import { check, freshAccount, go, loadPage, run } from "../harness.mjs";
+import { check, freshAccount, go, loadPage, run, send, sql, workDir } from "../harness.mjs";
 import { seedJournal, seedTie } from "../seed.mjs";
+import { decodeMark, decodeVideo } from "../../mark/decode.mjs";
+import { readVideoFrames } from "../../mark/pixels.mjs";
+import { markIdHex, openMarkRecord } from "../../../public/js/crypto/mark.js";
+import { openSeedFile, LOCALHOST_PASSPHRASE } from "../../escrow-lib.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 // Opens a share's link in a fresh load of the page (see shares.mjs).
 async function openLink(/** @type {string} */ link) {
@@ -39,12 +47,22 @@ export default async function () {
   const tieId = await seedTie(ids);
   await run(`
     await store.addDrawing({ tie_id: ${JSON.stringify(tieId)} }, { data: { v: 1, strokes: [{ c: "red", w: 2, p: [10, 20, 30, 40] }] }, caption: "The wrap" });
-    // A photo, drawn here (as photo-prep.js would leave one) and uploaded.
-    const canvas = new OffscreenCanvas(40, 30);
-    const g = canvas.getContext("2d"); g.fillStyle = "#c33"; g.fillRect(0, 0, 40, 30);
-    const full = await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer();
+    // A photo, drawn here (as photo-prep.js would leave one) and uploaded:
+    // large enough, and with enough in it, for its mark to read back. It is
+    // WebP, as Chrome prepares photos, with flat areas: Chrome's WebP
+    // encoder removes a mark from those, so the added copy must be JPEG.
+    const canvas = new OffscreenCanvas(900, 600);
+    const g = canvas.getContext("2d");
+    const light = g.createLinearGradient(0, 0, 900, 600);
+    light.addColorStop(0, "#c33"); light.addColorStop(1, "#fd9");
+    g.fillStyle = light; g.fillRect(0, 0, 900, 600);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = "hsl(" + i * 30 + " 50% " + (30 + i * 4) + "%)";
+      g.beginPath(); g.arc(80 + i * 70, 150 + (i % 4) * 100, 40 + (i % 3) * 25, 0, 7); g.fill();
+    }
+    const full = await (await canvas.convertToBlob({ type: "image/webp", quality: 0.82 })).arrayBuffer();
     const { uploadPhoto } = await import("/js/store/index.js");
-    await uploadPhoto({ item: { tie_id: ${JSON.stringify(tieId)} }, prepared: { thumb: full.slice(0), full, mime: "image/jpeg" }, caption: "Front" });
+    await uploadPhoto({ item: { tie_id: ${JSON.stringify(tieId)} }, prepared: { thumb: full.slice(0), full, mime: "image/webp" }, caption: "Front" });
     // Its cost and event link are sealed, as the form seals them.
     await store.saveWorkshop(null, ({ title: "Floor intensive", start_date: "2026-03-01", end_date: "2026-03-02",
       cost: "EUR 180.00", event_url: "https://example.com/floor-intensive",
@@ -79,7 +97,7 @@ export default async function () {
   "The name shared for the 'Me' rows on this tie.", 0,
   false, "7d", "one", [],
   [["Send to connection", "Share with link"], true, true, false, "true"]]);
-  check("it needs a name for me while people are shared", await run(`
+  check("T27: it needs a name for me while people are shared", await run(`
     set("#share-item-label", "For Sam"); $("#share-item-make").click(); await calm(500);
     return $("#share-item-status").textContent;`), "Couldn't share it: Type the name to show for you.");
   const tieLink = await run(`${MAKE({ "#share-item-my-name": "Jude", "#share-item-album_url": false, "#share-item-uses": "any" })}
@@ -164,6 +182,57 @@ export default async function () {
   [["The tie is in your journal.", "/"], "Floor session", "floor", 45, 4, "Smooth transitions", null, mine.studio, ["Futomomo"], ["Hip harness"],
     ["Jude top", "Me bottom"], 2, [[1, "The wrap"]], [["photo", "image/jpeg", "Front", false]], true]);
 
+  // A screenshot of the added photo, shown at 70 %, holds its mark: logged,
+  // and opened with the offline key (the localhost one) to this account and
+  // this share's file.
+  const shown = await run(`
+    const [tie] = (await store.findTies({})).ties;
+    const [photo] = await store.listMedia({ tie_id: tie.id });
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(new Blob([await store.openMediaPart(photo, "full")], { type: "image/jpeg" }));
+    await img.decode();
+    img.style.width = Math.round(img.naturalWidth * 0.7) + "px";
+    img.style.position = "fixed"; img.style.left = "0"; img.style.top = "0"; img.style.zIndex = "99999";
+    document.body.append(img);
+    await wait(100);
+    return { width: img.width, height: img.height };`);
+  const shot = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, ...shown, scale: 1 } });
+  const pixels = await run(`
+    const png = Uint8Array.from(atob("${shot.result.data}"), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([png], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const g = canvas.getContext("2d"); g.drawImage(bitmap, 0, 0);
+    const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    let text = "";
+    for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
+    document.querySelector("body > img:last-child")?.remove();
+    return { width: bitmap.width, height: bitmap.height, data: btoa(text) };`);
+  const found = decodeMark({ ...pixels, data: new Uint8ClampedArray(Buffer.from(pixels.data, "base64")) });
+  const markId = found ? markIdHex(found.id) : "";
+  const [logged] = markId ? sql(`SELECT sealed FROM marks WHERE id = '${markId}'`) : [];
+  const seed = await openSeedFile(readFileSync(new URL("../../mark/localhost.enc", import.meta.url)), LOCALHOST_PASSPHRASE);
+  const record = logged ? await openMarkRecord(logged.sealed, markId, seed) : null;
+  const [newest] = sql("SELECT id FROM users ORDER BY created_at DESC, rowid DESC LIMIT 1");
+  check("P30: a screenshot of the added photo holds its mark, logged, which opens offline to this account and this share",
+    [Boolean(found), Boolean(logged), record?.user === newest.id, record?.share === tieLink.slice(6, 28)],
+    [true, true, true, true]);
+
+  // With the mark log out of order, the shared photo does not open: a mark
+  // that the log does not hold is no use. The table comes back after.
+  const marksBefore = sql("SELECT count(*) AS n FROM marks")[0].n;
+  sql("ALTER TABLE marks RENAME TO marks_off");
+  try {
+    await openLink(tieLink);
+    check("T55: when the mark log refuses, the shared photo does not open, and no mark is logged", await run(`
+      ${OPENED}
+      await calm(3000);
+      return [$("#open-title")?.textContent, document.querySelectorAll("#open-thumbs .photo-thumb").length, document.querySelectorAll("#open-thumbs img").length];`),
+    ["Floor session", 1, 0]);
+  } finally {
+    sql("ALTER TABLE marks_off RENAME TO marks");
+  }
+  check("…and the log holds no new row", sql("SELECT count(*) AS n FROM marks")[0].n, marksBefore);
+
   // The same tie again, all from my journal now: it looks like it's there already.
   const newJude = await run(`return (await store.listItems("people", "false")).find((p) => p.name === "Jude" && p.id !== ${JSON.stringify(mine.jude)}).id;`);
   await openLink(tieLink);
@@ -209,4 +278,89 @@ export default async function () {
     "Sam Top · educator", "Jude Bottom · participant · shared this", "Cost: €180", "https://example.com/floor-intensive"],
   "The workshop is in your journal.", "Floor intensive", [["me", "top"]], [["Jude", "bottom"]],
   [true, true, "EUR 180.00", "https://example.com/floor-intensive"]]);
+
+  // A shared video: Sam makes a tie with a 3-second clip (with sound) and
+  // shares it, and a new account adds it. The page says how far it is, and
+  // nothing about why it takes a while. Each frame comes out with the mark.
+  await go("/");
+  await run(`
+    const mb = await import("/js/vendor/mediabunny.js");
+    const canvas = new OffscreenCanvas(854, 480); const g = canvas.getContext("2d");
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
+    const video = new mb.CanvasSource(canvas, { codec: "avc", bitrate: 2e6 });
+    output.addVideoTrack(video, { frameRate: 30 });
+    await (await import("/js/aac-support.js")).canEncodeAac({ numberOfChannels: 2, sampleRate: 48000, bitrate: 128000 });
+    const audio = new mb.AudioBufferSource({ codec: "aac", bitrate: 128000 });
+    output.addAudioTrack(audio);
+    await output.start();
+    for (let i = 0; i < 90; i++) {
+      const light = g.createLinearGradient(0, 0, 854, 480);
+      light.addColorStop(0, "#c33"); light.addColorStop(1, "#fd9");
+      g.fillStyle = light; g.fillRect(0, 0, 854, 480);
+      for (let k = 0; k < 12; k++) {
+        g.fillStyle = "hsl(" + k * 30 + " 50% " + (30 + k * 4) + "%)";
+        g.beginPath(); g.arc(60 + k * 66 + i * 2, 120 + (k % 4) * 90, 35 + (k % 3) * 20, 0, 7); g.fill();
+      }
+      await video.add(i / 30, 1 / 30);
+    }
+    const sound = new AudioBuffer({ length: 48000 * 3, numberOfChannels: 2, sampleRate: 48000 });
+    const wave = sound.getChannelData(0); for (let i = 0; i < wave.length; i++) wave[i] = Math.sin(i / 20) * 0.2;
+    await audio.add(sound);
+    await output.finalize();
+    const { prepareVideo } = await import("/js/video-prep.js");
+    const prepared = await prepareVideo(new File([output.target.buffer], "clip.mp4", { type: "video/mp4" }));
+    const tieId = await store.saveTie(null, { title: "Video tie", tie_type: "floor", tie_date: "2026-04-01" });
+    const { uploadPhoto } = await import("/js/store/index.js");
+    await uploadPhoto({ item: { tie_id: tieId }, prepared, caption: "Clip" });`);
+  await go("/");
+  const videoLink = await run(`
+    for (let i = 0; i < 50 && !$(".tie-card"); i++) await wait(100);
+    [...document.querySelectorAll(".tie-card")].find((c) => c.querySelector(".tie-title")?.textContent === "Video tie").querySelector(".tie-date").click();
+    for (let i = 0; i < 50 && !$("#tie-share"); i++) await wait(100);
+    $("#tie-share").click();
+    for (let i = 0; i < 50 && !$("#share-item-make"); i++) await wait(100);
+    if ($("#share-item-link-part").hidden) $("#share-item-to-link").click();
+    set("#share-item-label", "Video");
+    $("#share-item-make").click();
+    // Its video is sealed again for the share and uploaded: longer than a photo.
+    for (let i = 0; i < 300 && !$("#share-code-link") && !/^Couldn.t/.test($("#share-item-status")?.textContent ?? ""); i++) await wait(100);
+    if (!$("#share-code-link")) return "Not made: " + $("#share-item-status")?.textContent;
+    const full = $("#share-code-link").value;
+    $("#share-code-done").click(); await calm(200);
+    return full.slice(full.indexOf("/open"));`);
+  if (!videoLink.startsWith("/open")) throw new Error(videoLink);
+  await freshAccount();
+  await openLink(videoLink);
+  const adopted = await run(`
+    ${OPENED}
+    // Every line the message shows while it adds the video.
+    const said = new Set();
+    const watch = new MutationObserver(() => said.add($("#open-message").textContent));
+    watch.observe($("#open-message"), { childList: true, characterData: true, subtree: true });
+    $("#open-add").click();
+    for (let i = 0; i < 600 && !$("#open-done") && !$("#open-message.error"); i++) await wait(100);
+    watch.disconnect();
+    const [tie] = (await store.findTies({})).ties;
+    const [media] = await store.listMedia({ tie_id: tie.id });
+    const bytes = new Uint8Array(await store.openMediaPart(media, "full"));
+    const mb = await import("/js/vendor/mediabunny.js");
+    const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BufferSource(bytes.slice().buffer) });
+    const tracks = [!!(await input.getPrimaryVideoTrack()), !!(await input.getPrimaryAudioTrack())];
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { done: $("#open-done")?.textContent, said: [...said], kind: media.kind, tracks, bytes: btoa(text) };`);
+  const file = path.join(workDir, "shared-video.mp4");
+  writeFileSync(file, Buffer.from(adopted.bytes, "base64"));
+  const inVideo = decodeVideo(await readVideoFrames(file));
+  const videoMark = inVideo ? markIdHex(inVideo.id) : "";
+  const [videoLogged] = videoMark ? sql(`SELECT sealed FROM marks WHERE id = '${videoMark}'`) : [];
+  const videoRecord = videoLogged ? await openMarkRecord(videoLogged.sealed, videoMark, seed) : null;
+  const [adopter] = sql("SELECT id FROM users ORDER BY created_at DESC, rowid DESC LIMIT 1");
+  check("a shared video is added with its picture and sound, and the message says how far it is, in the usual words",
+    [adopted.done, adopted.kind, adopted.tracks, adopted.said.some((t) => /^Adding its visuals… 1 of 1 \(\d+ %\)$/.test(t)),
+      adopted.said.filter((t) => /mark|watermark|trace|track/i.test(t))],
+    ["The tie is in your journal.", "video", [true, true], true, []]);
+  check("P30: the added video holds its mark in its frames, logged, which opens offline to this account and this share",
+    [Boolean(inVideo), Boolean(videoLogged), videoRecord?.user === adopter.id, videoRecord?.share === videoLink.slice(6, 28)],
+    [true, true, true, true]);
 }

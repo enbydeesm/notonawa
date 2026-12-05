@@ -103,6 +103,13 @@ describe("planConversion", () => {
     expect(after.settings).toEqual({ top_label: "Rigger", bottom_label: null, default_shape: [50, 50, 50, 170], scene_names: null, location_cards: null });
   });
 
+  it("P26: carries the two name settings into the sealed settings record", () => {
+    const withNames = { ...doc, account: { ...doc.account, settings: { ...doc.account.settings, scene_names: "only", location_cards: "nickname" } } };
+    const planned = planConversion(withNames, presetIds, ids, NOW);
+    const settings = planned.records.find((/** @type {any} */ r) => r.kind === "settings");
+    expect(settings?.body).toMatchObject({ scene_names: "only", location_cards: "nickname" });
+  });
+
   it("makes every record within its kind's rules, nothing unconverted", () => {
     for (const r of records) expect(recordProblems(r.kind, r.body, { id: r.id }), `${r.kind} ${r.id}`).toEqual([]);
     expect(plan.unconverted).toBe(0);

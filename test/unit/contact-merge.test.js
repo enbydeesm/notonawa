@@ -14,7 +14,7 @@ const THEIRS = {
 };
 
 describe("fieldChoices", () => {
-  it("asks only where theirs differs, keeping my name for them and taking the rest of theirs", () => {
+  it("T46: asks only where theirs differs, keeping my name for them and taking the rest of theirs", () => {
     expect(fieldChoices(MINE, THEIRS, (role) => role.toUpperCase())).toEqual([
       { field: "name", label: "Name", mine: "Jude B", theirs: "Jude", choice: "mine" },
       { field: "pronouns", label: "Pronouns", mine: "she/her", theirs: "they/them", choice: "theirs" },
@@ -41,7 +41,7 @@ describe("newAliases", () => {
 });
 
 describe("mergedPerson", () => {
-  it("takes what was chosen, adds their new names, replaces About, and never touches my notes", () => {
+  it("T46: takes what was chosen, adds their new names, replaces About, and never touches my notes", () => {
     const choices = fieldChoices(MINE, THEIRS);
     expect(mergedPerson(MINE, THEIRS, choices, "add", "2026-10-24")).toEqual({
       name: "Jude B", pronouns: "they/them", notes: "Met at Shibari Fest", default_role: "top", is_educator: true,
@@ -51,7 +51,7 @@ describe("mergedPerson", () => {
     });
   });
 
-  it("keeps mine where I chose to, and can replace or keep the names", () => {
+  it("T46: keeps mine where I chose to, and can replace or keep the names", () => {
     const keepAll = fieldChoices(MINE, THEIRS).map((c) => ({ ...c, choice: /** @type {const} */ ("mine") }));
     const kept = mergedPerson(MINE, THEIRS, keepAll, "keep", "2026-10-24");
     expect(kept).toMatchObject({ name: "Jude B", pronouns: "she/her", default_role: "top", is_educator: false, based_in: null, aliases: MINE.aliases });

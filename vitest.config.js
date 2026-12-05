@@ -14,14 +14,9 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // A throwaway backup key for the tests, so the daily job's backup runs (and
-// is tested) without the real key from wrangler.jsonc. 2048 bits: quick to
-// make, and nothing it seals is kept.
-const backupKeys = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
-  { name: "RSA-OAEP", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
-  true, ["encrypt", "decrypt"],
-));
-const { kty, n, e } = /** @type {JsonWebKey} */ (await crypto.subtle.exportKey("jwk", backupKeys.publicKey));
-const TEST_BACKUP_PUBLIC_KEY = JSON.stringify({ kty, n, e, alg: "RSA-OAEP-256" });
+// is tested) without the real key from wrangler.jsonc. Nothing it seals is kept.
+const { newBackupKeys } = await import("./src/backup/crypto.js");
+const TEST_BACKUP_PUBLIC_KEY = (await newBackupKeys()).publicKey;
 
 // Throwaway push keys (VAPID), so the Worker's sending runs in the tests,
 // to push services faked by each test (test/api/push.test.js).

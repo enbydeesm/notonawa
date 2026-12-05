@@ -85,7 +85,7 @@ describe("writing records", () => {
     expect((await sync(other.cookie)).body.changes[0].version).toBe(1);
   });
 
-  it("deletes leave a marker, free their files, and the id can't come back", async () => {
+  it("P8: deletes leave a marker, free their files, and the id can't come back", async () => {
     const { id, cookie } = await v2User();
     await sql("INSERT INTO files (id, owner_id, kind, thumb_bytes, bytes) VALUES ('f1', ?1, 'photo', 10, 100)", id).run();
     await save(cookie, { writes: [write("a")] });
@@ -103,7 +103,7 @@ describe("writing records", () => {
     expect((await save(cookie, { deletes: [{ id: "a", kind: "tie", base_version: 1 }] })).body.stale).toEqual(["a"]);
   });
 
-  it("refuses what isn't sealed, a batch too big, an id twice, or an unknown kind", async () => {
+  it("T24, P3: refuses what isn't sealed, a batch too big, an id twice, or an unknown kind", async () => {
     const { cookie } = await v2User();
     for (const bad of [
       { writes: [{ ...write("a"), body: "plain text" }] },
@@ -119,7 +119,7 @@ describe("writing records", () => {
     }
   });
 
-  it("refuses writes once the account is over its 1 GB, but still lets it delete", async () => {
+  it("T37: refuses writes once the account is over its 1 GB, but still lets it delete", async () => {
     const { id, cookie } = await v2User();
     await save(cookie, { writes: [write("a")] });
     await sql("INSERT INTO files (id, owner_id, kind, thumb_bytes, bytes) VALUES ('big', ?1, 'photo', 0, ?2)", id, 1024 * 1024 * 1024).run();
@@ -129,7 +129,7 @@ describe("writing records", () => {
     expect((await save(cookie, { deletes: [{ id: "a", kind: "tie", base_version: 1 }] })).status).toBe(200);
   });
 
-  it("counts records toward the quota", async () => {
+  it("T37: counts records toward the quota", async () => {
     const { id, cookie } = await v2User();
     await save(cookie, { writes: [write("a")] });
     const bytes = await sql("SELECT bytes FROM records WHERE id = 'a'").first("bytes");

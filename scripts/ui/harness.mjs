@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { IDLE_TRACKER, WAIT_HELPERS } from "./idle.mjs";
+import { localConfig, readWranglerConfig } from "../local-config.mjs";
 
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 // Several walkthroughs can run at once (scripts/ui-smoke.mjs --jobs), each
@@ -155,24 +156,14 @@ if (migrate.status !== 0) {
   process.exit(1);
 }
 
-// The app's own wrangler.jsonc, with a higher sign-in rate limit: every page
-// load here locks the journal and unlocking signs in, so this walkthrough
-// signs in far more often a minute than a person would (the limit itself is
-// tested in test/api/auth.test.js). Paths are made absolute, as the copy
-// lives in the work folder. Only whole-line comments are stripped (the file
-// has URLs with // in them).
+// The app's own wrangler.jsonc, local only (scripts/local-config.mjs: the
+// walkthrough must never touch the real database or bucket), with a higher
+// sign-in rate limit: every page load here locks the journal and unlocking
+// signs in, so this walkthrough signs in far more often a minute than a
+// person would (the limit itself is tested in test/api/auth.test.js).
 const projectDir = path.resolve(import.meta.dirname, "../..");
-const config = JSON.parse(readFileSync(path.join(projectDir, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
-config.main = path.join(projectDir, config.main);
-config.assets.directory = path.join(projectDir, config.assets.directory);
+const config = localConfig(readWranglerConfig(readFileSync(path.join(projectDir, "wrangler.jsonc"), "utf8")), { projectDir, port: PORT });
 config.ratelimits = config.ratelimits.map((r) => ({ ...r, simple: { ...r.simple, limit: 1000 } }));
-for (const db of config.d1_databases) db.migrations_dir = path.join(projectDir, "migrations");
-// Local D1 and R2 only: wrangler.jsonc marks them remote for `npm run dev`,
-// and this walkthrough must never touch the real ones.
-for (const binding of [...config.d1_databases, ...config.r2_buckets]) delete binding.remote;
-// wrangler dev rewrites each request's Origin to dev.host (see wrangler.jsonc),
-// so it must be this walkthrough's own address.
-config.dev = { ...config.dev, host: `localhost:${PORT}` };
 // The format new accounts start in (npm run test:ui -- --format 2):
 // every chunk signs up its own account, so this runs the whole walkthrough
 // on format 1 or format 2 journals.
@@ -217,6 +208,12 @@ const targets = await (await waitFor(`http://127.0.0.1:${DEBUG_PORT}/json`, "Chr
  */
 
 export const consoleErrors = [];
+/**
+ * Requests the page sent while Network is enabled (send("Network.enable")):
+ * each one's address and body, for checks that something never leaves.
+ * @type {{ url: string, body: string }[]}
+ */
+export const sentRequests = [];
 
 /**
  * Connects to a DevTools target.
@@ -247,6 +244,9 @@ async function connect(url, name) {
     // Network ones are left out: some steps get a 400 on purpose.
     if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error" && msg.params.entry.source !== "network") {
       note(msg.params.entry.text);
+    }
+    if (msg.method === "Network.requestWillBeSent") {
+      sentRequests.push({ url: msg.params.request.url, body: msg.params.request.postData ?? "" });
     }
     // An alert() blocks the page (and so the step waiting on it): note it as
     // an error and dismiss it.
@@ -454,7 +454,14 @@ const PAGE_HELPERS = `
   };
   // People's and Locations' cards: each name is a button that opens its dialog.
   const personNames = () => [...document.querySelectorAll(".name-button")].map((b) => b.textContent);
-  const openPerson = async (name) => { [...document.querySelectorAll(".name-button")].find((b) => b.textContent === name).click(); await calm(500); };
+  // The list may still be loading on a busy machine: wait for the row, at most 30 seconds.
+  const openPerson = async (name) => {
+    const find = () => [...document.querySelectorAll(".name-button")].find((b) => b.textContent === name);
+    for (let i = 0; i < 300 && !find(); i++) await wait(100);
+    const button = find();
+    if (!button) throw new Error("No " + name + " in People: " + personNames().join(", ") + " (" + location.pathname + ") " + JSON.stringify(($("#view")?.innerText ?? "").slice(0, 300)) + " " + document.title);
+    button.click(); await calm(500);
+  };
   const openItem = openPerson;
   // A person's card: name, pronouns, role tag, educator's cap, the rows under the name, and how many buttons.
   const personCard = (name) => {
@@ -519,13 +526,15 @@ export async function go(pagePath, { unlock = true } = {}) {
   await loadPage(pagePath);
   await run("await calm(1200);");
   if (!unlock) return;
-  // Steps through Unlock until it's gone (up to 10 seconds), rather than
-  // guessing how long a sign-in takes.
+  // Steps through Unlock until it's gone (up to 20 seconds), rather than
+  // guessing how long a sign-in takes. A busy machine can still have an
+  // empty view here, with Unlock yet to come: done only once a view shows.
   const state = await run(`
     let usedPasskey = false, usedCode = false;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       const choose = $("#unlock-choose"), code = $("#unlock-code");
-      if (!choose) return "done";
+      if (!choose && $("#view")?.childElementCount) return "done";
+      if (!choose) { await wait(100); continue; }
       if (!choose.hidden && !usedPasskey) { usedPasskey = true; $("#unlock-passkey").click(); }
       if (!code.hidden && !usedCode) {
         usedCode = true; $("#unlock-code-input").value = ${JSON.stringify(account.currentCode)}; $("#unlock-code-form button[type=submit]").click();

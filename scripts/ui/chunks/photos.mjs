@@ -1,6 +1,6 @@
 // The walkthrough's photos chunk. Photos on ties and plans: prepared and sealed on the device, ordered, captioned, deleted.
 
-import { check, send, freshAccount, go, run, skip } from "../harness.mjs";
+import { check, send, freshAccount, go, run } from "../harness.mjs";
 
 export default async function () {
   await freshAccount();
@@ -50,7 +50,7 @@ export default async function () {
     const after = at();
     $("#tie-photo-close").click(); await calm(300);
     return [first, before[0] > 50, Math.abs(before[0] - after[0]) < 3, Math.abs(before[1] - after[1]) < 3];`), [[true, true], true, true, true]);
-  check("opened on the device: shrunk, with no metadata left", await run(`
+  check("P6: opened on the device: shrunk, with no metadata left", await run(`
     $("#tie-visuals .photo-thumb").click(); await calm(1500);
     const img = $("dialog[open] .photo-full");
     // The bytes shown, read through the app (the CSP's connect-src keeps
@@ -91,7 +91,7 @@ export default async function () {
       [true, true, true]);
   }
   await send("Emulation.clearDeviceMetricsOverride", {});
-  check("a caption is saved encrypted and shown under the thumbnail", await run(`
+  check("P15: a caption is saved encrypted and shown under the thumbnail", await run(`
     set("#tie-photo-caption", "  Front view  "); $("#tie-photo-save-caption").click(); await calm(1000);
     const shown = $("#tie-visuals figcaption")?.textContent;
     [...document.querySelectorAll("dialog[open]")].pop().querySelector(".dialog-cancel, [aria-label=Close]").click(); await calm(300);
@@ -166,7 +166,7 @@ export default async function () {
     await drag("mouse", 0), [true, ["Front view", ""], [false, true], 0]);
   check("…with a finger after holding it still, too", await drag("touch", 500), [true, ["", "Front view"], [true, false], 0]);
   check("…but a finger moving straight away scrolls instead", await drag("touch", 0), [false, ["", "Front view"], [true, false], 0]);
-  check("locking revokes the photos shown", await run(`
+  check("T28: locking revokes the photos shown", await run(`
     const src = $("#tie-visuals .photo-thumb img").src;
     const loads = (url) => new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(true); i.onerror = () => resolve(false); i.src = url; });
     const before = await loads(src);
@@ -205,25 +205,27 @@ export default async function () {
     return [shown, photo.mime, res, (await rawPart(photo.id, "thumb")).status];`),
     [1, "image/webp", 204, 404]);
 
-  // Videos need Chrome to encode AAC sound, which Chrome on Claude's cloud
-  // machine (Linux) can't. There, and only there, they're skipped and said
-  // so, not failed; anywhere else (a Mac) they always run.
-  const aac = await run(`return (await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 })).supported;`);
-  if (!aac && process.env.CLAUDE_CODE_REMOTE === "true") {
-    skip("videos", "Chrome on Claude's cloud machine can't encode AAC sound");
-    return;
-  }
+  // Whether this Chrome encodes AAC sound itself; where it can't (Linux), the
+  // app's own encoder does (aac-support.js), and the clips here use it too.
+  const nativeAac = await run(`return (await AudioEncoder.isConfigSupported({ codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 })).supported;`);
 
   // Videos. A clip made here as a camera would: an MP4 with sound, its
   // metadata tags and track names holding made-up secrets (made with the
   // app's own copy of mediabunny, as there's no camera here).
-  const makeClip = ({ seconds, width, height, fps, sound, rotation = 0, sampleRate = 48000 }) => run(`
+  // (The page's list of what it fetched is emptied first: it keeps only 250,
+  // so a check can see whether the app's AAC encoder was loaded.)
+  const makeClip = ({ seconds, width, height, fps, sound, rotation = 0, sampleRate = 48000, soundCodec = "aac" }) => run(`
+    performance.clearResourceTimings();
     const mb = await import("/js/vendor/mediabunny.js");
     const canvas = new OffscreenCanvas(${width}, ${height}); const ctx = canvas.getContext("2d");
     const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target: new mb.BufferTarget() });
     const video = new mb.CanvasSource(canvas, { codec: "avc", bitrate: 1e6 });
     output.addVideoTrack(video, { name: "SECRET-DEVICE", frameRate: ${fps}, rotation: ${rotation} });
-    const audio = ${sound} ? new mb.AudioBufferSource({ codec: "aac", bitrate: 128000 }) : null;
+    const aac = ${JSON.stringify(soundCodec)} === "aac";
+    if (${sound} && aac && !(await (await import("/js/aac-support.js")).canEncodeAac({ numberOfChannels: 2, sampleRate: ${sampleRate}, bitrate: 128000 }))) {
+      throw new Error("no AAC encoder");
+    }
+    const audio = ${sound} ? new mb.AudioBufferSource({ codec: ${JSON.stringify(soundCodec)}, ...(aac ? { bitrate: 128000 } : {}) }) : null;
     if (audio) output.addAudioTrack(audio, { name: "SECRET-MIC" });
     output.setMetadataTags({ title: "SECRET-TITLE", comment: "SECRET-GPS-48.8584N", date: new Date("2020-01-02T03:04:05Z") });
     await output.start();
@@ -267,7 +269,7 @@ export default async function () {
   check("the server only has it encrypted, as an MP4 video", await run(`${listedVideo}
     const sealed = new TextDecoder("latin1").decode(await (await rawPart(video.id, "full")).arrayBuffer());
     return [video.kind, video.mime, sealed.includes("ftyp"), sealed.includes("SECRET")];`), ["video", "video/mp4", false, false]);
-  check("opened on the device: 480p with its sound, and none of the clip's metadata", await run(`${listedVideo}
+  check("P6: opened on the device: 480p with its sound, and none of the clip's metadata", await run(`${listedVideo}
     const bytes = await store.openMediaPart(video, "full");
     const text = new TextDecoder("latin1").decode(bytes);
     const mb = await import("/js/vendor/mediabunny.js");
@@ -279,6 +281,8 @@ export default async function () {
       await track.getCodec(), await sound?.getCodec(), await track.getName(), await sound?.getName(),
       [tags.title, tags.comment, tags.date].filter(Boolean).length, /SECRET|48\\.8584/.test(text)];`),
     ["ftyp", 854, 480, 2, "avc", "aac", null, null, 0, false]);
+  check(`its sound was encoded ${nativeAac ? "by Chrome itself, so the app's own encoder wasn't loaded" : "by the app's own encoder, Chrome having none"}`,
+    await run(`return performance.getEntriesByType("resource").some((e) => e.name.endsWith("/js/vendor/aac-encoder.js"));`), !nativeAac);
   check("the viewer plays it from a blob: URL, with its speeds; 1.5× sets the speed", await run(`
     $("#tie-visuals .photo-thumb").click();
     const video = $("#tie-video");
@@ -300,8 +304,10 @@ export default async function () {
     const bytes = await store.openMediaPart(video, "full");
     const track = await new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BufferSource(bytes) }).getPrimaryVideoTrack();
     return [await track.getDisplayWidth(), await track.getDisplayHeight(), await track.getRotation()];`), [480, 854, 0]);
-  // A browser that can't encode the sound (as if AudioEncoder refused AAC;
-  // a sample rate not checked yet, as the answers are remembered) asks.
+  // Sound that can't be encoded asks first: Chrome's own encoder refusing it
+  // (as if AudioEncoder refused AAC), and ours too, as this clip's sound is
+  // at a sample rate FFmpeg's AAC encoder doesn't take (37,800 Hz, kept as
+  // PCM), not checked before (mediabunny remembers its answers).
   const pickSilent = (answer) => run(`
     window.__realAudioCheck ??= AudioEncoder.isConfigSupported;
     AudioEncoder.isConfigSupported = async (config) => ({ supported: false, config });
@@ -319,7 +325,8 @@ export default async function () {
     AudioEncoder.isConfigSupported = window.__realAudioCheck;
     return [text, document.querySelectorAll("#tie-visuals .video-badge").length - before, $("#tie-visuals-message").textContent];`);
   check("when the sound can't be encoded, it asks first; Cancel leaves the clip out",
-    await makeClip({ seconds: 1, width: 640, height: 360, fps: 30, sound: true, sampleRate: 44100 }) && await pickSilent("Cancel"),
+    await makeClip({ seconds: 1, width: 640, height: 360, fps: 30, sound: true, sampleRate: 37800, soundCodec: "pcm-s16" })
+      && await pickSilent("Cancel"),
     [["This browser can't encode the sound in clip.mp4, so it can only be uploaded silent. To keep its sound, add it from the latest Chrome or Safari instead.",
       ["Upload without sound", "Cancel"]], 0, "clip.mp4: Not added, as this browser could only upload it without its sound."]);
   check("…and \"Upload without sound\" uploads it silent", await pickSilent("Upload without sound") && await run(`

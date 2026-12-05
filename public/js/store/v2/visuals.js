@@ -108,12 +108,13 @@ export async function shareFileObject({ shareId, linkKey, file }) {
  * uploaded, then listed last on the item.
  * @param {{ target: Item, shareId: string, linkKey: string,
  *   visual: { file: string, kind: "photo" | "video", mime: string, caption: string | null } }} args
+ * @param {(fraction: number) => void} [onProgress] how far a video is
  */
-export async function adoptSharedMedia({ target, shareId, linkKey, visual }) {
+export async function adoptSharedMedia({ target, shareId, linkKey, visual }, onProgress) {
   itemOf(target);
   const id = newId();
-  const sealed = await adoptShareAsFile({ shareId, key: linkKey, fileId: visual.file, kind: visual.kind, newFileId: id });
-  await addFile({ item: target, id, kind: visual.kind, mime: visual.mime, caption: captionOf(visual.caption), ...sealed });
+  const sealed = await adoptShareAsFile({ shareId, key: linkKey, fileId: visual.file, kind: visual.kind, newFileId: id }, onProgress);
+  await addFile({ item: target, id, kind: visual.kind, caption: captionOf(visual.caption), ...sealed });
 }
 
 /**

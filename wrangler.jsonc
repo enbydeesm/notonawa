@@ -22,10 +22,10 @@
 	// domain means everyone adds a new passkey there (with their recovery
 	// code). ORIGIN is the site's address; writes from anywhere else are
 	// refused. Local values are in .dev.vars.
-	// BACKUP_PUBLIC_KEY: the public half of the backup key pair (made with
-	// `node scripts/backup-keys.mjs`), as one line of JSON. Public, so it can
-	// live here; the private half never comes near Cloudflare. Empty: no
-	// daily backups.
+	// BACKUP_PUBLIC_KEY: the public half of the backup key pair, an X-Wing
+	// key in base64url (made with `node scripts/backup-keys.mjs`). Public, so
+	// it can live here; the private half never comes near Cloudflare. Empty:
+	// no daily backups. An old RSA key (JSON) is refused: no backup is taken.
 	"vars": {
 		"RP_ID": "notonawa.app",
 		"ORIGIN": "https://notonawa.app",
@@ -45,7 +45,9 @@
 	// per minute (src/shares/), messages left in contacts' mailboxes per
 	// IP address per minute (src/mailboxes/), and requests to sign in on a
 	// new device per IP address per minute (src/link/: the new device asks
-	// every 3 seconds). Counted in memory by Cloudflare; nothing is stored.
+	// every 3 seconds), and marks logged per account per minute (src/marks/:
+	// one for each photo of a share opened). Counted in memory by
+	// Cloudflare; nothing is stored.
 	"ratelimits": [
 		{
 			"name": "AUTH_RATE_LIMIT",
@@ -76,6 +78,14 @@
 			"namespace_id": "1007",
 			"simple": {
 				"limit": 60,
+				"period": 60
+			}
+		},
+		{
+			"name": "MARK_RATE_LIMIT",
+			"namespace_id": "1009",
+			"simple": {
+				"limit": 120,
 				"period": 60
 			}
 		}
@@ -203,6 +213,14 @@
 					"namespace_id": "1008",
 					"simple": {
 						"limit": 60,
+						"period": 60
+					}
+				},
+				{
+					"name": "MARK_RATE_LIMIT",
+					"namespace_id": "1010",
+					"simple": {
+						"limit": 120,
 						"period": 60
 					}
 				}

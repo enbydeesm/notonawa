@@ -5,7 +5,7 @@ import { pushState, wantsBanner, installFirstText, blockedText, BANNER_TEXT } fr
 const base = { canPush: true, configured: true, platform: /** @type {const} */ ("other"), installed: false, permission: /** @type {"default" | "granted" | "denied"} */ ("default"), subscribed: false };
 
 describe("pushState", () => {
-  it("is off until subscribed with permission, then on", () => {
+  it("P11: is off until subscribed with permission, then on", () => {
     expect(pushState(base)).toBe("off");
     expect(pushState({ ...base, permission: "granted" })).toBe("off");
     expect(pushState({ ...base, permission: "granted", subscribed: true })).toBe("on");

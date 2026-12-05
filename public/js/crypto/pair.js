@@ -156,6 +156,47 @@ export async function openMessage(key, mailboxId, sealed) {
   }
 }
 
+// A challenge: each side of a contact proves it holds the identity key it
+// claimed (an acceptance's key and account id rest only on the invite
+// link, which whoever holds a forwarded one has too). 32 random bytes,
+// HPKE-sealed to their pinned key and bound to both accounts:
+//
+//   notonawa|challenge|v1|<from account>|<to account>
+//
+// Only the holder of that key can send the bytes back (a "proof" message).
+// The binding is unlike an acceptance's, so opening a challenge can't open
+// anything else sealed to my key.
+export const CHALLENGE_BYTES = 32;
+
+/**
+ * @param {string} fromUser
+ * @param {string} toUser
+ */
+export const challengeData = (fromUser, toUser) => `notonawa|challenge|v1|${fromUser}|${toUser}`;
+
+/**
+ * A new challenge for a contact.
+ * @param {{ theirKey: Uint8Array, fromUser: string, toUser: string }} to theirKey: their pinned public key
+ * @returns {Promise<{ sealed: Uint8Array<ArrayBuffer>, nonce: string }>} nonce: base64url, kept to compare the proof with
+ */
+export async function sealChallenge({ theirKey, fromUser, toUser }) {
+  const nonce = crypto.getRandomValues(new Uint8Array(CHALLENGE_BYTES));
+  const sealed = await sealTo(theirKey, nonce, challengeData(fromUser, toUser));
+  return { sealed, nonce: toBase64url(nonce) };
+}
+
+/**
+ * Opens a contact's challenge to me. Throws CantOpen unless it's sealed to
+ * my key, from them to me, and is a challenge's size.
+ * @param {{ seed: Uint8Array, sealed: Uint8Array, fromUser: string, toUser: string }} challenge
+ * @returns {Promise<string>} the nonce, base64url, to send back
+ */
+export async function openChallenge({ seed, sealed, fromUser, toUser }) {
+  const nonce = await openWith(seed, sealed, challengeData(fromUser, toUser));
+  if (nonce.length !== CHALLENGE_BYTES) throw new CantOpen();
+  return toBase64url(nonce);
+}
+
 /**
  * Whether a message's counter is new: above the last one taken from that
  * mailbox (0 before any).

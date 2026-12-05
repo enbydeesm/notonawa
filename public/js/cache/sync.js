@@ -42,7 +42,8 @@ export async function syncCache({ db, fetchPage, exclusive = (fn) => fn() }) {
     const refused = new Set();
     for (;;) {
       const page = await fetchPage(since);
-      const plan = planPage(page.changes, await db.seen(page.changes.map((c) => c.id)));
+      const ids = page.changes.map((c) => c.id);
+      const plan = planPage(page.changes, await db.seen(ids), new Map((await db.rows(ids)).map((r) => [r.id, r])));
       // A page that doesn't move on would loop for ever: keep what's there.
       const next = Math.max(since, page.next);
       await db.apply({ ...plan, since: next });

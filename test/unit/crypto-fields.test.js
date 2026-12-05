@@ -34,8 +34,19 @@ describe("sealed fields", () => {
     await expect(openText(await newDataKey(), where, sealed)).rejects.toThrow(CantOpen);
   });
 
-  it("pass plain text from before encryption through as it is", async () => {
-    expect(await openText(await newDataKey(), where, "old plain notes")).toBe("old plain notes");
+  it("T16: pass plain text from before encryption through as it is", async () => {
+    const key = await newDataKey();
+    expect(await openText(key, where, "old plain notes")).toBe("old plain notes");
+    expect(await openRecord(key, USER, "tie", { id: "t", notes: "old plain notes" })).toEqual({ id: "t", notes: "old plain notes" });
+  });
+
+  it("T16: don't take plain text in a share's label or link key: the server can't pass off its own share link", async () => {
+    const key = await newDataKey();
+    await expect(openText(key, { ...where, neverPlain: true }, "plain")).rejects.toThrow(CantOpen);
+    const share = await openRecord(key, USER, "share", { id: "s", label: "Munch", link_key: "K".repeat(43) });
+    expect(share).toEqual({ id: "s", label: null, link_key: null, unreadable: ["label", "link_key"] });
+    const [sealed] = [await sealRecord(key, USER, "share", { id: "s", label: "Munch", link_key: "K".repeat(43) })];
+    expect(await openRecord(key, USER, "share", sealed)).toEqual({ id: "s", label: "Munch", link_key: "K".repeat(43) });
   });
 
   it("seal and open whole records, only their kind's fields", async () => {

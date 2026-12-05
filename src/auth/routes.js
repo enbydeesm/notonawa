@@ -14,8 +14,8 @@ import {
 import { isFresh, lifetimeMs, sha256Hex } from "./session.js";
 import { getUser } from "./user.js";
 import { newAccountFormat } from "../format.js";
-import { parseWrap, parseOptionalWrap } from "../keys/parse.js";
-import { insertWrapStatement } from "../keys/db.js";
+import { parseWrap, parseOptionalWrap, parseOptionalEscrow } from "../keys/parse.js";
+import { insertWrapStatement, escrowStatement } from "../keys/db.js";
 import { registrationOptions, verifyRegistration, authenticationOptions, verifyAuthentication } from "./webauthn.js";
 
 /** @typedef {import("./session.js").SessionKind} SessionKind */
@@ -58,7 +58,7 @@ export async function handleAuth(request, env, url) {
 
   // POST /api/auth/register/verify
   //   body { response, name, prf_capable, passkey_wrap?, and for new accounts
-  //   recovery_secret and recovery_wrap }
+  //   recovery_secret, recovery_wrap and escrow? (operator recovery) }
   //   -> saves the passkey, with the encryption key wrapped for it if it
   //   gave PRF output. A new account is created with its key (wrapped for
   //   its recovery code) and signed in; a recovery session becomes a full one.
@@ -97,6 +97,7 @@ export async function handleAuth(request, env, url) {
     if (!challenge.new_user_id || !challenge.invite_hash) throw new BadInput(TOO_SLOW);
     const recoveryHash = await sha256Hex(parseRecoverySecret(body.recovery_secret));
     const recoveryWrap = parseWrap(body.recovery_wrap, "recovery");
+    const escrow = parseOptionalEscrow(body.escrow);
     const userId = challenge.new_user_id;
     const { token, statements: start } = await newSessionStatements(db, userId, { kind: "full", passkeyId: passkey.id });
     await db.batch([
@@ -104,6 +105,7 @@ export async function handleAuth(request, env, url) {
       insertPasskeyStatement(db, userId, passkey),
       insertWrapStatement(db, userId, recoveryWrap, { kind: "recovery", passkeyId: null, recoveryHash }),
       ...wrapStatements(userId),
+      ...(escrow ? [escrowStatement(db, userId, escrow)] : []),
       ...start,
     ]);
     return signedIn(token, "full");

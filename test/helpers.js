@@ -109,4 +109,26 @@ export function fakeWrap(kind) {
   return { id: crypto.randomUUID(), kind, salt: chars(22), iv: chars(16), wrapped: chars(64), version: 1 };
 }
 
+/**
+ * An escrow as the browser sends it: the right shape, though not one that
+ * opens (the server cannot tell).
+ */
+export function fakeEscrow() {
+  const chars = (/** @type {number} */ n) => [...crypto.getRandomValues(new Uint8Array(n))]
+    .map((b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b % 64]).join("");
+  return `x1.${chars(43)}.${chars(1558)}`;
+}
+
 export { sealed } from "./sealed.js";
+
+/**
+ * Waits for the next minute when less than `seconds` of this one is left.
+ * The local rate limits count in windows of a minute aligned to the clock
+ * (miniflare), so a test that crosses into a new window starts its count
+ * again, and its last request is let through.
+ * @param {number} [seconds]
+ */
+export async function inOneRateWindow(seconds = 30) {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < seconds * 1000) await new Promise((resolve) => setTimeout(resolve, left + 100));
+}

@@ -3,7 +3,7 @@ import { SELF } from "cloudflare:test";
 import { call, create, createOtherUser, signedInUser, sql, ORIGIN, sealed } from "../helpers.js";
 
 describe("GET /api/data/export", () => {
-  it("exports everything in my account, links and deleted links included", async () => {
+  it("T38: exports everything in my account, links and deleted links included", async () => {
     const me = await signedInUser();
     await sql("INSERT INTO passkeys (id, user_id, public_key, name) VALUES ('pk1', ?, 'PUBLIC-KEY', 'Phone')", me.id).run();
     await sql("UPDATE users SET recovery_email_hash = 'EMAIL-HASH', recovery_email_salt = 'EMAIL-SALT', top_label = 'rigger', theme = 'light', seen_release = '2026.10.19.001', hide_welcome = 1, default_shape = '[20,70,60,165]' WHERE id = ?", me.id).run();
@@ -79,7 +79,7 @@ describe("GET /api/data/export", () => {
     expect(text).not.toMatch(/"[a-z_]*(hash|token|session|public_key)[a-z_]*":/);
   });
 
-  it("leaves out other users' data", async () => {
+  it("T42: leaves out other users' data", async () => {
     const other = await createOtherUser();
     await sql("INSERT INTO people (id, owner_id, name) VALUES (?, ?, 'Not yours')", crypto.randomUUID(), other).run();
     await sql("INSERT INTO tags (id, owner_id, name) VALUES (?, ?, 'secret-tag')", crypto.randomUUID(), other).run();

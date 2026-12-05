@@ -58,7 +58,7 @@ account	Account, signing in, recovery, notices and policy, deleting the account
 data	Your data
 insights	Calendar and Analytics
 
- In CLAUDE.md, the commands section and the testing rule would change to: run npm run check:changed (with --ui when pages change) after each change, and the full npm run check plus npm run test:ui before a release.
+ In [CLAUDE.md](CLAUDE.md), the commands section and the testing rule would change to: run npm run check:changed (with --ui when pages change) after each change, and the full npm run check plus npm run test:ui before a release.
 
  What you run now:
 

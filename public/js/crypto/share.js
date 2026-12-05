@@ -106,17 +106,17 @@ export async function sealSnapshot({ id, kind, key, data }) {
  */
 export async function openSnapshot({ id, kind, key, sealed }) {
   if (!SHARE_KINDS.includes(kind) || sealed.length < 28) throw new CantOpen();
-  let plain;
   try {
-    plain = await crypto.subtle.decrypt(
+    const plain = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: sealed.subarray(0, 12), additionalData: additionalData(id, kind) },
       await snapshotKey(key, "decrypt"),
       sealed.subarray(12)
     );
+    // Strict: another account seals the snapshot, so bad text is refused, not patched.
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(plain));
   } catch {
     throw new CantOpen();
   }
-  return JSON.parse(new TextDecoder().decode(plain));
 }
 
 /**

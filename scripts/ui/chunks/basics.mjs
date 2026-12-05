@@ -9,7 +9,7 @@ export default async function () {
   console.log("Security headers");
   for (const pagePath of ["/", "/plans", "/people", "/locations", "/data", "/manifest.webmanifest"]) {
     const res = await fetch(BASE + pagePath);
-    check(`${pagePath}: strict CSP, never cached`, [
+    check(`T2, T18, T29: ${pagePath}: strict CSP, never cached`, [
       res.headers.get("cache-control"),
       res.headers.get("content-security-policy")?.includes("script-src 'self'; style-src 'self'"),
       res.headers.get("content-security-policy")?.includes("require-trusted-types-for 'script'"),
@@ -65,7 +65,12 @@ export default async function () {
     ["Trouble signing in?\nEmail contact@notonawa.app for assistance.", "mailto:contact@notonawa.app", true, "center"]);
   check("the sign-up form's fields are kept out of form history and spellcheck", await run(`
     [...document.querySelectorAll("[data-show=signup]")][0].click(); return [visibleCard(), leakyFields()];`), ["signup", []]);
-  check("sign-up needs 18+ and consent", await run(`
+  check("P5, P27, T48: sign-up asks only for the invite and a passkey's name (e.g. My phone), and says we can open an escrowed journal", await run(`
+    const inputs = [...document.querySelectorAll("#signup-form input:not([type=checkbox])")].map((i) => i.id);
+    const hint = $("#escrow-choice").hidden ? null : $("#escrow-choice .hint").textContent.replace(/\\s+/g, " ");
+    return [inputs, $("#passkey-name").placeholder, $("#escrow").checked, hint?.startsWith("With this ticked, we can open your journal.") ?? null];`),
+  [["invite", "passkey-name"], "e.g. My phone", true, true]);
+  check("P24: sign-up needs 18+ and consent", await run(`
     $("#invite").value = ${JSON.stringify(INVITE)}; $("#passkey-name").value = "Test phone";
     $("#signup-form button[type=submit]").click(); await calm(300);
     return $("#adult").validity.valueMissing;`), true);
@@ -76,7 +81,7 @@ export default async function () {
   check("signing up makes a passkey and shows a recovery code once, which must be confirmed", await run(`
     const before = recoveryDialog(); $("#recovery-saved").click();
     return [before[1], $("dialog[open] button.primary").disabled];`), [true, false]);
-  check("the recovery code is 32 characters in groups of 4", /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/.test(recoveryCode ?? ""), true);
+  check("the recovery code is 44 base58 characters in groups of 4", /^([1-9A-HJ-NP-Za-km-z]{4}-){10}[1-9A-HJ-NP-Za-km-z]{4}$/.test(recoveryCode ?? ""), true);
   account.currentCode = recoveryCode ?? "";
   await run(`$("dialog[open] button.primary").click();`);
   await sleep(1500);

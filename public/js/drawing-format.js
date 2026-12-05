@@ -27,6 +27,8 @@ export const MAX_DRAWINGS = 20;
 export const MAX_STROKES = 2000;
 /** Numbers (two a point) in one line (also checked by the server). */
 export const MAX_LINE_NUMBERS = 4000;
+/** Numbers in one drawing, all its lines together (also checked by the server). */
+export const MAX_NUMBERS = 100_000;
 /** How far (in canvas units) a point can be from the line left when simplifying it. */
 export const SIMPLIFY_UNITS = 1.5;
 

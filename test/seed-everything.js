@@ -26,6 +26,8 @@ export const OWNED_ROWS = {
   workshop_tags: "SELECT count(*) AS n FROM workshop_tags wt JOIN workshops w ON w.id = wt.workshop_id WHERE w.owner_id = ?",
   invites: "SELECT count(*) AS n FROM invites WHERE used_by = ?",
   key_wraps: "SELECT count(*) AS n FROM key_wraps WHERE user_id = ?",
+  key_escrows: "SELECT count(*) AS n FROM key_escrows WHERE user_id = ?",
+  operator_recoveries: "SELECT count(*) AS n FROM operator_recoveries WHERE user_id = ?",
   media: "SELECT count(*) AS n FROM media WHERE owner_id = ?",
   drawings: "SELECT count(*) AS n FROM drawings WHERE owner_id = ?",
   poses: "SELECT count(*) AS n FROM poses WHERE owner_id = ?",
@@ -88,6 +90,8 @@ export async function userWithEverything() {
              VALUES (?, ?, 'passkey', ?, 's', 'i', 'w', 1)`, crypto.randomUUID(), id, `pk-${id}`).run();
   await sql(`INSERT INTO key_wraps (id, user_id, kind, recovery_secret_hash, salt, iv, wrapped, version)
              VALUES (?, ?, 'recovery', 'h', 's', 'i', 'w', 1)`, crypto.randomUUID(), id).run();
+  await sql("INSERT INTO key_escrows (user_id, key_id, sealed) VALUES (?, 'k', 'x1.k.s')", id).run();
+  await sql("INSERT INTO operator_recoveries (id, user_id, unlocked) VALUES (?, ?, 1)", crypto.randomUUID(), id).run();
   await sql("INSERT INTO auth_challenges (challenge, purpose, user_id, expires_at) VALUES (?, 'register', ?, '2999-01-01T00:00:00Z')", `c-${id}`, id).run();
   await sql("INSERT INTO invites (code_hash, used_at, used_by) VALUES (?, '2026-01-01T00:00:00Z', ?)", `inv-${id}`, id).run();
   const sam = await post("/api/people", { name: "Sam" });

@@ -3,14 +3,14 @@
 Planned features and known gaps that still need building. Once something
 is built, move what we decided into [considerations.md](considerations.md)
 (with the reasons) and take it off this list. Decisions that need no code
-change, and "revisit if…" notes, stay in considerations.md.
+change, and "revisit if…" notes, stay in [considerations.md](considerations.md).
 
 
 ## Drop `users.email`
 
 **Status:** planned, at the next full rebuild of `users`.
 
-The column is a leftover from Cloudflare Access: migration 0003 overwrote each email with the user's id, and new users get email = id, because SQLite won't drop a UNIQUE column and rebuilding `users` would cascade-delete every journal row (DROP TABLE runs an implicit DELETE). Drop it the next time `users` has to be rebuilt anyway, children first, like migration 0002. See "Passkey sign-in as built" in considerations.md.
+The column is a leftover from Cloudflare Access: migration 0003 overwrote each email with the user's id, and new users get email = id, because SQLite won't drop a UNIQUE column and rebuilding `users` would cascade-delete every journal row (DROP TABLE runs an implicit DELETE). Drop it the next time `users` has to be rebuilt anyway, children first, like migration 0002. See "Passkey sign-in as built" in [considerations.md](considerations.md).
 
 ## Finishing a photo import that stopped part-way through a tie
 
@@ -22,11 +22,18 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 
 **Status:** to investigate (seen 2026-10-14).
 
-`npm run test:ui` sometimes hung on a step ("took over a minute") or met an Internal Server Error while unlocking, about 1 run in 2 at the time, before any photo UI existed. First check whether it still happens; if it does, find the cause.
+`npm run test:ui` sometimes hung on a step ("took over a minute") or met an Internal Server Error while unlocking, about 1 run in 2 at the time, before any photo UI existed. First check whether it still happens. If it does, find the cause.
+
+On 2026-12-03, on format 1 with 3 chunks at a time, the lock chunk's
+unlock steps failed in each full run. Each step gave unlock a fixed time,
+which a busy machine went past. They now wait for the journal to show.
+On 2026-12-04, `go()` in the harness also returned before a busy page
+drew its view, and Unlock came after. It now waits until a view shows.
+The account chunk's new key and `openPerson` wait the same way.
 
 ## Poses: what's next
 
-**Status:** planned, after poses (built 2026-10-23; see considerations.md).
+**Status:** planned, after poses (built 2026-10-23; see [considerations.md](considerations.md)).
 
 - **Stepping through a sequence**: a plan's poses one after another, with
   the one before shown faintly behind.
@@ -34,7 +41,7 @@ Re-running an import gives a tie that's skipped as a duplicate (or a plan matche
 - **Animated transitions** between a sequence's poses.
 - **Limbs with weight**: unsupported limbs and the head drooping, perhaps
   as part of "Dangle" (the body hanging as one piece is built:
-  considerations.md), and partial suspensions, where the floor carries
+  [considerations.md](considerations.md)), and partial suspensions, where the floor carries
   part of the body.
 - **Rope presets** (a chest harness, hip harness, futomomo, cuffs, and my
   own saved). After the encryption branch merges: it changes how presets
@@ -92,6 +99,26 @@ Identity keys use a library for X-Wing (vendor/hpke.js, behind
 crypto/identity.js alone). Once every major browser has X-Wing in
 WebCrypto (Chrome has it from 154), switch to it there: the format doesn't
 change.
+
+## Marks on shared photos: what's next
+
+- **Mark keys for production and dev.** Until the operator runs
+  `node scripts/escrow-keys.mjs <site> --purpose mark --out <offline file>`
+  for each site, photos there get no mark.
+- **A photo marked twice.** A photo that someone adds from a share and
+  shares again gets a second mark over the first. In our tests the decoder
+  reads the newer mark, from the last account in the chain, and loses the
+  first. A second pattern seed for a second mark would let the decoder
+  find both.
+
+## H.264 without the browser's encoder
+
+A browser that cannot encode H.264 can neither prepare a video nor add a
+shared one. An encoder in WebAssembly, registered with mediabunny as the
+AAC one is (`aac-support.js`), would fix both. Before it: the patents.
+Cisco covers only its own OpenH264 binary, not one we build, and x264 is
+GPL. A software encoder is also slow on a phone. First find which
+browsers lack H.264 in WebCodecs.
 
 ## Ideas, not yet committed
 - **Thumbnails on tie cards.** The Ties list shows a photo count only, because thumbnails would mean up to 100 decrypts a page.

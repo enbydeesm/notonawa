@@ -12,7 +12,7 @@ describe("POST /api/feedback", () => {
     expect(row).toEqual({ ...BODY, user_id: me.id, created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/) });
   });
 
-  it("refuses one without a kind or a message", async () => {
+  it("T22, T37: refuses one without a kind or a message", async () => {
     expect((await call("/api/feedback", { method: "POST", body: { ...BODY, kind: "" } })).status).toBe(400);
     expect((await call("/api/feedback", { method: "POST", body: { ...BODY, message: " " } })).status).toBe(400);
   });

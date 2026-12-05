@@ -51,7 +51,7 @@ describe("connections", () => {
       .rejects.toThrow("UNIQUE constraint failed");
   });
 
-  it("never move between accounts", async () => {
+  it("T42: never move between accounts", async () => {
     const { mine } = await connect();
     const other = await createOtherUser();
     await expect(sql("UPDATE connections SET peer_id = ? WHERE id = ?", other, mine).run()).rejects.toThrow("ownership mismatch");
@@ -79,7 +79,7 @@ describe("connections", () => {
 });
 
 describe("a person's connection", () => {
-  it("must be my own side of a connection", async () => {
+  it("T42: must be my own side of a connection", async () => {
     const { theirs } = await connect();
     await expect(person(me, theirs)).rejects.toThrow("ownership mismatch: connection");
     const card = await person(me, null);

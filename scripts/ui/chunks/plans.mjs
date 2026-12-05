@@ -72,7 +72,7 @@ export default async function () {
     $("[data-cancel-edit]").click(); await calm(200);
     return [label, listed, editing, closed, fresh];`),
     ["Plan type", 3, [true, "Edit plan", 3, "3"], false, ["Add a plan", 0, "", ""]]);
-  check("a plan has an optional tie type, tags and an album link, shown in the list", await run(`
+  check("T46: a plan has an optional tie type, tags and an album link, shown in the list", await run(`
     await clickIn("Hip harness", "Edit");
     const types = [...$("#plan-tie_type").options].map((o) => o.text);
     set("#plan-tie_type", "floor"); set("#plan-album_url", "javascript:alert(1)");

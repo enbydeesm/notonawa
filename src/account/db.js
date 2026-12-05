@@ -7,7 +7,7 @@
  * @param {string} currentSessionId
  */
 export async function getAccount(db, userId, currentSessionId) {
-  const [passkeys, sessions, user] = /** @type {D1Result<Record<string, any>>[]} */ (await db.batch([
+  const [passkeys, sessions, user, escrow, recoveries] = /** @type {D1Result<Record<string, any>>[]} */ (await db.batch([
     db.prepare(
       `SELECT id, name, prf_capable, created_at, last_used_at,
               EXISTS (SELECT 1 FROM key_wraps w WHERE w.passkey_id = passkeys.id) AS unlocks
@@ -23,12 +23,16 @@ export async function getAccount(db, userId, currentSessionId) {
               recovery_email_hash IS NOT NULL AS has_recovery_email
        FROM users WHERE id = ?`
     ).bind(userId),
+    db.prepare("SELECT 1 FROM key_escrows WHERE user_id = ?").bind(userId),
+    db.prepare("SELECT at, unlocked FROM operator_recoveries WHERE user_id = ? ORDER BY at DESC").bind(userId),
   ]));
   return {
     passkeys: passkeys.results.map((p) => ({ ...p, unlocks: !!p.unlocks })),
     sessions: sessions.results.map((s) => ({ ...s, current: s.id === currentSessionId })),
     has_recovery_code: !!user.results[0]?.has_recovery_code,
     has_recovery_email: !!user.results[0]?.has_recovery_email,
+    escrow: escrow.results.length > 0,
+    recoveries: recoveries.results.map((r) => ({ at: r.at, unlocked: !!r.unlocked })),
   };
 }
 
