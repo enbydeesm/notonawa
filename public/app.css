@@ -1670,7 +1670,7 @@ button.link.tour-skip { min-height: 44px; padding: 0 4px; color: var(--muted); f
 .pose-harness-rope input { width: auto; margin: 0; }
 .pose-harness-rope-name { min-width: 0; overflow-wrap: anywhere; }
 /* A rope's lock: just the icon, in the text color when free and the accent when locked. */
-.pose-harness-lock { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; background: none; color: var(--text); }
+.pose-harness-lock { flex: none; display: grid; place-items: center; width: 22px; height: 32px; margin: 0 -2px; min-height: 0; padding: 0; border: 0; background: none; color: var(--text); }
 .pose-harness-lock[aria-pressed="true"] { color: var(--accent-ink); }
 /* Body Position: the quick buttons on one row, then the kept parts' line or their checklist. */
 .pose-harness-quick { display: flex; gap: 4px; margin: 2px 0 6px; }
