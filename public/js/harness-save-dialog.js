@@ -101,7 +101,7 @@ export function askHarness({ pose, group, harnessName, positions: _positions, pi
     const locks = new Map();
     /** A rope's lock button. @param {number} i */
     const lockButton = (i) => {
-      const button = h("button", { type: "button", className: "tool icon-tool pose-harness-lock", id: `pose-harness-lock-${i}` });
+      const button = h("button", { type: "button", className: "pose-harness-lock", id: `pose-harness-lock-${i}` });
       const show = () => {
         const on = /** @type {boolean} */ (locks.get(i));
         button.setAttribute("aria-pressed", String(on));
