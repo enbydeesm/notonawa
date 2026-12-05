@@ -4716,7 +4716,18 @@ three fixes:
   The only dead spot is Direction with the arm hanging straight down,
   where it doesn't matter. The twist is about the arm after its swing from
   hanging, so a hanging arm's twist doesn't change whichever way it's
-  lifted. Older poses (v 1 and 2), arms presets and harnesses are turned
+  lifted. That alone has a second dead spot, straight up: there, sweeping
+  Direction spun the arm about its length twice round (the swings that
+  reach overhead from the front and from the side differ by half a turn
+  about the arm), which made Direction unusable overhead. Above shoulder
+  height the twist therefore gains direction × (1 − cos raise), faded in
+  from level to straight up (`boneTwist`), which exactly cancels that spin
+  at the top. An arm lifted out to the side all the way up then ends palm
+  in, as one lifted forward does, as a real shoulder turns out to get
+  there. Applying it at every height instead also stopped the spin, but
+  turned a level arm out to the side palm forward at Twist 0 and moved
+  the presets' twists, so it's kept to above level, where nothing was
+  usable before. Older poses (v 1 and 2), arms presets and harnesses are turned
   into these when they're read, the arm exactly where it was (to the
   degree); the server checks a v 3 pose's shoulders against the new
   ranges and an older one's against the old (`rangesIn`). The twist's own
@@ -4744,5 +4755,11 @@ wings worse, and smoothing the weights would only have spread the blend.
 Instead the skin there is blended in straight lines (linear blending), more
 the more evenly a vertex is shared between the trunk and an upper arm or
 thigh (`straightShare`), and as before everywhere else, so elbows, knees
-and twists keep their shape; nothing about the body file changed.
+and twists keep their shape; nothing about the body file changed. Blended
+fully straight, the skin under a raised arm stopped at a sharp ledge where
+it met the rounded skin beside it. So the evenly shared skin is only half
+straight (`STRAIGHTEST`), and each vertex's share is averaged with its
+neighbours' a few times over the mesh's triangles (`vertexShares`), so it
+changes gradually across the skin. Rope points on the skin take the share
+of the skin around them, so ropes stay on it.
 

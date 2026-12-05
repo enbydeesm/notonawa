@@ -71,9 +71,9 @@ describe("where a limb meets the trunk", () => {
     expect([kinds[bone("lowerarm01.L")], kinds[bone("head")], kinds[bone("lowerleg01.R")]]).toEqual([0, 0, 0]);
   });
 
-  it("blends skin shared evenly between them in straight lines, and the rest as dual quaternions, smoothly between", () => {
+  it("blends skin shared evenly between them half in straight lines, and the rest as dual quaternions, smoothly between", () => {
     const [arm, chest, forearm] = [bone("upperarm01.L"), bone("spine01"), bone("lowerarm01.L")];
-    expect(straightShare(kinds, [arm, chest], [0.5, 0.5])).toBe(0);
+    expect(straightShare(kinds, [arm, chest], [0.5, 0.5])).toBe(0.5);
     expect(straightShare(kinds, [arm], [1])).toBe(1);
     // An elbow keeps dual quaternions: neither bone is the trunk.
     expect(straightShare(kinds, [arm, forearm], [0.5, 0.5])).toBe(1);
@@ -82,8 +82,25 @@ describe("where a limb meets the trunk", () => {
     expect(some).toBeLessThan(1);
     // A vertex's share from its weights as bytes, for the shader.
     const shares = vertexShares({ vertices: 2, joints: Uint8Array.from([arm, chest, 0, 0, arm, 0, 0, 0]), weights: Uint8Array.from([128, 127, 0, 0, 255, 0, 0, 0]) }, kinds);
-    expect(shares[0]).toBeLessThan(0.01);
+    expect(shares[0]).toBeLessThan(0.51);
     expect(shares[1]).toBe(1);
+  });
+
+  it("changes a vertex's share gradually over the skin, given its triangles", () => {
+    const [arm, chest] = [bone("upperarm01.L"), bone("spine01")];
+    // A strip of four vertices: the first shared evenly, the rest the arm's alone.
+    const body = {
+      vertices: 4,
+      joints: Uint8Array.from([arm, chest, 0, 0, arm, 0, 0, 0, arm, 0, 0, 0, arm, 0, 0, 0]),
+      weights: Uint8Array.from([128, 127, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]),
+    };
+    const sharp = vertexShares(body, kinds);
+    const smooth = vertexShares({ ...body, faces: Uint16Array.from([0, 1, 2, 1, 2, 3]) }, kinds);
+    expect(sharp[1]).toBe(1);
+    expect(smooth[1]).toBeLessThan(1);
+    expect(smooth[0]).toBeGreaterThan(sharp[0]);
+    // Further from the shared skin, nearer all dual quaternions.
+    expect(smooth[3]).toBeGreaterThan(smooth[1]);
   });
 
   it("moves a point by the share of each blend", () => {

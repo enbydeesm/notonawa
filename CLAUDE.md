@@ -686,7 +686,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   body bones each joint turns (`DRIVES`), and the body and arms presets, each leaving the other's joints alone;
   the shoulders' turns are `shoulder.js`'s (pure, no imports: Raise, how
   far the arm's lifted, Direction, which way (0 front, 90 out, 180
-  behind), and Twist out; `shoulderTurn`, a swing and a twist;
+  behind), and Twist out; `shoulderTurn`, a swing and a twist, `boneTwist`
+  adding to the twist above shoulder height so Direction doesn't spin a
+  raised arm;
   `girdleShare`, the collarbone's and shoulder blade's share, more the
   higher the arm; `newerShoulder`/`withNewerShoulders`, format 1's and
   2's Forward, Out and Twist turned into these, the arm where it was, for
@@ -706,8 +708,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   code and on the CPU for taps, so bends round off; where a limb meets
   the trunk (the armpits, the front of the hips) blended partly in
   straight lines instead, by how evenly a vertex is shared between them,
-  `straightShare`, a `dqShare` attribute in the shader, `skinPoint` on the
-  CPU, so a raised arm or a thigh drawn up stretches the skin across
+  `straightShare`, at most half (`STRAIGHTEST`), averaged over
+  neighbouring vertices (`vertexShares`), a `dqShare` attribute in the
+  shader, `skinPoint` on the CPU (rope points taking their skin's share), so a raised arm or a thigh drawn up stretches the skin across
   rather than swinging it out into a wing or a pit), `joint-limits.js`
   (pure, no imports: the shoulders' and hips' limits that depend on
   several movements; the poser always keeps to them, whether or not it

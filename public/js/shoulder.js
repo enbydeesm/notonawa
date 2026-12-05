@@ -11,9 +11,15 @@
 // where it was.)
 //
 // The bone turns by a swing, a turn of `raise` about a level axis across
-// the way it's lifted, then its twist about its length (the twist is the
-// same whichever way it's lifted, so a hanging arm's twist doesn't change
-// when it's lifted another way). As the arm rises past about 30°, the
+// the way it's lifted, then its twist about its length. Up to shoulder
+// height the twist is the swing's alone, so an arm lifted any way keeps
+// its palm as a real one does (out to the side, palm down). Above it, the
+// swing alone spins the arm about its length as Direction changes (with
+// the arm overhead, twice round for one sweep), so the twist gains
+// direction × (1 − cos raise), faded in from level to straight up
+// (`boneTwist`): overhead, Direction only tips the arm, and an arm lifted
+// out to the side all the way up ends with its palm in, as one lifted
+// forward does (as a real shoulder turns out to get there). As the arm rises past about 30°, the
 // collarbone and shoulder blade take more and more of the swing, as a
 // body's do: about a third of it overhead (girdleShare).
 //
@@ -71,11 +77,22 @@ const sign = (side) => (side === "l" ? 1 : -1);
  * @returns {{ axis: [number, number, number], swing: number, twist: number }}
  */
 export function shoulderTurn(angles, side) {
-  const [raise = 0, direction = 0, twist = 0] = angles;
+  const [raise = 0, direction = 0] = angles;
   const s = sign(side);
   const d = rad(s * direction);
   // Lifted forward is a turn of −raise about x; the way it's lifted turns that axis about y.
-  return { axis: [Math.cos(d), 0, -Math.sin(d)], swing: -rad(raise), twist: rad(s * twist) };
+  return { axis: [Math.cos(d), 0, -Math.sin(d)], swing: -rad(raise), twist: rad(s * boneTwist(angles)) };
+}
+
+/**
+ * The bone's twist about its length after the swing (degrees), from Twist
+ * out: plus direction × (1 − cos raise) above shoulder height, faded in
+ * from level to straight up, so Direction doesn't spin a raised arm.
+ * @param {readonly number[]} angles [raise, direction, twist out]
+ */
+export function boneTwist([raise = 0, direction = 0, twist = 0]) {
+  const up = between((raise - 90) / 90, 0, 1);
+  return twist + direction * (1 - Math.cos(rad(raise))) * up * up * (3 - 2 * up);
 }
 
 /**
@@ -131,12 +148,15 @@ export function newerShoulder(angles, side) {
   // Format 2's bone, as figure-rig.js had it: Forward −x, Out and Twist out +z and +y on the left (three.js's "ZXY": Rz · Rx · Ry).
   const m = times(times(aboutZ(rad(s * out)), aboutX(rad(-forward))), aboutY(rad(s * twist)));
   const v = [-m[0][1], -m[1][1], -m[2][1]];
-  const raise = deg(Math.acos(between(-v[1], -1, 1)));
-  let direction = Math.hypot(v[0], v[2]) < 1e-9 ? HANGING_DIRECTION : deg(Math.atan2(s * v[0], v[2]));
-  if (direction < SHOULDER_RANGES[1][0] - 0.5) direction += 360;
-  // What's left once the swing's taken off is the twist, about y.
-  const rest = times(transposed(shoulderMatrix([raise, direction, 0], side)), m);
-  const roll = s * deg(Math.atan2(rest[0][2], rest[0][0]));
+  // Raise and Direction rounded first, so the twist is worked out for the arm where they put it.
+  const raise = Math.round(deg(Math.acos(between(-v[1], -1, 1))));
+  let direction = Math.round(Math.hypot(v[0], v[2]) < 1e-9 ? HANGING_DIRECTION : deg(Math.atan2(s * v[0], v[2])));
+  if (direction < SHOULDER_RANGES[1][0]) direction += 360;
+  // What's left once the swing's taken off is the bone's twist, about y; Twist out is that less what Direction adds.
+  const swingOnly = shoulderMatrix([raise, direction, -boneTwist([raise, direction, 0])], side);
+  const rest = times(transposed(swingOnly), m);
+  const around = s * deg(Math.atan2(rest[0][2], rest[0][0])) - boneTwist([raise, direction, 0]);
+  const roll = ((around % 360) + 540) % 360 - 180;
   return [raise, direction, roll].map((a) => Math.round(a) + 0);
 }
 

@@ -126,8 +126,18 @@ const LIMB_BONE = /^(upperarm0[12]|upperleg0[12])\.[LR]$/;
 export const boneKinds = (names) => Uint8Array.from(names, (n) => (TRUNK_BONE.test(n) ? 1 : LIMB_BONE.test(n) ? 2 : 0));
 
 /**
+ * The most of a blend that's linear: all of it left a sharp ledge under a
+ * raised arm, where the straight skin met the rounded; half meets in
+ * between the two.
+ */
+const STRAIGHTEST = 0.5;
+
+/** How many rounds each vertex's share is averaged with its neighbours' (vertexShares), so it changes gradually over the skin. */
+const SHARE_ROUNDS = 6;
+
+/**
  * How much of a point's blend is dual-quaternion (the rest is linear):
- * none where its weights are shared evenly between the trunk and a limb,
+ * least where its weights are shared evenly between the trunk and a limb,
  * all where they aren't shared between them at all (and smoothly
  * between, so neighbouring skin doesn't part).
  * @param {Uint8Array} kinds boneKinds's
@@ -140,21 +150,38 @@ export function straightShare(kinds, bones, weights) {
     if (kinds[bones[k]] === 1) trunk += weights[k];
     else if (kinds[bones[k]] === 2) limb += weights[k];
   }
-  return 1 - Math.min(1, 8 * trunk * limb);
+  return 1 - STRAIGHTEST * Math.min(1, 4 * trunk * limb);
 }
 
 /**
- * Every vertex's dual-quaternion share (straightShare), for the shader.
- * @param {{ vertices: number, joints: ArrayLike<number>, weights: ArrayLike<number> }} body weights as bytes (of 255)
+ * Every vertex's dual-quaternion share (straightShare), averaged with its
+ * neighbours' a few times where the body's triangles are given, so the
+ * skin goes from straight to rounded gradually rather than at a ledge.
+ * @param {{ vertices: number, joints: ArrayLike<number>, weights: ArrayLike<number>, faces?: ArrayLike<number> }} body weights as bytes (of 255)
  * @param {Uint8Array} kinds
  * @returns {Float32Array}
  */
 export function vertexShares(body, kinds) {
-  const out = new Float32Array(body.vertices);
+  let out = new Float32Array(body.vertices);
   for (let v = 0; v < body.vertices; v++) {
     const bones = [0, 1, 2, 3].map((k) => body.joints[v * 4 + k]);
     const weights = [0, 1, 2, 3].map((k) => body.weights[v * 4 + k] / 255);
     out[v] = straightShare(kinds, bones, weights);
+  }
+  const faces = body.faces;
+  if (!faces) return out;
+  for (let round = 0; round < SHARE_ROUNDS; round++) {
+    const sums = new Float64Array(body.vertices), counts = new Uint16Array(body.vertices);
+    for (let f = 0; f < faces.length; f += 3) {
+      for (let k = 0; k < 3; k++) {
+        const v = faces[f + k];
+        sums[v] += out[faces[f + ((k + 1) % 3)]] + out[faces[f + ((k + 2) % 3)]];
+        counts[v] += 2;
+      }
+    }
+    const next = new Float32Array(body.vertices);
+    for (let v = 0; v < body.vertices; v++) next[v] = counts[v] ? 0.5 * out[v] + 0.5 * sums[v] / counts[v] : out[v];
+    out = next;
   }
   return out;
 }

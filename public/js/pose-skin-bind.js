@@ -20,7 +20,7 @@
 
 import { Matrix4, Quaternion, Vector3 } from "./vendor/three.js";
 import { BONES, PARENTS, TURNS, bindHeads, bodyPositions } from "./figure-body.js";
-import { toDualQuat, skinPoint, straightShare, boneKinds } from "./pose-skinning.js";
+import { toDualQuat, skinPoint, straightShare, boneKinds, vertexShares } from "./pose-skinning.js";
 
 /** Each bone's kind, for how the skin's blended (pose-skinning.js). */
 const KINDS = boneKinds(BONES);
@@ -52,14 +52,14 @@ const TRIES = 8;
 /**
  * A point's skin weights: which bones (BONES' indices), how much each, and
  * which way the skin faces there (on the straight body).
- * @typedef {{ bones: number[], weights: number[], normal: Vector3 }} Weights
+ * @typedef {{ bones: number[], weights: number[], normal: Vector3, straight?: number }} Weights
  */
 
 /**
  * The skin as the ropes need it: the mesh, which part each vertex is on,
  * and each part's stretch of vertices.
  * @typedef {{ body: Body, names: readonly string[], groups: Map<string, Uint32Array>,
- *   rests: Map<string, Rest> }} Binding
+ *   rests: Map<string, Rest>, shares: Float32Array }} Binding
  */
 
 /**
@@ -104,7 +104,11 @@ export function makeBinding(body, { names, of }) {
     if (!list) lists.set(group, list = []);
     list.push(v);
   }
-  return { body, names, groups: new Map([...lists].map(([g, l]) => [g, Uint32Array.from(l)])), rests: new Map() };
+  return {
+    body, names, groups: new Map([...lists].map(([g, l]) => [g, Uint32Array.from(l)])), rests: new Map(),
+    // How each vertex's skin is blended (pose-skinning.js), as the 3D view draws it.
+    shares: vertexShares(body, KINDS),
+  };
 }
 
 /**
@@ -147,7 +151,7 @@ export function restOf(binding, shape, heads) {
       ws.push(w);
       bs.push(body.joints[v * 4 + k]);
     }
-    const [x, y, z] = skinPoint(ms, ws, straightShare(KINDS, bs, ws), [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]);
+    const [x, y, z] = skinPoint(ms, ws, binding.shares[v], [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]);
     positions[v * 3] = x;
     positions[v * 3 + 1] = y;
     positions[v * 3 + 2] = z;
@@ -218,6 +222,7 @@ export function weightsAt(binding, rest, groups, p) {
   /** @type {Map<number, number>} */
   const sums = new Map();
   const normal = new Vector3();
+  let straight = 0, shared = 0;
   for (const [d, v] of near) {
     // The nearest counts most: a point on a vertex takes its weights almost alone.
     const share = 1 / (d + 0.04);
@@ -225,13 +230,19 @@ export function weightsAt(binding, rest, groups, p) {
       const w = body.weights[v * 4 + k] / 255;
       if (w) sums.set(body.joints[v * 4 + k], (sums.get(body.joints[v * 4 + k]) ?? 0) + share * w);
     }
+    straight += share * binding.shares[v];
+    shared += share;
     normal.x += share * normals[v * 3];
     normal.y += share * normals[v * 3 + 1];
     normal.z += share * normals[v * 3 + 2];
   }
   const top = [...sums].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const total = top.reduce((s, [, w]) => s + w, 0) || 1;
-  const found = { bones: top.map(([b]) => b), weights: top.map(([, w]) => w / total), normal: normal.normalize() };
+  const found = {
+    bones: top.map(([b]) => b), weights: top.map(([, w]) => w / total), normal: normal.normalize(),
+    // Blended as the skin around it is.
+    straight: shared ? straight / shared : 1,
+  };
   if (rest.found.size > 20000) rest.found.clear();
   rest.found.set(key, found);
   return found;
@@ -301,7 +312,7 @@ const motionsKept = new WeakMap();
  * @param {Vector3} p on the straight body
  * @returns {Vector3}
  */
-export function deform(all, rest, { bones, weights }, p) {
+export function deform(all, rest, { bones, weights, straight }, p) {
   if (!bones.length) return p.clone();
   let kept = motionsKept.get(all);
   if (!kept) motionsKept.set(all, kept = []);
@@ -318,7 +329,7 @@ export function deform(all, rest, { bones, weights }, p) {
     /** @type {typeof kept} */ (kept)[b] = { world: [...world], rest, dq };
     return dq;
   });
-  const [x, y, z] = skinPoint(motions, weights, straightShare(KINDS, bones, weights), [p.x, p.y, p.z]);
+  const [x, y, z] = skinPoint(motions, weights, straight ?? straightShare(KINDS, bones, weights), [p.x, p.y, p.z]);
   return new Vector3(x, y, z);
 }
 

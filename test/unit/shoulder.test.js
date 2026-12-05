@@ -37,6 +37,26 @@ describe("older shoulders", () => {
     }
   });
 
+  it("keep a raised arm from spinning as Direction changes, and leave a lower one's twist as the swing's", () => {
+    // How far the hand's side turns for a degree of Direction, at most.
+    const turnPerDegree = (raise) => {
+      let most = 0;
+      for (let d = -90; d < 270; d++) {
+        const a = shoulder.shoulderMatrix([raise, d, 0], "r"), b = shoulder.shoulderMatrix([raise, d + 1, 0], "r");
+        const c = a[0][0] * b[0][0] + a[1][0] * b[1][0] + a[2][0] * b[2][0];
+        most = Math.max(most, Math.acos(Math.min(1, c)) * 180 / Math.PI);
+      }
+      return most;
+    };
+    expect(turnPerDegree(178)).toBeLessThan(0.1);
+    expect(turnPerDegree(160)).toBeLessThan(0.5);
+    expect(shoulder.boneTwist([90, 90, 20])).toBe(20);
+    expect(shoulder.boneTwist([45, 170, -10])).toBe(-10);
+    // Lifted out to the side all the way up, the arm ends as one lifted forward does.
+    const side = shoulder.shoulderMatrix([180, 90, 0], "l"), forward = shoulder.shoulderMatrix([180, 0, 0], "l");
+    side.forEach((row, i) => row.forEach((n, j) => expect(n).toBeCloseTo(forward[i][j], 6)));
+  });
+
   it("are as they were for the plainest positions", () => {
     expect(shoulder.newerShoulder([0, 4, 0], "l")).toEqual([4, 90, 0]);
     expect(shoulder.newerShoulder([90, 0, 0], "r")).toEqual([90, 0, 0]);
