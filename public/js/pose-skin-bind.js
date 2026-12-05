@@ -20,7 +20,10 @@
 
 import { Matrix4, Quaternion, Vector3 } from "./vendor/three.js";
 import { BONES, PARENTS, TURNS, bindHeads, bodyPositions } from "./figure-body.js";
-import { toDualQuat, blendDualQuats, dqTransform } from "./pose-skinning.js";
+import { toDualQuat, skinPoint, straightShare, boneKinds } from "./pose-skinning.js";
+
+/** Each bone's kind, for how the skin's blended (pose-skinning.js). */
+const KINDS = boneKinds(BONES);
 
 /** @typedef {import("./figure-body.js").Body} Body */
 /** @typedef {import("./figure-body.js").Shape} Shape */
@@ -135,13 +138,16 @@ export function restOf(binding, shape, heads) {
     const ms = [];
     /** @type {number[]} */
     const ws = [];
+    /** @type {number[]} */
+    const bs = [];
     for (let k = 0; k < 4; k++) {
       const w = body.weights[v * 4 + k] / 255;
       if (!w) continue;
       ms.push(motions[body.joints[v * 4 + k]]);
       ws.push(w);
+      bs.push(body.joints[v * 4 + k]);
     }
-    const [x, y, z] = dqTransform(blendDualQuats(ms, ws), [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]);
+    const [x, y, z] = skinPoint(ms, ws, straightShare(KINDS, bs, ws), [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]);
     positions[v * 3] = x;
     positions[v * 3 + 1] = y;
     positions[v * 3 + 2] = z;
@@ -312,7 +318,7 @@ export function deform(all, rest, { bones, weights }, p) {
     /** @type {typeof kept} */ (kept)[b] = { world: [...world], rest, dq };
     return dq;
   });
-  const [x, y, z] = dqTransform(blendDualQuats(motions, weights), [p.x, p.y, p.z]);
+  const [x, y, z] = skinPoint(motions, weights, straightShare(KINDS, bones, weights), [p.x, p.y, p.z]);
   return new Vector3(x, y, z);
 }
 

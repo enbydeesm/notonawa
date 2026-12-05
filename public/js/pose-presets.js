@@ -6,6 +6,7 @@
 
 import { onWipe } from "./vault.js";
 import { withNewerHips } from "./hip-order.js";
+import { withNewerShoulders } from "./shoulder.js";
 import {
   listPosePresets, addPosePresets, renamePosePreset, setPosePresetData, deletePosePreset,
 } from "./store/index.js";
@@ -25,8 +26,12 @@ onWipe(() => {
  */
 export function savedPresets() {
   // A body preset from before the hips turned Forward first has its hips
-  // turned to match (hip-order.js), here and when it's next saved over.
-  loaded ??= listPosePresets().then((list) => list.map((p) => (p.kind === "body" && p.data ? { ...p, data: withNewerHips(p.data) } : p)));
+  // turned to match (hip-order.js), and an arms preset or harness from
+  // before the shoulders turned Raise first its shoulders (shoulder.js),
+  // here and when it's next saved over.
+  loaded ??= listPosePresets().then((list) => list.map((p) => (!p.data ? p
+    : p.kind === "body" ? { ...p, data: withNewerHips(p.data) }
+      : { ...p, data: withNewerShoulders(p.data) })));
   // A failed read is tried again next time.
   loaded.catch(() => { loaded = null; });
   return loaded;

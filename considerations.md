@@ -4694,3 +4694,55 @@ made on to the pose's (as the Body… picker does), instead of keeping the
 lowest point where it was: from a standing figure, the hands hanging by
 its sides were the lowest point once sitting, which held the figure up
 off the floor.
+
+## Poser: shoulders turned by Raise and Direction, and the skin at the armpits and hips (December 2026)
+
+The shoulder had Forward, Out and Twist out sliders, turned Out first,
+then Forward (format 1 and 2). Any two angles leave a direction where one
+slider stops doing what it says: here, past Forward 90 Out swung the arm
+in towards the head instead of out (the Bunny ears preset sat at Forward
+180), and with the arm straight forward Out only twisted it. We weighed
+three fixes:
+
+- Turning Forward first, then Out, as the hips have since format 2 (moving
+  the dead spot to the limb straight out to the side). For legs that's a
+  position they rarely take; for arms it's a T, which rope work uses a lot,
+  and Forward would only have twisted the arm there.
+- Keeping the sliders and only rebuilding Bunny ears to come up from the
+  side. Least work, but the slider still ran backwards overhead.
+- Raise (how far from hanging straight down), Direction (which way it's
+  lifted: 0 front, 90 out, 180 behind; −90 and 270 across the body) and
+  Twist out, as shoulders are usually measured (built: `shoulder.js`).
+  The only dead spot is Direction with the arm hanging straight down,
+  where it doesn't matter. The twist is about the arm after its swing from
+  hanging, so a hanging arm's twist doesn't change whichever way it's
+  lifted. Older poses (v 1 and 2), arms presets and harnesses are turned
+  into these when they're read, the arm exactly where it was (to the
+  degree); the server checks a v 3 pose's shoulders against the new
+  ranges and an older one's against the old (`rangesIn`). The twist's own
+  range is ±180, as a converted overhead arm can need more than ±95, and
+  how far it really twists stays joint-limits.js's rule (±95 low, about
+  ±57 straight up). The solvers (dragging, settling clashes, ropes moving
+  the body) change the raise and direction as the swing's two parts
+  (forward and out), which pass smoothly through hanging straight down: as
+  raise and direction they stalled there (a hanging arm's direction moves
+  nothing, and a raise can't go below 0).
+
+The collarbone and shoulder blade took a fixed fifth of the raise; now
+they take hardly any below 30° and a third of the rest (about 50° of the
+180° overhead, `girdleShare`), as a body's do.
+
+The armpit's skin, raised overhead, bulged out down the side of the chest,
+and the front of the hip folded into a pit with the legs crossed. Both
+come from dual-quaternion skinning, which swings skin shared between two
+bones round in an arc: right for an elbow or knee (it keeps their volume),
+wrong where skin should stretch straight across. We first tried
+reweighting the skin by how far along the limb each vertex is (a band
+before and after the joint, in the pose the skin is bound in): it tore the
+mesh where neighbouring vertices fell either side of a rule and made the
+wings worse, and smoothing the weights would only have spread the blend.
+Instead the skin there is blended in straight lines (linear blending), more
+the more evenly a vertex is shared between the trunk and an upper arm or
+thigh (`straightShare`), and as before everywhere else, so elbows, knees
+and twists keep their shape; nothing about the body file changed.
+

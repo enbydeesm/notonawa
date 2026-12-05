@@ -13,6 +13,7 @@ import { JOINTS, DRIVES, TAPPED_AS, POSED_AS, WAIST_SHARE_OF_HIPS, anchorBone, c
 import { BONES, PARENTS, DEFAULT_SHAPE, bodyHeads, sameShape } from "./figure-body.js";
 import { RING, BAMBOO, HASHIRA, ROPE, layerDepth, setShape, clamp, withPosture } from "./pose-format.js";
 import { LIFT_RANGE } from "./figure-rig.js";
+import { shoulderTurn, girdleShare } from "./shoulder.js";
 import { makeBinding, restOf, weightsAt, surfaceAt, deform, undeform, groupOf } from "./pose-skin-bind.js";
 
 /** @typedef {import("./pose-format.js").Pose} Pose */
@@ -185,6 +186,8 @@ const swing = new Quaternion();
 const twist = new Quaternion();
 const share = new Quaternion();
 const tilt = new Quaternion();
+const axis = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const between = new Vector3();
 const pivoted = new Vector3();
 
@@ -230,24 +233,28 @@ export function posed(skeleton, pose) {
     pelvis.quaternion.multiply(tilt);
   }
   for (const joint of JOINTS) {
-    const r = jointRotation(joint.name, pose.joints[joint.name]);
-    // The turn as a swing, then a twist about the bone's length: a joint
-    // that shares them differently turns about y last (its twist), so the
-    // two are its angles without and with only that turn.
-    const drive = DRIVES[joint.name];
-    if (drive.some(([, s, t = s]) => s !== t)) {
-      turning.rotation.set(r.x, 0, r.z, r.order);
-      swing.copy(turning.quaternion);
-      turning.rotation.set(0, r.y, 0, r.order);
-      twist.copy(turning.quaternion);
+    /** @type {import("./figure-rig.js").Drive} */
+    let drive = DRIVES[joint.name];
+    if (joint.name.endsWith("_shoulder")) {
+      // A shoulder's swing and twist are shoulder.js's; the collarbone and
+      // shoulder blade take more of the swing the higher the arm is raised.
+      const angles = pose.joints[joint.name] ?? [];
+      const turn = shoulderTurn(angles, /** @type {"l" | "r"} */ (joint.name[0]));
+      swing.setFromAxisAngle(axis.set(...turn.axis), turn.swing);
+      twist.setFromAxisAngle(UP, turn.twist);
+      const { collarbone, blade } = girdleShare(angles[0] ?? 0);
+      const [[c, , ct], [b, , bt], [u, , ut], [lower, ls, lt]] = drive;
+      drive = [[c, collarbone, ct], [b, blade, bt], [u, 1 - collarbone - blade, ut], [lower, ls, lt]];
     } else {
-      turning.rotation.set(r.x, r.y, r.z, r.order);
-      swing.copy(turning.quaternion);
-      twist.identity();
+      const r = jointRotation(joint.name, pose.joints[joint.name]);
+      // The turn as a swing, then a twist about the bone's length: a joint
+      // that shares them differently turns about y last (its twist), so the
+      // two are its angles without and with only that turn.
+      turnOf(r, drive);
     }
     // Each bone takes its share of each (they add up to the whole, as each
     // turns about the same axes, already turned by the ones above).
-    for (const [name, swingShare, twistShare = swingShare] of DRIVES[joint.name]) {
+    for (const [name, swingShare, twistShare = swingShare] of drive) {
       const bone = /** @type {Object3D} */ (all.get(name));
       bone.quaternion.identity().slerp(swing, swingShare).multiply(share.identity().slerp(twist, twistShare));
     }
@@ -255,6 +262,24 @@ export function posed(skeleton, pose) {
   let root = pelvis;
   while (root.parent) root = root.parent;
   root.updateMatrixWorld(true);
+}
+
+/**
+ * A joint's turn (not a shoulder's) as `swing` and `twist`.
+ * @param {{ x: number, y: number, z: number, order: import("./figure-rig.js").Joint["order"] }} r
+ * @param {import("./figure-rig.js").Drive} drive
+ */
+function turnOf(r, drive) {
+  if (drive.some(([, s, t = s]) => s !== t)) {
+    turning.rotation.set(r.x, 0, r.z, r.order);
+    swing.copy(turning.quaternion);
+    turning.rotation.set(0, r.y, 0, r.order);
+    twist.copy(turning.quaternion);
+  } else {
+    turning.rotation.set(r.x, r.y, r.z, r.order);
+    swing.copy(turning.quaternion);
+    twist.identity();
+  }
 }
 
 /**

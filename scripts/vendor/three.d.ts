@@ -39,6 +39,7 @@ export class Quaternion {
   identity(): this;
   copy(q: Quaternion): this;
   slerp(q: Quaternion, t: number): this;
+  setFromAxisAngle(axis: Vector3, angle: number): this;
   invert(): this;
   normalize(): this;
   lengthSq(): number;

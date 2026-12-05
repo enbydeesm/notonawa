@@ -23,7 +23,7 @@ import {
 import { BONES, BODY_FILE, readBody, bodyPositions, sameShape } from "./figure-body.js";
 import { bindInverses } from "./pose-skin-bind.js";
 import { ROPE, ROPE_RADIUS, HASHIRA_SIZE, isCinch, onBody } from "./pose-format.js";
-import { withDualQuatSkinning, toDualQuat, blendDualQuats, dqTransform } from "./pose-skinning.js";
+import { withDualQuatSkinning, toDualQuat, skinPoint, boneKinds, vertexShares } from "./pose-skinning.js";
 import {
   makeSkeleton, posed, ropePoint, toBone, toHardpoint, vertexParts, useSkin, RING_RADIUS, BAMBOO_RADIUS,
 } from "./pose-skeleton.js";
@@ -164,6 +164,9 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
   geometry.setAttribute("color", tint);
   geometry.setAttribute("skinIndex", new BufferAttribute(body.joints, 4));
   geometry.setAttribute("skinWeight", new BufferAttribute(body.weights, 4, true));
+  // Where the arms and legs meet the trunk, blended partly in straight lines (pose-skinning.js).
+  const shares = vertexShares(body, boneKinds(BONES));
+  geometry.setAttribute("dqShare", new BufferAttribute(shares, 1));
   geometry.setIndex(new BufferAttribute(body.faces, 1));
   const skinMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   // Dual-quaternion skinning (pose-skinning.js), so bent elbows and knees
@@ -191,7 +194,7 @@ export function poseView({ keepPicture = false, pixelRatio = Math.min(window.dev
       motions.push(toDualQuat(boneMatrix.multiplyMatrices(bones[b].matrixWorld, inverses[b]).elements));
       weights.push(w);
     }
-    const [x, y, z] = dqTransform(blendDualQuats(motions, weights), [target.x, target.y, target.z]);
+    const [x, y, z] = skinPoint(motions, weights, shares[index], [target.x, target.y, target.z]);
     return target.set(x, y, z);
   };
   scene.add(figure);

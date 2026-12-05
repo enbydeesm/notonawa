@@ -72,7 +72,8 @@ describe("clashes", () => {
 
   it("moves the other arm aside when one is swung into it, leaving the one moved where it was put", () => {
     const skeleton = makeSkeleton();
-    const before = J(J(J(newPose(), "l_shoulder", 0, 90), "r_shoulder", 0, 90), "r_shoulder", 2, -90);
+    // Both arms raised straight forward, the right twisted in.
+    const before = { ...newPose(), joints: { ...newPose().joints, l_shoulder: [90, 0, 0], r_shoulder: [90, 0, -90] } };
     const after = J(before, "r_elbow", 0, 90);
     expect(clashingParts(skeleton, before, after).has("r_wrist")).toBe(true);
     const settled = settleClashes(skeleton, before, after, ["r_elbow"]);

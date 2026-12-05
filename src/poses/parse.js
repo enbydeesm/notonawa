@@ -5,7 +5,7 @@
 // can be opened and posed again, and its copies changed separately. It's
 // plain JSON, which the server checks:
 //   {
-//     v: 2 (or 1: hips turned Out first, FORMAT_VERSION),
+//     v: 3 (or 2: shoulders turned Out first; or 1: hips too, FORMAT_VERSION),
 //     joints: { spine: [bend, side, twist], l_elbow: [bend], … },
 //     body: [pitch, yaw, roll], lift,
 //     shift: [across, front to back],
@@ -59,14 +59,15 @@ import { COLORS, WIDTHS } from "../drawings/parse.js";
 // A caption is sealed in the browser, or empty, as a drawing's is.
 export { parseCaption, COLORS, WIDTHS };
 
-// Format 2's hips turn Forward first (public/js/hip-order.js). Format 1
-// poses are still taken (a page from before, and copies of older poses)
-// and kept as they were: the page turns their hips when it opens them.
-export const FORMAT_VERSION = 2;
+// Format 2's hips turn Forward first (public/js/hip-order.js), and format
+// 3's shoulders Raise, then which way (public/js/shoulder.js). Older poses
+// are still taken (a page from before, and copies of older poses) and kept
+// as they were: the page turns their hips and shoulders when it opens them.
+export const FORMAT_VERSION = 3;
 /** A rope's harness (`g`), the same as public/js/pose-format.js's. */
 export const HARNESS_GROUP = /^[a-z0-9-]{1,40}\.[1-9][0-9]{0,2}$/;
 /** The formats a pose can be in. */
-export const FORMAT_VERSIONS = Object.freeze([1, 2]);
+export const FORMAT_VERSIONS = Object.freeze([1, 2, 3]);
 
 /**
  * Each joint's angles, in order, as [min, max] whole degrees.
@@ -77,10 +78,10 @@ export const JOINTS = Object.freeze({
   spine: [[-55, 70], [-40, 40], [-40, 40]],
   chest: [[-45, 50], [-35, 35], [-40, 40]],
   head: [[-55, 75], [-50, 50], [-85, 85]],
-  l_shoulder: [[-80, 180], [-35, 180], [-95, 95]],
+  l_shoulder: [[0, 180], [-90, 270], [-180, 180]],
   l_elbow: [[-5, 155], [-85, 95]],
   l_wrist: [[-85, 85], [-35, 35]],
-  r_shoulder: [[-80, 180], [-35, 180], [-95, 95]],
+  r_shoulder: [[0, 180], [-90, 270], [-180, 180]],
   r_elbow: [[-5, 155], [-85, 95]],
   r_wrist: [[-85, 85], [-35, 35]],
   l_hip: [[-35, 150], [-35, 100], [-50, 90]],
@@ -92,6 +93,16 @@ export const JOINTS = Object.freeze({
   r_ankle: [[-75, 35]],
   r_toes: [[-35, 85]],
 });
+
+/** A format 1 or 2 shoulder's ranges: Forward, Out, Twist out (turned Out first). */
+export const OLDER_SHOULDER = /** @type {readonly (readonly [number, number])[]} */ (Object.freeze([[-80, 180], [-35, 180], [-95, 95]]));
+
+/**
+ * A joint's ranges in a pose's format: the shoulders' were different before format 3.
+ * @param {string} name @param {unknown} v
+ * @returns {readonly (readonly [number, number])[]}
+ */
+export const rangesIn = (name, v) => (name.endsWith("_shoulder") && v !== 3 ? OLDER_SHOULDER : JOINTS[name]);
 
 /** The body's sliders: gender, muscle, weight, height (cm). @type {readonly (readonly [number, number])[]} */
 export const SHAPE_RANGES = Object.freeze([[0, 100], [0, 100], [0, 100], [150, 200]]);
@@ -213,7 +224,8 @@ export function parsePose(value) {
   }
   /** @type {Record<string, number[]>} */
   const joints = {};
-  for (const [name, ranges] of Object.entries(JOINTS)) {
+  for (const name of Object.keys(JOINTS)) {
+    const ranges = rangesIn(name, doc.v);
     const angles = padded(Object.hasOwn(sent, name) ? sent[name] : [], ranges);
     if (!fits(angles, ranges)) throw bad("a joint is bent further than a body can.");
     joints[name] = [.../** @type {number[]} */ (angles)];

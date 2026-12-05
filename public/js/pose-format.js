@@ -64,7 +64,8 @@
 import { COLORS, PICK_COLORS } from "./drawing-format.js";
 import { JOINTS, STANDING_LIFT, LIFT_RANGE, clampJoint, restJoints, startJoints, anchorBone, olderJointPlaces } from "./figure-rig.js";
 import { BONES as BODY_BONES, DEFAULT_SHAPE, bodyHeads, cleanShape } from "./figure-body.js";
-import { FORWARD_FIRST, withNewerHips } from "./hip-order.js";
+import { withNewerHips } from "./hip-order.js";
+import { RAISE_FIRST, withNewerShoulders } from "./shoulder.js";
 
 /** @typedef {import("./drawing-format.js").Color} Color */
 /** @typedef {import("./drawing-format.js").Width} Width */
@@ -84,7 +85,7 @@ import { FORWARD_FIRST, withNewerHips } from "./hip-order.js";
 /** @typedef {"ring" | "bamboo" | "hashira"} Hardpoint */
 /**
  * @typedef {{
- *   v: 2, joints: Record<string, number[]>, body: [number, number, number], lift: number, shift: [number, number],
+ *   v: 3, joints: Record<string, number[]>, body: [number, number, number], lift: number, shift: [number, number],
  *   shape: import("./figure-body.js").Shape,
  *   camera: Camera, ring: number[] | null, bamboo: number[] | null, hashira: number[] | null,
  *   ropes: Rope[], marks?: import("./pose-marks.js").Marks,
@@ -93,9 +94,24 @@ import { FORWARD_FIRST, withNewerHips } from "./hip-order.js";
  */
 
 export { COLORS, PICK_COLORS };
-// Format 2's hips turn Forward first; a format 1 pose's are turned to match
-// when it's read (hip-order.js).
-export const FORMAT_VERSION = FORWARD_FIRST;
+// Format 2's hips turn Forward first, and format 3's shoulders Raise and
+// which way (shoulder.js); an older pose's are turned to match when it's
+// read (newerPose).
+export const FORMAT_VERSION = RAISE_FIRST;
+
+/**
+ * A pose as saved, its hips and shoulders turned as they turn now if it's
+ * from before (hip-order.js, shoulder.js), the body where it was. Anything
+ * else is left as it was.
+ * @template {Record<string, any>} T
+ * @param {T} saved
+ * @returns {T}
+ */
+export function newerPose(saved) {
+  if (!saved || typeof saved !== "object") return saved;
+  const hips = saved.v === 1 ? withNewerHips(saved) : saved;
+  return hips.v === 1 || hips.v === 2 ? withNewerShoulders(hips) : hips;
+}
 export const RING = "ring";
 export const BAMBOO = "bamboo";
 export const HASHIRA = "hashira";
@@ -226,14 +242,14 @@ export function ropesOntoBody(ropes) {
  * A pose as saved, made whole: every joint listed and within its ranges
  * (older or partial poses, e.g. from an import, open like this). One saved
  * before the body had a shape gets the in-between one, its ropes moved
- * onto it. A format 1 pose's hips are turned to match how they turn
- * now (hip-order.js), the leg where it was.
+ * onto it. An older pose's hips and shoulders are turned to match how they
+ * turn now (newerPose), the limbs where they were.
  * @param {Partial<Pose> | Record<string, any>} older
  * @returns {Pose}
  */
 export function readPose(older) {
   /** @type {Partial<Pose>} */
-  const saved = /** @type {any} */ (older).v === 1 ? withNewerHips(older) : older;
+  const saved = newerPose(/** @type {any} */ (older));
   const fresh = newPose();
   const joints = restJoints();
   for (const j of JOINTS) {

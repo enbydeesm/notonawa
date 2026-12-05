@@ -23,6 +23,7 @@
 // test keeps them in step), so the server refuses an impossible pose.
 
 import { withinReach } from "./joint-limits.js";
+import { SHOULDER_RANGES, RAISE_FIRST } from "./shoulder.js";
 
 /** @typedef {"x" | "y" | "z"} Axis */
 /** @typedef {{ label: string, axis: Axis, sign: 1 | -1, min: number, max: number }} Move */
@@ -63,9 +64,15 @@ function limbs(side) {
   const out = /** @type {1 | -1} */ (s);
   const name = side === "l" ? "Left" : "Right";
   return [
+    // Raise, which way, then the twist (shoulder.js): the swing and twist
+    // are worked out there, so `axis` and `order` aren't used. Twist out's
+    // own range is wide, as an arm raised overhead can reach a converted
+    // older pose's; how far it really turns is joint-limits.js's.
     {
       name: `${side}_shoulder`, label: `${name} shoulder`, parent: "chest", offset: [17 * s, 22, 0], order: "ZXY",
-      moves: [move("Forward", "x", -1, -80, 180), move("Out", "z", out, -35, 180), move("Twist out", "y", out, -95, 95)],
+      moves: [move("Raise", "x", -1, SHOULDER_RANGES[0][0], SHOULDER_RANGES[0][1]),
+        move("Direction", "y", out, SHOULDER_RANGES[1][0], SHOULDER_RANGES[1][1]),
+        move("Twist out", "y", out, SHOULDER_RANGES[2][0], SHOULDER_RANGES[2][1])],
     },
     // The forearm's twist turns the palm: out is palm forward (from facing
     // the thigh), in is palm back.
@@ -126,8 +133,8 @@ export const PART_LABELS = Object.freeze({ pelvis: "Hips", ...Object.fromEntries
  * Which body bones each joint turns, and how much of the turn each takes:
  * the waist, chest and neck bend over several vertebrae, so the back
  * curves rather than folding at one point. A shoulder's raise is shared
- * with the collarbone and shoulder blade, so the shoulder rises with the
- * arm; an upper arm's, forearm's, thigh's or shin's twist is spread over
+ * with the collarbone and shoulder blade, more the higher the arm, so the
+ * shoulder rises with it; an upper arm's, forearm's, thigh's or shin's twist is spread over
  * its two bones, so
  * the skin twists along it rather than pinching at the joint. "pelvis" is
  * the body's root.
@@ -143,7 +150,8 @@ export const DRIVES = Object.freeze({
   ...Object.fromEntries(["L", "R"].flatMap((s) => {
     const side = s.toLowerCase();
     return [
-      [`${side}_shoulder`, [[`clavicle.${s}`, 0.12, 0], [`shoulder01.${s}`, 0.08, 0], [`upperarm01.${s}`, 0.8, 0.5], [`upperarm02.${s}`, 0, 0.5]]],
+      // The collarbone's and shoulder blade's shares here are with the arm hanging; they grow as it's raised (shoulder.js's girdleShare, pose-skeleton.js).
+      [`${side}_shoulder`, [[`clavicle.${s}`, 0.016, 0], [`shoulder01.${s}`, 0.024, 0], [`upperarm01.${s}`, 0.96, 0.5], [`upperarm02.${s}`, 0, 0.5]]],
       [`${side}_elbow`, [[`lowerarm01.${s}`, 1, 0.4], [`lowerarm02.${s}`, 0, 0.6]]], [`${side}_wrist`, [[`wrist.${s}`, 1]]],
       [`${side}_hip`, [[`upperleg01.${s}`, 1, 0.5], [`upperleg02.${s}`, 0, 0.5]]],
       [`${side}_knee`, [[`lowerleg01.${s}`, 1, 0.5], [`lowerleg02.${s}`, 0, 0.5]]], [`${side}_ankle`, [[`foot.${s}`, 1]]],
@@ -216,7 +224,7 @@ export const restJoints = () => Object.fromEntries(JOINTS.map((j) => [j.name, j.
  * the arms a little out, so the hands start clear of the thighs.
  * @type {Readonly<Record<string, readonly number[]>>}
  */
-export const START_JOINTS = Object.freeze({ l_shoulder: [0, 4, 0], r_shoulder: [0, 4, 0] });
+export const START_JOINTS = Object.freeze({ l_shoulder: [4, 90, 0], r_shoulder: [4, 90, 0] });
 
 /** @returns {Record<string, number[]>} every joint as a new pose has it */
 export const startJoints = () => ({ ...restJoints(), ...Object.fromEntries(Object.entries(START_JOINTS).map(([n, a]) => [n, [...a]])) });
@@ -266,7 +274,8 @@ export function jointsInRange(data) {
 }
 
 /**
- * The rotation a joint's angles give its bone, in radians, for three.js.
+ * The rotation a joint's angles give its bone, in radians, for three.js
+ * (not the shoulders': shoulder.js's shoulderTurn).
  * @param {string} name
  * @param {number[]} angles
  * @returns {{ x: number, y: number, z: number, order: Joint["order"] }}
@@ -274,6 +283,7 @@ export function jointsInRange(data) {
 export function jointRotation(name, angles) {
   const joint = BY_NAME.get(name);
   if (!joint) throw new Error(`No joint ${name}`);
+  if (name.endsWith("_shoulder")) throw new Error("A shoulder turns by shoulder.js's shoulderTurn");
   const rotation = { x: 0, y: 0, z: 0, order: joint.order };
   joint.moves.forEach((m, i) => { rotation[m.axis] += m.sign * (angles[i] ?? 0) * Math.PI / 180; });
   return rotation;
@@ -307,7 +317,7 @@ export const ORIENTATIONS = Object.freeze([
 export const ARM_JOINTS = Object.freeze(["l_shoulder", "l_elbow", "l_wrist", "r_shoulder", "r_elbow", "r_wrist"]);
 
 /** @typedef {{ name: string, joints: Record<string, number[]>, body: [number, number, number], lift: number }} BodyPreset */
-/** @typedef {{ name: string, joints: Record<string, number[]> }} ArmsPreset */
+/** @typedef {{ name: string, joints: Record<string, number[]>, v?: number }} ArmsPreset */
 
 /**
  * Starting positions for the body: everything but the arms (the trunk,
@@ -432,34 +442,34 @@ export const ARMS_PRESETS = Object.freeze(/** @type {ArmsPreset[]} */ ([
   { name: "At sides", joints: { ...START_JOINTS } },
   // The upper arms back enough that the forearms clear the back, folded
   // across each other, one a little lower than the other.
-  { name: "Boxtie", joints: { l_shoulder: [-21, 5, -90], l_elbow: [105], r_shoulder: [-21, 5, -90], r_elbow: [90] } },
+  { name: "Boxtie", joints: { l_shoulder: [22, 167, -89], l_elbow: [105], r_shoulder: [22, 167, -89], r_elbow: [90] } },
   // Elbows up past the head, hands meeting behind the neck.
-  { name: "Bunny ears", joints: { l_shoulder: [180, 2, -50], l_elbow: [142], r_shoulder: [180, 2, -50], r_elbow: [142] } },
+  { name: "Bunny ears", joints: { l_shoulder: [178, 0, -50], l_elbow: [142], r_shoulder: [178, 0, -50], r_elbow: [142] } },
   // Elbows down by the sides, the forearms folded up and out, hands at the
   // shoulders' height.
   {
     name: "Tengu", joints: {
-      l_shoulder: [0, 5, 87], l_elbow: [150], l_wrist: [-10, -20], r_shoulder: [0, 5, 87], r_elbow: [150], r_wrist: [-10, -20],
+      l_shoulder: [5, 90, 87], l_elbow: [150], l_wrist: [-10, -20], r_shoulder: [5, 90, 87], r_elbow: [150], r_wrist: [-10, -20],
     },
   },
   // The elbows back, the forearms folded forward beside the chest.
-  { name: "Tenshi", joints: { l_shoulder: [-48, 5, -2], l_elbow: [150], r_shoulder: [-48, 5, -2], r_elbow: [150] } },
+  { name: "Tenshi", joints: { l_shoulder: [48, 176, 0], l_elbow: [150], r_shoulder: [48, 176, 0], r_elbow: [150] } },
   // The arms straight down behind the back, drawn in, the hands together.
   {
     name: "Strappado", joints: {
-      l_shoulder: [-35, -20, 0], l_elbow: [0, 40], l_wrist: [-25, 0], r_shoulder: [-35, -20, 0], r_elbow: [0, 40], r_wrist: [-25, 0],
+      l_shoulder: [40, 206, -6], l_elbow: [0, 40], l_wrist: [-25, 0], r_shoulder: [40, 206, -6], r_elbow: [0, 40], r_wrist: [-25, 0],
     },
   },
   // The forearms across the front of the chest, the hands crossing, as in a hug.
   {
     name: "Crossed (hug)", joints: {
-      l_shoulder: [30, 3, -65], l_elbow: [133], l_wrist: [13, 14], r_shoulder: [30, 3, -65], r_elbow: [133], r_wrist: [9, 11],
+      l_shoulder: [30, 5, -66], l_elbow: [133], l_wrist: [13, 14], r_shoulder: [30, 5, -66], r_elbow: [133], r_wrist: [9, 11],
     },
   },
   // The forearms crossed lower than the hug's, across the bottom of the chest.
   {
     name: "Crossed (low)", joints: {
-      l_shoulder: [40, -25, -95], l_elbow: [90, 35], l_wrist: [40, 15], r_shoulder: [40, -25, -95], r_elbow: [90, 35], r_wrist: [40, 15],
+      l_shoulder: [46, -27, -86], l_elbow: [90, 35], l_wrist: [40, 15], r_shoulder: [46, -27, -86], r_elbow: [90, 35], r_wrist: [40, 15],
     },
   },
   // For the body presets of the same names: straight down to the floor
@@ -468,10 +478,10 @@ export const ARMS_PRESETS = Object.freeze(/** @type {ArmsPreset[]} */ ([
   // Tenshi's, the elbows on the floor.
   {
     name: "All fours", joints: {
-      l_shoulder: [80, 5, 0], l_elbow: [0, -85], l_wrist: [-80, 0], r_shoulder: [80, 5, 0], r_elbow: [0, -85], r_wrist: [-80, 0],
+      l_shoulder: [80, 1, -4], l_elbow: [0, -85], l_wrist: [-80, 0], r_shoulder: [80, 1, -4], r_elbow: [0, -85], r_wrist: [-80, 0],
     },
   },
-  { name: "All fours, elbows", joints: { l_shoulder: [107, 8, 0], l_elbow: [150, 0], r_shoulder: [107, 8, 0], r_elbow: [150, 0] } },
+  { name: "All fours, elbows", joints: { l_shoulder: [107, -2, -11], l_elbow: [150, 0], r_shoulder: [107, -2, -11], r_elbow: [150, 0] } },
 ]));
 
 /**
@@ -523,7 +533,8 @@ export function bodyPresetFrom(posture, name) {
  * @returns {ArmsPreset}
  */
 export function armsPresetFrom(posture, name) {
-  return { name, joints: Object.fromEntries(ARM_JOINTS.map((n) => [n, [...posture.joints[n]]])) };
+  // v: its shoulders turn Raise first (shoulder.js); an older one, without, is turned when read.
+  return { name, joints: Object.fromEntries(ARM_JOINTS.map((n) => [n, [...posture.joints[n]]])), v: RAISE_FIRST };
 }
 
 /** @param {unknown} a @param {unknown} b @returns {boolean} whether two lists of angles (nested) are the same, to a twentieth of a degree */

@@ -68,9 +68,9 @@ describe("older hips", () => {
   });
 
   it("open in the poser turned, the leg where it was", () => {
-    expect(FORMAT_VERSION).toBe(FORWARD_FIRST);
+    expect(FORMAT_VERSION).toBe(FORWARD_FIRST + 1);
     const read = readPose({ ...newPose(), v: 1, joints: { ...newPose().joints, l_hip: [116, 25, 45], r_hip: [79, -35, -33] } });
-    expect(read.v).toBe(2);
+    expect(read.v).toBe(FORMAT_VERSION);
     expect(read.joints.l_hip).toEqual([114, -11, 22]);
     expect(read.joints.r_hip).toEqual([81, -6, 2]);
     const kept = readPose({ ...newPose(), joints: { ...newPose().joints, l_hip: [90, -10, 0] } });

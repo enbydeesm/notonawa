@@ -6,6 +6,14 @@
 // shrink. Pure: the shader code is a string, and the CPU's version
 // (dqTransform, for tapping the body where it's drawn) is plain math.
 //
+// Where a limb meets the trunk (the armpit and the front of the hip), the
+// skin is blended in straight lines instead (linear blending), more the
+// more evenly it's shared between the trunk and the limb (straightShare):
+// there, dual quaternions swing the shared skin round in an arc with the
+// limb, so a raised arm pulled the side of the chest out into a wing, and
+// a thigh drawn up and out pushed the front of the hip into a pit, where
+// skin stretched straight across looks as a body does.
+//
 // Bone matrices are rigid (a turn and a move, no scaling), as the body's
 // are. The body's bind matrix is the identity, so it's left out.
 
@@ -104,8 +112,80 @@ export function dqTransform({ r, d }, [px, py, pz]) {
   return [tx + mx, ty + my, tz + mz];
 }
 
+/** The trunk's bones beside the shoulders and hips. */
+const TRUNK_BONE = /^(root|pelvis\.[LR]|spine0[1-5]|clavicle\.[LR]|shoulder01\.[LR])$/;
+/** The upper arms' and thighs' bones. */
+const LIMB_BONE = /^(upperarm0[12]|upperleg0[12])\.[LR]$/;
+
+/**
+ * Each bone's kind, by name: 1 the trunk beside a shoulder or hip, 2 an
+ * upper arm or thigh, 0 any other.
+ * @param {readonly string[]} names the body's bones
+ * @returns {Uint8Array}
+ */
+export const boneKinds = (names) => Uint8Array.from(names, (n) => (TRUNK_BONE.test(n) ? 1 : LIMB_BONE.test(n) ? 2 : 0));
+
+/**
+ * How much of a point's blend is dual-quaternion (the rest is linear):
+ * none where its weights are shared evenly between the trunk and a limb,
+ * all where they aren't shared between them at all (and smoothly
+ * between, so neighbouring skin doesn't part).
+ * @param {Uint8Array} kinds boneKinds's
+ * @param {ArrayLike<number>} bones
+ * @param {ArrayLike<number>} weights adding up to 1
+ */
+export function straightShare(kinds, bones, weights) {
+  let trunk = 0, limb = 0;
+  for (let k = 0; k < bones.length; k++) {
+    if (kinds[bones[k]] === 1) trunk += weights[k];
+    else if (kinds[bones[k]] === 2) limb += weights[k];
+  }
+  return 1 - Math.min(1, 8 * trunk * limb);
+}
+
+/**
+ * Every vertex's dual-quaternion share (straightShare), for the shader.
+ * @param {{ vertices: number, joints: ArrayLike<number>, weights: ArrayLike<number> }} body weights as bytes (of 255)
+ * @param {Uint8Array} kinds
+ * @returns {Float32Array}
+ */
+export function vertexShares(body, kinds) {
+  const out = new Float32Array(body.vertices);
+  for (let v = 0; v < body.vertices; v++) {
+    const bones = [0, 1, 2, 3].map((k) => body.joints[v * 4 + k]);
+    const weights = [0, 1, 2, 3].map((k) => body.weights[v * 4 + k] / 255);
+    out[v] = straightShare(kinds, bones, weights);
+  }
+  return out;
+}
+
+/**
+ * A point moved by its bones: the dual-quaternion blend, as much as
+ * `share` says, and the linear blend for the rest.
+ * @param {DualQuat[]} motions each bone's
+ * @param {ArrayLike<number>} weights
+ * @param {number} share straightShare's
+ * @param {[number, number, number]} p
+ * @returns {[number, number, number]}
+ */
+export function skinPoint(motions, weights, share, p) {
+  const dq = dqTransform(blendDualQuats(motions, weights), p);
+  if (share >= 1) return dq;
+  const straight = [0, 0, 0];
+  let total = 0;
+  motions.forEach((m, i) => {
+    const w = weights[i];
+    if (!w) return;
+    const q = dqTransform(m, p);
+    for (let k = 0; k < 3; k++) straight[k] += w * q[k];
+    total += w;
+  });
+  return /** @type {[number, number, number]} */ (dq.map((d, k) => share * d + (1 - share) * straight[k] / (total || 1)));
+}
+
 /** GLSL: the same, before the vertex shader's main(). */
 const FUNCTIONS = /* glsl */`
+attribute float dqShare;
 vec4 dqTurnOf( mat4 m ) {
   float trace = m[0][0] + m[1][1] + m[2][2];
   if ( trace > 0.0 ) {
@@ -158,16 +238,20 @@ const NORMAL = /* glsl */`
 #endif
 `;
 
-/** GLSL, in place of skinning_vertex: the point turned and moved by the blend. */
+/** GLSL, in place of skinning_vertex: the point turned and moved by the blend, partly linear (skinPoint). */
 const POSITION = /* glsl */`
 #ifdef USE_SKINNING
-  transformed = dqTurn( dqReal, transformed ) + dqMove( dqReal, dqDual );
+  vec4 dqAt = vec4( transformed, 1.0 );
+  vec3 dqStraight = ( boneMatX * dqAt * skinWeight.x + boneMatY * dqAt * skinWeight.y
+    + boneMatZ * dqAt * skinWeight.z + boneMatW * dqAt * skinWeight.w ).xyz;
+  transformed = mix( dqStraight, dqTurn( dqReal, transformed ) + dqMove( dqReal, dqDual ), dqShare );
 #endif
 `;
 
 /**
  * Puts dual-quaternion skinning into a three.js material's vertex shader
- * (for its onBeforeCompile).
+ * (for its onBeforeCompile); the geometry needs a `dqShare` attribute
+ * (vertexShares).
  * @param {string} vertexShader
  * @returns {string}
  */

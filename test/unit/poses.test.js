@@ -46,10 +46,21 @@ describe("the page and the server", () => {
     expect(() => presets.parsePresetData("body", { ...body, v: 3 })).toThrow(/newer version/);
   });
 
-  it("keep a format 1 pose as it was sent (the page turns its hips when it opens it)", () => {
-    const older = { ...page.newPose(), v: 1 };
-    expect(server.parsePose(older).v).toBe(1);
-    expect(server.parsePose(page.newPose()).v).toBe(2);
+  it("keep an older pose as it was sent (the page turns its hips and shoulders when it opens it)", () => {
+    const shoulders = { l_shoulder: [-60, -30, 90], r_shoulder: [180, 2, -50] };
+    for (const v of [1, 2]) {
+      const older = { ...page.newPose(), v, joints: { ...page.newPose().joints, ...shoulders } };
+      expect(server.parsePose(older).v).toBe(v);
+      expect(server.parsePose(older).joints.l_shoulder).toEqual([-60, -30, 90]);
+      // Format 3's ranges would refuse format 2's shoulders behind the body.
+      expect(() => server.parsePose({ ...older, v: 3 })).toThrow(/further than a body can/);
+    }
+    expect(server.parsePose(page.newPose()).v).toBe(3);
+    // An arms preset's v 3 is checked with format 3's ranges; one without, format 2's.
+    const arms = { joints: { l_shoulder: [40, 206, -6] } };
+    expect(presets.parsePresetData("arms", { ...arms, v: 3 }).v).toBe(3);
+    expect(() => presets.parsePresetData("arms", arms)).toThrow(/further than a body can/);
+    expect(() => presets.parsePresetData("arms", { ...arms, v: 4 })).toThrow(/newer version/);
   });
 
   it("agree on the joints, their order and their limits", () => {
@@ -153,7 +164,7 @@ describe("parsePose", () => {
   it("refuses anything else, saying why", () => {
     const bad = (/** @type {unknown} */ value, /** @type {RegExp} */ why) => expect(() => server.parsePose(value)).toThrow(why);
     bad(null, /missing/);
-    bad({ ...ok, v: 3 }, /newer version/);
+    bad({ ...ok, v: 4 }, /newer version/);
     bad({ ...ok, joints: null }, /no joints/);
     bad({ ...ok, joints: { tail: [1] } }, /doesn't know/);
     bad({ ...ok, joints: { l_knee: [-11] } }, /further than a body can/);
@@ -230,11 +241,13 @@ describe("the figure's joints", () => {
   });
 
   it("turn their bone the way each movement is named", () => {
-    const r = jointRotation("l_shoulder", [90, 0, 0]);
-    expect(r.order).toBe("ZXY");
+    const r = jointRotation("l_hip", [90, 0, 0]);
+    expect(r.order).toBe("XZY");
     expect(r.x).toBeCloseTo(-Math.PI / 2);
-    expect(jointRotation("r_shoulder", [0, 90, 0]).z).toBeCloseTo(-Math.PI / 2);
-    expect(jointRotation("l_shoulder", [0, 90, 0]).z).toBeCloseTo(Math.PI / 2);
+    expect(jointRotation("r_hip", [0, 90, 0]).z).toBeCloseTo(-Math.PI / 2);
+    expect(jointRotation("l_hip", [0, 90, 0]).z).toBeCloseTo(Math.PI / 2);
+    // A shoulder's turn is shoulder.js's.
+    expect(() => jointRotation("l_shoulder", [90, 0, 0])).toThrow();
   });
 });
 
@@ -293,12 +306,20 @@ describe("the figure, posed", () => {
     expect(figure(/** @type {any} */ (older)).pelvis.x).toBe(0);
   });
 
-  it("raises an arm forward, and bends an elbow and a knee the way a body does", () => {
-    const forward = figure(page.setJoint(page.newPose(), "l_shoulder", 0, 90));
+  it("raises an arm forward, out or behind, and bends an elbow and a knee the way a body does", () => {
+    const raised = (/** @type {string} */ joint, /** @type {number[]} */ angles) =>
+      figure({ ...page.newPose(), joints: { ...page.newPose().joints, [joint]: angles } });
+    const forward = raised("l_shoulder", [90, 0, 0]);
     const shoulder = forward.at("l_shoulder");
     expect(forward.at("l_elbow").z - shoulder.z).toBeCloseTo(29, 0);
-    const out = figure(page.setJoint(page.newPose(), "r_shoulder", 1, 90));
+    const out = raised("r_shoulder", [90, 90, 0]);
     expect(out.at("r_elbow").x - out.at("r_shoulder").x).toBeCloseTo(-29, 0);
+    // Straight up from the side, and Direction still swings it out, not in towards the head.
+    const up = raised("l_shoulder", [170, 90, 0]);
+    expect(up.at("l_elbow").y).toBeGreaterThan(up.at("l_shoulder").y + 25);
+    expect(up.at("l_elbow").x).toBeGreaterThan(raised("l_shoulder", [170, 0, 0]).at("l_elbow").x + 3);
+    const behind = raised("l_shoulder", [40, 180, 0]);
+    expect(behind.at("l_elbow").z).toBeLessThan(behind.at("l_shoulder").z - 15);
     // A forearm comes forward; a lower leg goes back.
     const elbow = figure(page.setJoint(page.newPose(), "l_elbow", 0, 90));
     expect(elbow.at("l_wrist").z).toBeGreaterThan(20);
@@ -573,7 +594,7 @@ describe("changing a pose", () => {
     // Kneeling, arms at the sides (a little out, as a new pose starts); then behind the back; then kneeling up.
     let p = page.withPosture(page.newPose(), withBodyPreset(page.newPose(), kneeling));
     expect(ARM_JOINTS.map((j) => p.joints[j])).toEqual(ARM_JOINTS.map((j) => startJoints()[j]));
-    expect(p.joints.l_shoulder).toEqual([0, 4, 0]);
+    expect(p.joints.l_shoulder).toEqual([4, 90, 0]);
     p = page.withPosture(p, withArmsPreset(p, behind));
     expect([p.lift, p.joints.l_knee, p.joints.l_elbow]).toEqual([19, [155, 0], [105, 0]]);
     // An arm moved by hand stays as it is, too.

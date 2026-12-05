@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { Matrix4, Vector3 } from "../../public/js/vendor/three.js";
 import { BONES, BODY_FILE, readBody, bodyPositions } from "../../public/js/figure-body.js";
-import { toDualQuat, blendDualQuats, dqTransform } from "../../public/js/pose-skinning.js";
+import { toDualQuat, skinPoint, boneKinds, vertexShares } from "../../public/js/pose-skinning.js";
 import { bindInverses } from "../../public/js/pose-skin-bind.js";
 import { MAX_ROPE_POINTS, ropeSpot } from "../../public/js/pose-format.js";
 import { makeSkeleton, posed, toBone, useSkin, vertexParts, onBone, ropePoint } from "../../public/js/pose-skeleton.js";
@@ -15,6 +15,7 @@ import { bonePoint } from "../../public/js/pose-format.js";
 const file = readFileSync(`public${BODY_FILE}`);
 export const body = readBody(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 export const parts = vertexParts(body);
+const shares = vertexShares(body, boneKinds(BONES));
 useSkin(body);
 
 /** Every vertex where the 3D view draws it. */
@@ -30,7 +31,7 @@ export function skinned(skeleton) {
       const w = body.weights[v * 4 + k] / 255;
       if (w) { ms.push(motions[body.joints[v * 4 + k]]); ws.push(w); }
     }
-    out.set(dqTransform(blendDualQuats(ms, ws), [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]), v * 3);
+    out.set(skinPoint(ms, ws, shares[v], [bind[v * 3], bind[v * 3 + 1], bind[v * 3 + 2]]), v * 3);
   }
   return out;
 }

@@ -185,7 +185,7 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   /api/drawings/:id`).
 - `src/poses/`: poses on ties, plans and workshops (migration 0020): a 3D
   figure kept as numbers, plain JSON in D1 (not encrypted, by choice; the
-  caption is). `parse.js` (pure: the format `{ v: 1, joints, body, lift,
+  caption is). `parse.js` (pure: the format `{ v: 3, joints, body, lift,
   camera, ring, bamboo, hashira, ropes }`, and an optional `shape`, the
   body's sliders (older poses have none, and open on the in-between body,
   their ropes moved onto it): a camera of six numbers (four
@@ -200,7 +200,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   name),
   `JOINTS` and their limits (with `hips`, the pelvis's tilt, hike and
   turn, and each foot's `toes`; older poses have neither, read as at
-  rest), the same as `public/js/figure-rig.js`'s and
+  rest; the shoulders' are format 3's, Raise, Direction and Twist out
+  (`public/js/shoulder.js`), and a v 1 or 2 pose's are checked against
+  `OLDER_SHOULDER`, Forward, Out and Twist out, `rangesIn`), the same as `public/js/figure-rig.js`'s and
   `pose-format.js`'s, kept in step by a unit test (the limits that
   depend on several movements, `public/js/joint-limits.js`, aren't
   checked: the poser can allow anything within these); 20 an item), `db.js`,
@@ -208,8 +210,9 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
 - `src/pose-presets/`: saved poser presets, each account's own body and
   arms positions for any pose (migration 0025). `parse.js` (pure: kind
   `body` (every joint but the arms', the body's turn and lift) or `arms`
-  (the shoulders, elbows and wrists, `ARM_JOINTS`), checked against
-  `src/poses/parse.js`'s `JOINTS`; a sealed name; 50 an account; format
+  (the shoulders, elbows and wrists, `ARM_JOINTS`; `v: 3` when its
+  shoulders turn Raise first, older ones having none), checked against
+  `src/poses/parse.js`'s `JOINTS` (`rangesIn`); a sealed name; 50 an account; format
   2's records also keep kind `harness`, harness.js's, which this server
   doesn't), `db.js`,
   `routes.js` (`GET`/`POST /api/pose-presets`, `PUT
@@ -681,6 +684,17 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   (dragging the Visuals section's tiles into order),
   `figure-rig.js` (pure: the poser's figure, its joints and limits, which
   body bones each joint turns (`DRIVES`), and the body and arms presets, each leaving the other's joints alone;
+  the shoulders' turns are `shoulder.js`'s (pure, no imports: Raise, how
+  far the arm's lifted, Direction, which way (0 front, 90 out, 180
+  behind), and Twist out; `shoulderTurn`, a swing and a twist;
+  `girdleShare`, the collarbone's and shoulder blade's share, more the
+  higher the arm; `newerShoulder`/`withNewerShoulders`, format 1's and
+  2's Forward, Out and Twist turned into these, the arm where it was, for
+  poses (`pose-format.js`'s `newerPose`), arms presets and harnesses
+  without `v: 3`; `swingPart`/`withSwingPart`, the raise and direction as
+  a swing's two parts, smooth through hanging straight down, which the
+  solvers (`pose-ik.js`, `pose-contact.js`, `pose-constraints.js`) change
+  in their place);
   `bodyPresetFrom`/`armsPresetFrom` make a saved one from the figure),
   `figure-body.js` (pure: the body from Anny, its shape from the gender,
   muscle, weight and height sliders, its joints for a shape, reading the
@@ -689,7 +703,12 @@ tested), database queries (`db.js`) and HTTP handlers (`routes.js`).
   skeleton at every corner of the sliders, the skin bound in Anny's own
   pose with each bone's turn to arms down, and the body's segments as
   capsules), `pose-skinning.js` (pure: dual-quaternion skinning, as shader
-  code and on the CPU for taps, so bends round off), `joint-limits.js`
+  code and on the CPU for taps, so bends round off; where a limb meets
+  the trunk (the armpits, the front of the hips) blended partly in
+  straight lines instead, by how evenly a vertex is shared between them,
+  `straightShare`, a `dqShare` attribute in the shader, `skinPoint` on the
+  CPU, so a raised arm or a thigh drawn up stretches the skin across
+  rather than swinging it out into a wing or a pit), `joint-limits.js`
   (pure, no imports: the shoulders' and hips' limits that depend on
   several movements; the poser always keeps to them, whether or not it
   allows collisions; the server doesn't check them),

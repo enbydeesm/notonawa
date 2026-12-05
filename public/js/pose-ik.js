@@ -4,7 +4,8 @@
 //
 // Which joints move depends on the part held: the upper arm or thigh turns
 // at the shoulder or hip alone; the forearm, hand, shin or foot also bends
-// the elbow or knee. Only the shoulder's and hip's forward and out turns and
+// the elbow or knee. Only the shoulder's swing (its raise and direction, as
+// the swing's two parts: shoulder.js), the hip's forward and out turns and
 // the elbow's and knee's bend are used: the twists are left as they were,
 // as turning them while dragging makes the limb roll unexpectedly.
 //
@@ -29,6 +30,7 @@
 
 import { jointNamed, clampJoint } from "./figure-rig.js";
 import { canReach } from "./joint-limits.js";
+import { isSwing, swingPart, withSwingPart, SWING_RANGE } from "./shoulder.js";
 import { makeSkeleton, posed, onBone, withHips, keptLowest } from "./pose-skeleton.js";
 
 /** @typedef {import("./vendor/three.js").Vector3} Vector3 */
@@ -167,6 +169,7 @@ export function dragTo(pose, bone, cm, target, { from = pose } = {}) {
    */
   const solve = (chain, weights) => {
     const limits = chain.map(([name, i]) => {
+      if (isSwing(name, i)) return [...SWING_RANGE];
       const move = /** @type {import("./figure-rig.js").Joint} */ (jointNamed(name)).moves[i];
       const cap = caps.get(`${name}.${i}`);
       if (cap === undefined) return [move.min, move.max];
@@ -176,6 +179,10 @@ export function dragTo(pose, bone, cm, target, { from = pose } = {}) {
     /** @param {number} k @param {number} angle */
     const set = (k, angle) => {
       const [name, i] = chain[k];
+      if (isSwing(name, i)) {
+        joints[name] = withSwingPart(joints[name], i, angle);
+        return;
+      }
       const was = joints[name][i];
       joints[name][i] = Math.min(limits[k][1], Math.max(limits[k][0], angle));
       if (name === "hips" && keptLeg && other) {
@@ -191,7 +198,10 @@ export function dragTo(pose, bone, cm, target, { from = pose } = {}) {
         } else joints[name][i] = was;
       }
     };
-    const get = (/** @type {number} */ k) => joints[chain[k][0]][chain[k][1]];
+    const get = (/** @type {number} */ k) => {
+      const [name, i] = chain[k];
+      return isSwing(name, i) ? swingPart(joints[name], i) : joints[name][i];
+    };
     const watched = other ? [...chain, /** @type {Angle} */ ([other, 0])] : chain;
     let distance = Infinity;
     for (let round = 0; round < ROUNDS; round++) {

@@ -10,14 +10,16 @@
 //         the hips turn Forward first (an older one, without v, turned
 //         Out first, and the page turns its hips when it reads it:
 //         public/js/hip-order.js)
-//   arms: { joints: { l_shoulder: […], l_elbow: […], … } }
-//         only the arms' joints
+//   arms: { joints: { l_shoulder: […], l_elbow: […], … }, v: 3 }
+//         only the arms' joints; v 3: the shoulders turn Raise first (an
+//         older one, without v, turned Out first, and the page turns its
+//         shoulders when it reads it: public/js/shoulder.js)
 // The page's figure-rig.js makes and applies them (bodyPresetFrom,
 // armsPresetFrom, withBodyPreset, withArmsPreset).
 
 import { BadInput } from "../http.js";
 import { encryptedText } from "../parse.js";
-import { JOINTS, BODY_ANGLE, LIFT, padded } from "../poses/parse.js";
+import { JOINTS, BODY_ANGLE, LIFT, padded, rangesIn } from "../poses/parse.js";
 
 export const KINDS = /** @type {const} */ (["body", "arms"]);
 /** The arms' joints: an arms preset has only these, and a body preset none of them. */
@@ -29,7 +31,7 @@ export const MAX_SEALED_NAME = 1000;
 
 /**
  * @typedef {"body" | "arms"} Kind
- * @typedef {{ joints: Record<string, number[]>, body?: [number, number, number], lift?: number, v?: 2 }} PresetData
+ * @typedef {{ joints: Record<string, number[]>, body?: [number, number, number], lift?: number, v?: 2 | 3 }} PresetData
  */
 
 // Made by the server with crypto.randomUUID().
@@ -95,15 +97,17 @@ export function parsePresetData(kind, value) {
   }
   /** @type {Record<string, number[]>} */
   const joints = {};
+  // An arms preset's v 3: its shoulders turn Raise first (public/js/shoulder.js); one without is older, turned by the page.
+  if (kind === "arms" && doc.v !== undefined && doc.v !== 3) throw bad("it's from a newer version of nōtonawa. Reload the page and try again.");
   for (const name of names) {
-    const ranges = JOINTS[name];
+    const ranges = rangesIn(name, kind === "arms" ? doc.v : 3);
     const angles = padded(Object.hasOwn(sent, name) ? sent[name] : [], ranges);
     if (!Array.isArray(angles) || angles.length !== ranges.length || !angles.every((n, i) => within(n, ranges[i][0], ranges[i][1]))) {
       throw bad("a joint is bent further than a body can.");
     }
     joints[name] = [...angles];
   }
-  if (kind === "arms") return { joints };
+  if (kind === "arms") return { joints, ...(doc.v === 3 ? { v: 3 } : {}) };
   const body = doc.body;
   if (!Array.isArray(body) || body.length !== 3 || !body.every((n) => within(n, -BODY_ANGLE, BODY_ANGLE))) {
     throw bad("the body's turn isn't in the right format.");

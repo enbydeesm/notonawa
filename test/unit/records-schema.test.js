@@ -12,6 +12,7 @@ import { MAX_TAGS, MAX_TAG_LENGTH } from "../../src/tags/parse.js";
 import { MAX_ROLE_NAME } from "../../src/account/settings.js";
 import { MAX_ATTENDEES, PEOPLE_KINDS } from "../../src/workshops/parse.js";
 import { PLATFORMS } from "../../public/js/aliases.js";
+import { FORMAT_VERSION } from "../../public/js/pose-format.js";
 
 const KEY = "A".repeat(43);
 const TIE = { tie_date: "2026-11-13", tie_type: "floor" };
@@ -115,10 +116,11 @@ describe("other kinds", () => {
     expect(recordProblems("drawing", { data: { v: 1, strokes: [] } })).toEqual([]);
     expect(recordProblems("drawing", { data: { strokes: [] } })).toEqual(["data isn't in a known format"]);
     expect(recordProblems("drawing", { data: { v: 2, strokes: [] } })).toEqual(["data isn't in a known format"]);
-    // A pose's format 2 has its hips turning Forward first; format 1's are still read.
+    // A pose's format 3 has its shoulders turning Raise first, format 2 its hips Forward first; older ones are still read.
+    expect(recordProblems("pose", { data: { v: FORMAT_VERSION, joints: {} } })).toEqual([]);
     expect(recordProblems("pose", { data: { v: 2, joints: {} } })).toEqual([]);
     expect(recordProblems("pose", { data: { v: 1, joints: {} } })).toEqual([]);
-    expect(recordProblems("pose", { data: { v: 3, joints: {} } })).toEqual(["data isn't in a known format"]);
+    expect(recordProblems("pose", { data: { v: FORMAT_VERSION + 1, joints: {} } })).toEqual(["data isn't in a known format"]);
     expect(recordProblems("pose_preset", { kind: "legs", data: {} })[0]).toMatch(/kind should be one of/);
   });
 });

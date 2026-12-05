@@ -1149,7 +1149,8 @@ async function ropes({ tap, slide, drag, topDialog }) {
     const three = await import("/js/vendor/three.js");
     const { makeSkeleton, posed } = await import("/js/pose-skeleton.js");
     const { ropeLine } = await import("/js/pose-cinch.js");
-    const data = ${JSON.stringify(data)};
+    // As the poser opens it: an older pose's shoulders turned as they turn now.
+    const data = (await import("/js/pose-format.js")).readPose(${JSON.stringify(data)});
     const skeleton = makeSkeleton(); posed(skeleton, data);
     const line = ropeLine(skeleton, data, ${rope});
     const point = line[${segment}].clone().lerp(line[${segment + 1}], ${t});
@@ -1167,7 +1168,7 @@ async function ropes({ tap, slide, drag, topDialog }) {
     const three = await import("/js/vendor/three.js");
     const { makeSkeleton, posed } = await import("/js/pose-skeleton.js");
     const { spotPoint } = await import("/js/pose-cinch.js");
-    const data = ${JSON.stringify(data)};
+    const data = (await import("/js/pose-format.js")).readPose(${JSON.stringify(data)});
     const skeleton = makeSkeleton(); posed(skeleton, data);
     const point = spotPoint(skeleton, data, ${JSON.stringify(point)});
     const r = $("#pose-view").getBoundingClientRect();
@@ -1246,7 +1247,7 @@ async function ropes({ tap, slide, drag, topDialog }) {
   const upperArm = await run(`
     const three = await import("/js/vendor/three.js");
     const { makeSkeleton, posed, onBone } = await import("/js/pose-skeleton.js");
-    const data = ${JSON.stringify(stored)};
+    const data = (await import("/js/pose-format.js")).readPose(${JSON.stringify(stored)});
     const skeleton = makeSkeleton(); posed(skeleton, data);
     $("#pose-mode-pose").click(); await wait(400);
     const point = onBone(skeleton, "l_shoulder", [0, -14, 0]);
@@ -1262,10 +1263,10 @@ async function ropes({ tap, slide, drag, topDialog }) {
   await tap(upperArm[0], upperArm[1]);
   check("raising one arm of a see-saw lowers the other, as one change", await run(`
     const part = $("#pose-part").textContent;
-    ${slide("pose-l_shoulder-1", 110)}
+    ${slide("pose-l_shoulder-0", 110)}
     ${savePose}
     const saved = (await ${tiePose}).data;
-    return [part, saved.joints.l_shoulder[1], saved.joints.r_shoulder[1] < 90, saved.ropes[0].s];`), ["Left shoulder", 110, true, true]);
+    return [part, saved.joints.l_shoulder[0], saved.joints.r_shoulder[0] < 90, saved.ropes[0].s];`), ["Left shoulder", 110, true, true]);
 
   const afterSeesaw = await run(`return (await ${tiePose}).data;`);
   await run(`${editPose} $("#pose-mode-rope").click(); await wait(300);`);
@@ -1431,7 +1432,7 @@ async function bodyCinch({ tap, topDialog }) {
       const three = await import("/js/vendor/three.js");
       const { makeSkeleton, posed } = await import("/js/pose-skeleton.js");
       const { ropeLine } = await import("/js/pose-cinch.js");
-      const data = ${JSON.stringify(stored)};
+      const data = (await import("/js/pose-format.js")).readPose(${JSON.stringify(stored)});
       const skeleton = makeSkeleton(); posed(skeleton, data);
       const line = ropeLine(skeleton, data, ${rope});
       const point = line[0].clone().lerp(line[1], 0.5);

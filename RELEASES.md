@@ -38,6 +38,9 @@ Harnesses in the poser
 - Tick "Keep whole body orientation" to save the body's height, tip and turn too (it's ticked for you with Body or All). The picture shows the kept parts in yellow, zoomed in on the figure from the side you were looking at.
 - Each rope's lock is saved with the harness, as it was on the figure, and you can tap it on or off as you save. Uplines aren't listed, as they can't be part of a harness.
 - The save harness screen is tidier: Upper and Lower sit beside "List it under", and the rows are more compact.
+- The shoulder sliders are now Raise (how high the arm is lifted), Direction (which way: front, out to the side, or behind) and Twist out. Out to the side stays out to the side however high the arm goes, so arms overhead and behind the back are much easier to set. Your saved poses, arm positions and harnesses open exactly as they were.
+- As the arm rises, the collarbone and shoulder blade now move with it, as a body's do.
+- The skin where the arms and legs meet the body no longer bulges out under a raised arm or folds into a pit at the front of the hip when the legs are crossed.
 - Harnesses that set a body position (the booty baskets) now sit the figure on the floor, rather than lifting it to keep its hands where they were.
 
 ## 2026.11.29.0908

@@ -372,7 +372,7 @@ describe("moving the body", () => {
   it("round the body, with Move the body, draws the parts it's tied to together, the ropes staying as tied", () => {
     // A wrap round the left forearm and one round the left thigh, the arm out a little, cinched together.
     /** @type {Pose} */
-    const standing = page.setJoint(page.newPose(), "l_shoulder", 1, 40);
+    const standing = page.setJoint(page.newPose(), "l_shoulder", 0, 40);
     const wraps = { ...standing, ropes: [rope([["l_wrist", -40, -60, 0], ["l_wrist", 40, -60, 0]]), rope([["l_hip", -60, -200, 0], ["l_hip", 60, -200, 0]])] };
     const tied = page.addCinch(wraps, { c: "blue", w: 1 }, [page.ropeSpot(0, 0, 0.5), page.ropeSpot(1, 0, 0.5)], 0);
     const span = cinchPoints(measure(tied), tied, 2).span;
@@ -396,7 +396,7 @@ describe("moving the body", () => {
   it("gives a two-point rope a Length: shorter moves the body, longer is slack", () => {
     // Arms out to the sides, a rope from wrist to wrist across the front.
     /** @type {Pose} */
-    const open = page.setJoint(page.setJoint({ ...page.newPose(), ring: [0, 250, 0] }, "l_shoulder", 1, 80), "r_shoulder", 1, 80);
+    const open = page.setJoint(page.setJoint({ ...page.newPose(), ring: [0, 250, 0] }, "l_shoulder", 0, 80), "r_shoulder", 0, 80);
     const across = { ...open, ropes: [rope([["l_wrist", 0, -60, 0], ["r_wrist", 0, -60, 0]])] };
     expect(page.hasLength(across.ropes[0])).toBe(true);
     const length = ropeLength(measure(across), across, 0);
@@ -443,19 +443,19 @@ describe("moving the body", () => {
   it("with a see-saw rope, takes the other end away as one end comes closer", () => {
     // Both arms out to the sides, so the right hand can come down as the left goes up.
     /** @type {Pose} */
-    const standing = page.setJoint(page.setJoint({ ...page.newPose(), ring: [0, 250, 0] }, "l_shoulder", 1, 90), "r_shoulder", 1, 90);
+    const standing = page.setJoint(page.setJoint({ ...page.newPose(), ring: [0, 250, 0] }, "l_shoulder", 0, 90), "r_shoulder", 0, 90);
     const before = page.finishRope(standing, rope([["l_wrist", 0, -80, 0], RING, ["r_wrist", 0, -80, 0]]));
     expect(before.ropes[0].s).toBe(true);
     const total = (/** @type {Pose} */ p) => {
       const sk = measure(p);
       return segmentLength(sk, p, 0, 0) + segmentLength(sk, p, 0, 1);
     };
-    const raised = page.setJoint(before, "l_shoulder", 1, 110);
+    const raised = page.setJoint(before, "l_shoulder", 0, 110);
     expect(total(raised)).toBeLessThan(total(before) - 2);
     const kept = keepSeesaws(before, raised, ["l_shoulder"]);
     expect(total(kept)).toBeCloseTo(total(before), 0);
     expect(kept.joints.l_shoulder).toEqual(raised.joints.l_shoulder);
-    expect(kept.joints.r_shoulder[1]).toBeLessThan(90);
+    expect(kept.joints.r_shoulder[0]).toBeLessThan(90);
     withinLimits(kept);
     // Not a see-saw: nothing else moves.
     const tied = page.setSeesaw(before, 0, false);

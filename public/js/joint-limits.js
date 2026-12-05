@@ -6,20 +6,19 @@
 // checks only each movement's own range.
 // Pure, with no imports.
 //
-// Angles are the joint's own, in its moves' order ([forward, out, twist]
-// for a shoulder or hip, [bend, twist] for a knee), whole degrees, the same
-// for either side. A knee's twist depends on its bend and on the hip's
+// Angles are the joint's own, in its moves' order ([raise, direction,
+// twist] for a shoulder, shoulder.js's; [forward, out, twist] for a hip;
+// [bend, twist] for a knee), whole degrees, the same for either side. A knee's twist depends on its bend and on the hip's
 // twist (the two together turn the foot), so its rules see the pose's
 // other joints too.
-// The arm points (for the figure's left; the right mirrors it)
-//   (cos f · sin o, −cos f · cos o, sin f)
-// with f forward and o out (figure-rig.js's turns: out, then forward, then
-// the twist about the limb, which doesn't move where it points), and the
-// leg
+// The arm points (out to its own side, down, forward)
+//   (sin d · sin r, −cos r, cos d · sin r)
+// with r its raise and d its direction (shoulder.js's armPointing; the
+// twist, about the arm, doesn't move where it points), and the leg
 //   (sin o, −cos o · cos f, cos o · sin f)
 // (forward, then out: so out is always sideways from where the leg points,
-// and the twist is the leg's own, as a sitting body's is measured). Either
-// way the limb is raised acos(cos f · cos o) from hanging straight down.
+// and the twist is the leg's own, as a sitting body's is measured): raised
+// acos(cos f · cos o) from hanging straight down.
 
 /** @param {number} n @param {number} low @param {number} high */
 const between = (n, low, high) => Math.min(high, Math.max(low, n));
@@ -52,21 +51,28 @@ const HIP_TWIST_IN = 50, HIP_TWIST_OUT = 90;
 /** The most a knee twists, bent right up; straight, it hardly does. */
 const KNEE_TWIST = 40;
 
+/** How far an arm crosses the body (in front, behind or overhead), degrees past straight down the middle. */
+const ARM_ACROSS = 45;
+
 /** @type {Readonly<Record<"shoulder" | "hip" | "knee", Rules>>} */
 const RULES = Object.freeze({
   shoulder: {
     at: 2,
     // A shoulder twists ±95° with the arm low, less as it rises past
     // shoulder height: about ±57° straight up.
-    twist([forward, out]) {
-      const k = 1 - 0.4 * between((raised(forward, out) - 90) / 90, 0, 1);
+    twist([raise]) {
+      const k = 1 - 0.4 * between((raise - 90) / 90, 0, 1);
       return [-95 * k, 95 * k];
     },
     // An arm swings back 80° hanging down, but once raised out to the
-    // side only about 48° behind the body.
-    reaches([forward, out]) {
-      const back = 80 - 32 * between((raised(forward, out) - 70) / 40, 0, 1);
-      return forward >= -back;
+    // side only about 48° behind the body; and it crosses the body no
+    // more than ARM_ACROSS (a hand to the other shoulder).
+    reaches([raise, direction]) {
+      const r = rad(raise), d = rad(direction);
+      const forward = Math.sin(r) * Math.cos(d), out = Math.sin(r) * Math.sin(d);
+      const back = 80 - 32 * between((raise - 70) / 40, 0, 1);
+      return Math.asin(between(forward, -1, 1)) * 180 / Math.PI >= -back - 1e-9
+        && Math.asin(between(-out, -1, 1)) * 180 / Math.PI <= ARM_ACROSS + 1e-9;
     },
   },
   hip: {

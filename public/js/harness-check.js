@@ -46,6 +46,7 @@ export function checkHarness(value) {
     if (!p || typeof p !== "object" || !Array.isArray(p.body) || p.body.length !== 3 || !p.body.every(Number.isFinite) || !Number.isFinite(p.lift)) throw bad();
   }
   return /** @type {import("./harness.js").Harness} */ ({
+    ...(typeof h.v === "number" ? { v: h.v } : {}),
     name: typeof h.name === "string" ? h.name : "", group: h.group, shape: h.shape, joints: h.joints, ropes: h.ropes,
     ...(h.posture ? { posture: { body: [...h.posture.body], lift: h.posture.lift } } : {}),
   });

@@ -272,7 +272,7 @@ export const AREAS = [
       "public/js/new-entry-start.js", "public/js/pose-hints.js", "public/js/pose-scene-panel.js", "public/js/pose-rope-panel.js",
       "public/js/store/v1/drawings.js", "public/js/store/v1/presets.js",
       "public/js/store/v2/presets.js",
-      "public/js/harness.js", "public/js/harness-check.js", "public/js/harness-positions.js", "public/js/harness-data.js", "public/js/harness-save-dialog.js", "public/js/pose-popover.js", "scripts/harness/"],
+      "public/js/harness.js", "public/js/harness-check.js", "public/js/shoulder.js", "public/js/harness-positions.js", "public/js/harness-data.js", "public/js/harness-save-dialog.js", "public/js/pose-popover.js", "scripts/harness/"],
     ui: ["poses", "data"],
     generated: ["vendor"],
   },

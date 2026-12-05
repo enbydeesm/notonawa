@@ -36,9 +36,14 @@ describe("limits that depend on several movements", () => {
   });
 
   it("swings an arm back less once it's raised out to the side, and a leg out less behind the body", () => {
-    expect(canReach("l_shoulder", [-70, 0, 0])).toBe(true);
-    expect(canReach("l_shoulder", [-70, 90, 0])).toBe(false);
-    expect(canReach("l_shoulder", [-60, 90, 0])).toBe(true);
+    expect(canReach("l_shoulder", [70, 180, 0])).toBe(true);
+    // Raised 90° and swung 30° behind the side: it points 30° behind; 70° is too far.
+    expect(canReach("l_shoulder", [90, 120, 0])).toBe(true);
+    expect(canReach("l_shoulder", [90, 160, 0])).toBe(false);
+    // It crosses the body no more than 45°, in front or behind.
+    expect(canReach("l_shoulder", [90, -40, 0])).toBe(true);
+    expect(canReach("l_shoulder", [90, -60, 0])).toBe(false);
+    expect(canReach("l_shoulder", [40, 250, 0])).toBe(true);
     expect(canReach("l_hip", [60, 100, 0])).toBe(true);
     expect(canReach("l_hip", [60, 110, 0])).toBe(false);
     expect(canReach("l_hip", [-20, 60, 0])).toBe(false);
@@ -97,16 +102,17 @@ describe("limits that depend on several movements", () => {
   it("isn't checked by the server, which keeps each movement to its own range", () => {
     const pose = forSaving(newPose());
     expect(() => parsePose({ ...pose, joints: { ...pose.joints, l_shoulder: [180, 0, 90] } })).not.toThrow();
-    expect(() => parsePresetData("arms", { joints: { l_shoulder: [-80, 90, 0] } })).not.toThrow();
+    expect(() => parsePresetData("arms", { joints: { l_shoulder: [90, 150, 0] }, v: 3 })).not.toThrow();
     expect(() => parsePose({ ...pose, joints: { ...pose.joints, l_knee: [90, 40], l_hip: [0, 0, 50] } })).not.toThrow();
     expect(() => parsePose({ ...pose, joints: { ...pose.joints, l_shoulder: [190, 0, 0] } })).toThrow();
     expect(() => parsePresetData("arms", { joints: { l_shoulder: [0, 0, 120] } })).toThrow();
+    expect(() => parsePresetData("arms", { joints: { l_shoulder: [0, 280, 0] }, v: 3 })).toThrow();
   });
 
   it("are always kept to by the poser's moves and drags; only an older pose's joints are brought within ranges alone", () => {
-    // Straight up, twisted as far as it will go: about 57° with the arm raised (out 4°), not the twist's own 95°.
+    // Straight up, twisted as far as it will go: 57° with the arm raised, not the twist's own 180°.
     const twisted = setJoint(setJoint(newPose(), "l_shoulder", 0, 180), "l_shoulder", 2, 200);
-    expect(twisted.joints.l_shoulder).toEqual([180, 4, 58]);
+    expect(twisted.joints.l_shoulder).toEqual([180, 90, 57]);
     expect(clampJoint("l_shoulder", [180, 0, 90])).toEqual([180, 0, 57]);
     expect(clampJoint("l_shoulder", [180, 0, 90], undefined, {}, false)).toEqual([180, 0, 90]);
   });

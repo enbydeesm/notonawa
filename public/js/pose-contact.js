@@ -16,6 +16,27 @@ import { Vector3 } from "./vendor/three.js";
 import { SEGMENTS, segmentSizes } from "./figure-body.js";
 import { posed } from "./pose-skeleton.js";
 import { setJoint, HASHIRA_SIZE } from "./pose-format.js";
+import { clampJoint } from "./figure-rig.js";
+import { isSwing, swingPart, withSwingPart } from "./shoulder.js";
+
+/**
+ * A movement's value as the settling steps it: a shoulder's raise and
+ * direction as its swing's two parts (shoulder.js), smooth through hanging
+ * straight down.
+ * @param {Pose} pose @param {string} name @param {number} i
+ */
+const valueOf = (pose, name, i) => (isSwing(name, i) ? swingPart(pose.joints[name], i) : pose.joints[name][i]);
+
+/**
+ * A pose with one movement's value changed (valueOf's), within the limits.
+ * @param {Pose} pose @param {string} name @param {number} i @param {number} value
+ * @returns {Pose}
+ */
+function withValue(pose, name, i, value) {
+  if (!isSwing(name, i)) return setJoint(pose, name, i, value);
+  const angles = clampJoint(name, withSwingPart(pose.joints[name], i, value), pose.joints[name], pose.joints);
+  return { ...pose, joints: { ...pose.joints, [name]: angles } };
+}
 
 /** @typedef {import("./pose-skeleton.js").Skeleton} Skeleton */
 /** @typedef {import("./pose-format.js").Pose} Pose */
@@ -261,7 +282,7 @@ export function clashingParts(skeleton, before, after, beforeDepths = depths(ske
 function ease(skeleton, pose, before, angles, cost, most = Infinity) {
   const start = pose;
   const score = (/** @type {Pose} */ p) => excess(depths(skeleton, p), before)
-    + cost * angles.reduce((sum, [name, i]) => sum + Math.abs(p.joints[name][i] - start.joints[name][i]), 0);
+    + cost * angles.reduce((sum, [name, i]) => sum + Math.abs(valueOf(p, name, i) - valueOf(start, name, i)), 0);
   let best = pose, bestScore = score(pose);
   for (const step of [6, 3, 1]) {
     for (let round = 0; round < 20 && bestScore > 0.05; round++) {
@@ -270,9 +291,9 @@ function ease(skeleton, pose, before, angles, cost, most = Infinity) {
       let nextScore = bestScore - 1e-6;
       for (const [name, i] of angles) {
         for (const by of [step, -step]) {
-          if (Math.abs(best.joints[name][i] + by - start.joints[name][i]) > most) continue;
-          const trial = setJoint(best, name, i, best.joints[name][i] + by);
-          if (trial.joints[name][i] === best.joints[name][i]) continue;
+          if (Math.abs(valueOf(best, name, i) + by - valueOf(start, name, i)) > most) continue;
+          const trial = withValue(best, name, i, valueOf(best, name, i) + by);
+          if (trial.joints[name].every((a, n) => a === best.joints[name][n])) continue;
           const s = score(trial);
           if (s < nextScore) [next, nextScore] = [trial, s];
         }

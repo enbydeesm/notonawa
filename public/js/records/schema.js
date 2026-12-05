@@ -82,8 +82,8 @@ const link = (v, p) => v == null ? null
 const formatOf = (formats) => (v, p) =>
   v == null || (typeof v === "object" && !Array.isArray(v) && formats.includes(/** @type {any} */ (v).v)) ? null : `${p} isn't in a known format`;
 const format1 = formatOf([1]);
-/** A pose's: 2, or 1 (its hips turned Out first: hip-order.js). */
-const poseFormat = formatOf([1, 2]);
+/** A pose's: 3, or 2 (its shoulders turned Out first: shoulder.js) or 1 (its hips too: hip-order.js). */
+const poseFormat = formatOf([1, 2, 3]);
 /** @type {Check} */
 const object = (v, p) => v == null || (typeof v === "object" && !Array.isArray(v)) ? null : `${p} should be an object`;
 /** @param {Check} check @returns {Check} */

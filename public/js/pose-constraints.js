@@ -34,6 +34,7 @@ import { makeSkeleton, posed, ropePoint } from "./pose-skeleton.js";
 import { SHIFT_RANGE, ROPE, RING, BAMBOO, HASHIRA, hangs, canSeesaw, setCinchLength, pullsUplines, setSlack } from "./pose-format.js";
 import { bends, segmentLength, cinchPoints } from "./pose-cinch.js";
 import { goesRound } from "./pose-surface.js";
+import { isSwing, swingPart, withSwingPart, SWING_RANGE } from "./shoulder.js";
 
 /** @typedef {import("./pose-format.js").Pose} Pose */
 /** @typedef {import("./pose-format.js").RopePoint} RopePoint */
@@ -97,6 +98,8 @@ export function settle(pose, angles, errors, { exact = false } = {}) {
     shift: [...(pose.shift ?? [0, 0])],
   };
   const limits = angles.map((a) => {
+    // A shoulder's raise and direction are changed as its swing's two parts (shoulder.js).
+    if ("joint" in a && isSwing(a.joint, a.i)) return [...SWING_RANGE];
     if ("joint" in a) {
       const move = /** @type {import("./figure-rig.js").Joint} */ (jointNamed(a.joint)).moves[a.i];
       return [move.min, move.max];
@@ -105,12 +108,14 @@ export function settle(pose, angles, errors, { exact = false } = {}) {
   });
   const get = (/** @type {number} */ k) => {
     const a = angles[k];
+    if ("joint" in a && isSwing(a.joint, a.i)) return swingPart(trial.joints[a.joint], a.i);
     return "joint" in a ? trial.joints[a.joint][a.i] : "body" in a ? trial.body[a.body] : "shift" in a ? trial.shift[a.shift] : trial.lift;
   };
   const set = (/** @type {number} */ k, /** @type {number} */ value) => {
     const a = angles[k];
     const v = Math.min(limits[k][1], Math.max(limits[k][0], value));
-    if ("joint" in a) trial.joints[a.joint][a.i] = v;
+    if ("joint" in a && isSwing(a.joint, a.i)) trial.joints[a.joint] = withSwingPart(trial.joints[a.joint], a.i, v);
+    else if ("joint" in a) trial.joints[a.joint][a.i] = v;
     else if ("body" in a) trial.body[a.body] = v;
     else if ("shift" in a) trial.shift[a.shift] = v;
     else trial.lift = v;

@@ -18,6 +18,7 @@ import { BUILT_IN_HARNESSES } from "./harness-data.js";
 import { ARM_JOINTS, BODY_PRESETS, withBodyPreset } from "./figure-rig.js";
 import { DEFAULT_SHAPE } from "./figure-body.js";
 import { jointsFor, keptLine } from "./harness-positions.js";
+import { RAISE_FIRST } from "./shoulder.js";
 import { HARNESS_GROUP, ROPE, HARDPOINTS, isCinch, MAX_ROPES } from "./pose-format.js";
 import { segmentSizes, SEGMENTS } from "./figure-body.js";
 
@@ -36,7 +37,7 @@ import { segmentSizes, SEGMENTS } from "./figure-body.js";
  * ropes are on, the arms, the body or all), and, when chosen, the whole body's orientation
  * (`posture`: its tip and height), which puts the body back as it was, as a built-in's `body`
  * does. Older saved ones have the arms' or legs' angles, and no orientation.
- * @typedef {{ key?: string, name: string, group: Group, arms?: string | null, body?: string, position?: string,
+ * @typedef {{ v?: number, key?: string, name: string, group: Group, arms?: string | null, body?: string, position?: string,
  *   pair?: string, shape: Shape, joints: Record<string, number[]>, ropes: Rope[],
  *   posture?: { body: [number, number, number], lift: number } }} Harness
  */
@@ -274,7 +275,8 @@ export function harnessFrom(pose, chosen, { name, group, positions = "rope", joi
   });
   const names = joints ?? jointsFor(positions, ropes);
   return {
-    name, group, shape: /** @type {Shape} */ ([...pose.shape]),
+    // v: its shoulders turn Raise first (shoulder.js); a saved one without is turned when read (pose-presets.js).
+    v: RAISE_FIRST, name, group, shape: /** @type {Shape} */ ([...pose.shape]),
     joints: Object.fromEntries(names.filter((n) => n in pose.joints).map((n) => [n, [...pose.joints[n]]])), ropes,
     ...(orientation ? { posture: { body: /** @type {[number, number, number]} */ ([...pose.body]), lift: pose.lift } } : {}),
   };
